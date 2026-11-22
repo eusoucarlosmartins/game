@@ -4,6 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>Tapuia — Protótipo</title>
+  <script>
+    // ?limpar=1 — apaga o cache e o service worker deste aparelho (o progresso fica)
+    // e recarrega o jogo baixando tudo de novo.
+    if (/[?&]limpar=1/.test(location.search)) {
+      window.__tapuiaLimpando = true;
+      document.write('<style>#app,#loading-splash{display:none!important}body{background:#1a0e06}body::before{content:"🧹 Limpando o cache…";color:#f1e3c2;font:18px sans-serif;position:fixed;inset:0;display:flex;align-items:center;justify-content:center}</style>');
+      Promise.all([
+        'serviceWorker' in navigator ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : null,
+        'caches' in window ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : null,
+      ]).catch(function () {}).then(function () { location.replace(location.pathname); });
+    }
+  </script>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#5a3416" />
   <meta name="apple-mobile-web-app-capable" content="yes" />

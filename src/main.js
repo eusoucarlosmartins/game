@@ -36,6 +36,10 @@ import { checkVictory } from './victory.js';
 import { addSiteWorker } from './hud.js';
 import { initDebug } from './debug.js';
 
+// ?limpar=1: o index.html está apagando o cache e vai recarregar — o jogo não
+// inicia (nem salva) no meio da limpeza.
+if ((/** @type {any} */ (window)).__tapuiaLimpando) throw new Error('limpando cache');
+
 // ---------- Game over / vitória ----------
 function fmt(n) { return Math.floor(n).toLocaleString('pt-BR'); }
 
@@ -443,7 +447,7 @@ loadSprites().then(() => {
 // direto (GitHub Pages sem build). Protege acesso ao import.meta.env.
 const _env = /** @type {any} */ (import.meta).env || {};
 const _isLocalhost = ['localhost', '127.0.0.1', '0.0.0.0'].includes(location.hostname);
-if ('serviceWorker' in navigator && !_isLocalhost && !_env.DEV) {
+if ('serviceWorker' in navigator && !_isLocalhost && !_env.DEV && !(/** @type {any} */ (window)).__tapuiaLimpando) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch((err) => {
       console.warn('[PWA] SW falhou:', err);
