@@ -1,108 +1,118 @@
-// state.js — estado mutável global + função log
-import { R, CFG, SILO_DEFAULT_CAP } from './data.js';
+// state.js — o estado da partida (um único objeto) e um barramento de eventos
+// para a simulação avisar som, partículas e interface sem depender deles.
+import { START_INVENTORY } from './config.js';
 
-export const state = {
-  money: CFG.startMoney,
-  approval: CFG.approvalStart,
-  day: 1,
-  dayTimer: 0,
-  speed: 1,
-  over: false,
+/**
+ * @typedef {import('./config.js').Inventory} Inventory
+ * @typedef {{ x: number, y: number }} Cell
+ * @typedef {{ a: Cell, b: Cell, isBridge: boolean, isAvenue: boolean, oneWay: 0 | 1 | -1, heat: number }} Edge
+ * @typedef {{ x: number, y: number, type: 'none' | 'roundabout' | 'light', phase: 'NS' | 'EW', timer: number }} RoadNode
+ * @typedef {{ id: string, a: Cell, b: Cell, heat: number }} Motorway
+ * @typedef {{ id: string, x: number, y: number, lineIds: string[] }} BusStop
+ * @typedef {{ id: string, color: string, stopA: BusStop, stopB: BusStop }} BusLine
+ * @typedef {{ id: string, x: number, y: number, tier: number, xp: number, anim: number, cars: any[], bornAt: number }} Home
+ * @typedef {{ id: string, x: number, y: number, entrance: Cell, workers: number, goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number }} Factory
+ * @typedef {{ id: string, type: 'supermarket' | 'mall', x: number, y: number, entrance: Cell, goods: number, maxGoods: number, queue: number, maxQueue: number, shopperTimer: number, alert: number, anim: number, bornAt: number }} Shop
+ */
 
-  // Minas — array de minas independentes (cada uma com grid próprio)
-  mines: [],            // populado por initMines() no boot
-  activeMineIdx: 0,     // qual mina o jogador está vendo no momento
-  tool: 'pick',         // ferramenta selecionada (global)
-  workersTotal: 2,      // pool global de mineradores
-  tilesDug: 0,          // contador global
+export function newGame() {
+  return {
+    mode: /** @type {'career'|'creative'|'scenarios'} */ ('career'),
+    map: 'valley',
+    scenarioId: '',
+    running: false,
+    over: false,
+    speed: 1,
+    time: 0, // segundos de simulação desde o início
+    /** @type {boolean[][]} */
+    water: [],
+    /** @type {Map<string, Edge>} */
+    edges: new Map(),
+    /** @type {Map<string, Set<string>>} índice célula → arestas que tocam nela */
+    adj: new Map(),
+    /** @type {Map<string, RoadNode>} */
+    nodes: new Map(),
+    /** @type {Motorway[]} */
+    motorways: [],
+    graphVersion: 0,
+    /** @type {BusStop[]} */
+    busStops: [],
+    /** @type {BusLine[]} */
+    busLines: [],
+    /** @type {Home[]} */
+    homes: [],
+    /** @type {Factory[]} */
+    factories: [],
+    /** @type {Shop[]} */
+    shops: [],
+    /** @type {any[]} */
+    cars: [],
+    /** @type {any[]} */
+    trucks: [],
+    /** @type {any[]} */
+    buses: [],
+    /** @type {Inventory} */
+    inventory: { ...START_INVENTORY },
+    /** @type {string[]} tecnologias pesquisadas */
+    tech: [],
+    rp: 0, // pontos de pesquisa
+    goods: 0, // cargas entregues
+    sales: 0, // vendas
+    busTrips: 0,
+    /** @type {number[]} momentos (time) das últimas viagens */
+    trips: [],
+    congestion: 0,
+    week: 1,
+    weekTimer: 0,
+    spawnTimer: 32,
+    spawnInterval: 32,
+    nextId: 1,
+    /** @type {import('./config.js').Scenario['goal'] | null} */
+    goal: null,
+  };
+}
 
-  factories: [
-    { recipeId: 'iron_ingot', brewing: 0, output: 0 },
-  ],
+/** @typedef {ReturnType<typeof newGame>} Game */
 
-  warehouse: Object.fromEntries(Object.keys(R).filter(k => R[k].kind === 'raw').map(k => [k, 0])),
-  products: Object.fromEntries(Object.keys(R).filter(k => R[k].kind === 'prod').map(k => [k, 0])),
+/** O jogo em andamento (trocado inteiro ao iniciar ou carregar). */
+export let game = newGame();
+/** @param {Game} g */
+export function setGame(g) { game = g; }
 
-  // Silo por recurso bruto (capacidade individual)
-  silos: Object.fromEntries(
-    Object.keys(R)
-      .filter(k => R[k].kind === 'raw' && !R[k].free)
-      .map(k => [k, { cap: SILO_DEFAULT_CAP }])
-  ),
+export const infinite = () => game.mode === 'creative';
 
-  wagon: { pos: 0, dir: 0, product: null, load: 0, state: 'idle', timer: 0 },
+/** @param {string} prefix */
+export function nextId(prefix) {
+  return `${prefix}-${game.nextId++}`;
+}
 
-  contract: null,
-  currentCity: 'Florianópolis',
-  nextContractIn: 6,
-  contractsCompleted: 0,
+// ---------- eventos ----------
+/** @type {Map<string, ((p: any) => void)[]>} */
+const listeners = new Map();
+/** @param {string} type @param {(p: any) => void} fn */
+export function on(type, fn) {
+  if (!listeners.has(type)) listeners.set(type, []);
+  /** @type {((p: any) => void)[]} */ (listeners.get(type)).push(fn);
+}
+/** @param {string} type @param {any} [payload] */
+export function emit(type, payload) {
+  for (const fn of listeners.get(type) || []) fn(payload);
+}
 
-  equipment: {},
-  research: {},
-  rp: 0,
-  eraReached: 1,
-  log: [],
+// ---------- aleatório (substituível nos testes) ----------
+let rnd = Math.random;
+/** @param {() => number} fn */
+export function setRandom(fn) { rnd = fn; }
+export const random = () => rnd();
 
-  // Projetos de obra
-  projects: { active: null, completed: [] },
-
-  // Efeitos permanentes de projetos
-  permContractBonus: 0,
-  passiveIncome: 0,
-  approvalFloor: 0,
-
-  // Estatísticas globais (acumuladas pra sempre)
-  totalEarnings: 0,        // soma de tudo que entrou em $ (contratos + mercado + impostos + passivo)
-  oreMined: {},            // recurso -> quantidade total minerada
-
-  // Conquistas
-  achievements: {},        // id -> timestamp quando desbloqueou
-  tntUseCount: 0,          // contador pra conquista tnt_10
-
-  // Preferências
-  muted: false,
-
-  // Civilização escolhida no Novo Jogo (bônus permanentes)
-  civilization: null,
-
-  // Cena atual do canvas: 'overworld' (mapa) ou 'mine' (interior da mina)
-  scene: 'overworld',
-
-  // Tutorial inicial (auto-avança baseado em ações)
-  tutorial: { step: 0, dismissed: false, autoDismissIn: 12 },
-
-  // Equipe: nível de cada funcionário/gerente contratado e quem está sem salário
-  /** @type {Record<string, number>} */
-  staff: {},
-  /** @type {Record<string, boolean>} */
-  staffUnpaid: {},
-  /** @type {Record<string, {built: boolean, workers: number, harvested: number}>} postos de superfície */
-  sites: {},
-  relics: 0,
-  /** @type {string | null} caminho de vitória já alcançado (permite continuar jogando) */
-  victory: null,
-  /** @type {any} exército, ataques e territórios (criado em military.army()) */
-  army: null,
-  /** @type {{carts: any[], earned: number}} rotas comerciais */
-  trade: { carts: [], earned: 0 },
-  /** @type {{done: boolean, countdown: number, won: boolean} | null} */
-  wonder: null,
-  /** @type {string[]} */
-  relicNames: [],
-
-  // Estado transitório (não persistido)
-  mouseX: -1,
-  mouseY: -1,
-  activeEvent: null,
-  nextEventIn: 45,
-  eventMineMul: 1,
-  eventContractBonus: 0,
-  activeAchievement: null,  // { id, timeLeft } — toast dourado no canvas
-  /** @type {{mineIdx:number, r:number, c:number} | null} veio escondido apontado pelo geólogo */
-  hintTile: null,
-};
-
-export function log(msg, kind = '') {
-  state.log.unshift({ msg, kind, day: state.day });
-  if (state.log.length > 80) state.log.pop();
+/** Gerador determinístico para testes e terreno. @param {number} seed */
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }

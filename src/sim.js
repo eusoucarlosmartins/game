@@ -1,0 +1,148 @@
+// sim.js — o pulso da cidade: produção das fábricas, clientes chegando no
+// comércio, crescimento urbano, semanas, derrota e metas de cenário.
+import { WEEK_DURATION } from './config.js';
+import { game, emit, random } from './state.js';
+import { spawnFactory, spawnHome, spawnShop, population } from './zones.js';
+import { updateVehicles } from './vehicles.js';
+import { techMod } from './tech.js';
+
+/** Fração das viagens feitas de ônibus (0–100). */
+export function busShare() {
+  const total = game.goods + game.sales;
+  return total > 0 ? Math.round((game.busTrips / total) * 100) : 0;
+}
+
+/** Viagens no último minuto de simulação. */
+export function tripsPerMinute() {
+  const cut = game.time - 60;
+  while (game.trips.length && game.trips[0] < cut) game.trips.shift();
+  return game.trips.length;
+}
+
+/** Quanto falta para a próxima zona nascer (0–1). */
+export const expansionProgress = () => Math.min(1, Math.max(0, (game.spawnInterval - game.spawnTimer) / game.spawnInterval));
+
+/** @param {number} dt */
+function updateCity(dt) {
+  // o calor do trânsito dissipa; congestionamento é a média
+  let heat = 0;
+  for (const e of game.edges.values()) {
+    e.heat = Math.max(0, e.heat - dt * 0.16);
+    heat += e.heat;
+  }
+  game.congestion = game.edges.size ? Math.min(100, Math.round((heat / game.edges.size) * 140)) : 0;
+
+  for (const n of game.nodes.values()) {
+    if (n.type !== 'light') continue;
+    n.timer += dt;
+    if (n.timer >= 4.5) {
+      n.timer = 0;
+      n.phase = n.phase === 'NS' ? 'EW' : 'NS';
+    }
+  }
+
+  for (const f of game.factories) {
+    if (f.anim < 1) f.anim = Math.min(1, f.anim + dt * 3);
+    if (f.workers > 0 && f.goods < f.maxGoods) {
+      f.progress += dt * (0.22 + Math.min(3, f.workers) * 0.12) * (1 + techMod('factoryRate'));
+      if (f.progress >= 1) {
+        f.progress = 0;
+        f.goods++;
+        f.workers = Math.max(0, f.workers - 1);
+        emit('fx', { x: f.x, y: f.y, color: '#fbbf24', n: 5 });
+      }
+    }
+  }
+
+  for (const s of game.shops) {
+    if (s.anim < 1) s.anim = Math.min(1, s.anim + dt * 3);
+    s.shopperTimer -= dt;
+    if (s.shopperTimer <= 0) {
+      s.shopperTimer = Math.max(4.2, (s.type === 'mall' ? 6.5 : 8) - game.week * 0.25) + random() * 2.5;
+      if (s.queue < s.maxQueue + 2) s.queue++;
+    }
+    if (s.queue >= s.maxQueue - 1) {
+      s.alert += dt * 0.065 * (1 - techMod('patience'));
+      if (s.alert >= 1 && game.mode === 'career') {
+        lose(s.goods === 0
+          ? `${s.id} ficou sem mercadoria para atender os clientes!`
+          : `${s.id} ficou superlotado: os clientes não conseguiram chegar.`);
+        return;
+      }
+    } else {
+      s.alert = Math.max(0, s.alert - dt * 0.15);
+    }
+  }
+
+  for (const h of game.homes) if (h.anim < 1) h.anim = Math.min(1, h.anim + dt * 3);
+
+  if (game.mode === 'scenarios') {
+    checkGoal();
+    return;
+  }
+  grow(dt);
+  game.weekTimer += dt;
+  if (game.weekTimer >= WEEK_DURATION) {
+    game.weekTimer = 0;
+    emit('weekend', game.week);
+  }
+}
+
+/** Nova zona a cada ~30s, equilibrando bairros, indústria e comércio. @param {number} dt */
+function grow(dt) {
+  game.spawnTimer -= dt;
+  if (game.spawnTimer > 0) return;
+  game.spawnInterval = Math.max(24, 36 - game.week * 1.2);
+  game.spawnTimer = game.spawnInterval;
+  const work = [...game.factories, ...game.shops];
+  if (game.homes.length < work.length * 2.5) {
+    const ref = work[Math.floor(random() * work.length)];
+    spawnHome(ref ? ref.x : null, ref ? ref.y : null, 9);
+  } else if (game.factories.length <= game.shops.length && game.factories.length < 5) {
+    spawnFactory();
+  } else if (game.shops.length < 6) {
+    const noMall = !game.shops.some((s) => s.type === 'mall');
+    spawnShop(game.week >= 2 && noMall ? 'mall' : random() < 0.35 ? 'mall' : 'supermarket');
+  } else {
+    spawnHome();
+  }
+}
+
+/** Progresso das metas do cenário (texto) e vitória. */
+export function goalStatus() {
+  const g = game.goal;
+  if (!g) return { done: false, text: '' };
+  const pop = population();
+  const bus = busShare();
+  const parts = [];
+  if (g.pop) parts.push(`População ${pop}/${g.pop}`);
+  parts.push(`Cargas ${game.goods}/${g.goods}`, `Vendas ${game.sales}/${g.sales}`);
+  if (g.minBusShare) parts.push(`Ônibus ${bus}%/${g.minBusShare}%`);
+  parts.push(`Trânsito ${game.congestion}% (máx ${g.maxCongestion}%)`);
+  const done = game.goods >= g.goods && game.sales >= g.sales && pop >= g.pop && game.congestion < g.maxCongestion && bus >= g.minBusShare;
+  return { done, text: parts.join(' • ') };
+}
+
+function checkGoal() {
+  if (goalStatus().done) {
+    game.running = false;
+    game.over = true;
+    emit('victory');
+  }
+}
+
+/** @param {string} reason */
+function lose(reason) {
+  game.running = false;
+  game.over = true;
+  emit('gameover', reason);
+}
+
+/** Um passo da simulação. @param {number} dt */
+export function step(dt) {
+  if (!game.running || dt <= 0) return;
+  game.time += dt;
+  updateCity(dt);
+  if (!game.running) return;
+  updateVehicles(dt);
+}

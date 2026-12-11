@@ -1,25 +1,36 @@
-// input.js — gestos unificados (mouse, toque, caneta) sobre o canvas:
-// toque/clique curto = ação; arrastar = mover câmera; pinça/roda = zoom.
-import { state } from './state.js';
-import { panBy, zoomAt, screenToWorld } from './camera.js';
+// input.js — mouse, toque e caneta no mapa.
+// Toque curto = ação da ferramenta (ou inspecionar). Arrastar = construir/demolir
+// com Estrada, Ponte, Avenida e Demolir; com as outras ferramentas arrastar move
+// o mapa. Dois dedos = mover + pinça. Mouse: botão direito demole, botão do meio
+// ou espaço + arrastar move, roda dá zoom.
+import { game } from './state.js';
+import { cellAt } from './grid.js';
+import { screenToWorld, zoomAt, panBy } from './camera.js';
+import { buildEdge, edgeBetween, eraseAt, nearestEdge, placeJunction, setOneWay, stepCells, upgradeAvenue, buildMotorway, hasStock } from './roads.js';
+import { busClick } from './transit.js';
+import { ui } from './render.js';
+import { isInside, isWater } from './grid.js';
+import { emit } from './state.js';
 
-const TAP_SLOP = 10; // px CSS que um dedo pode tremer sem virar arrasto
+/** @typedef {{ x: number, y: number }} Pt */
 
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {{ onTap: (sx: number, sy: number, pointerType: string) => void }} handlers
+ * @param {{ inspect: (wx: number, wy: number) => boolean, keys: Set<string> }} h
  */
-export function attachInput(canvas, handlers) {
-  /** @type {Map<number, {x: number, y: number}>} */
-  const pointers = new Map();
-  let startX = 0, startY = 0;
-  let dragging = false;
-  let multi = false;
-  let pinchDist = 0;
-  let pinchMid = { x: 0, y: 0 };
-  // Safari (iPhone/iPad) tem gestos próprios de pinça: ele faz o zoom por eles e os
-  // ponteiros só arrastam — senão o Safari cancela os toques e a pinça não pega.
-  const safariGestures = 'ongesturechange' in window;
+export function attachInput(canvas, h) {
+  /** @type {Map<number, Pt>} */
+  const pts = new Map();
+  /** @type {'none'|'pending'|'build'|'avenue'|'erase'|'pan'|'gesture'} */
+  let mode = 'none';
+  let start = { x: 0, y: 0 };
+  /** @type {Pt | null} */
+  let last = null; // última célula do arrasto
+  let pinch = 0;
+  let mid = { x: 0, y: 0 };
+  let button = 0;
+  let pointerType = 'mouse';
+  const safari = 'ongesturechange' in window;
   let gesturing = false;
 
   /** @param {{ clientX: number, clientY: number }} e */
@@ -27,117 +38,182 @@ export function attachInput(canvas, handlers) {
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const twoFinger = () => {
-    const [a, b] = [...pointers.values()];
-    return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+  /** @param {Pt} p */
+  const cellOf = (p) => {
+    const w = screenToWorld(p.x, p.y);
+    return cellAt(w.x, w.y);
   };
-  /** @param {number} sx @param {number} sy */
-  const setHover = (sx, sy) => {
-    const w = screenToWorld(state.scene, sx, sy);
-    state.mouseX = w.x;
-    state.mouseY = w.y;
+  const two = () => {
+    const [a, b] = [...pts.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
   };
 
+  /** Ferramenta ativa como arrasto. */
+  function beginDrag() {
+    const c = cellOf(start);
+    if (button === 2) { mode = 'erase'; eraseAt(c.x, c.y); last = c; return; }
+    if (button === 1 || h.keys.has(' ')) { mode = 'pan'; return; }
+    switch (ui.tool) {
+      case 'road':
+      case 'bridge': mode = 'build'; last = c; break;
+      case 'avenue': mode = 'avenue'; last = c; avenueAt(start, null); break;
+      case 'erase': mode = 'erase'; eraseAt(c.x, c.y); last = c; break;
+      default: mode = 'pan';
+    }
+  }
+
+  /** @param {Pt} p @param {Pt | null} dir */
+  function avenueAt(p, dir) {
+    const w = screenToWorld(p.x, p.y);
+    const e = nearestEdge(w.x, w.y);
+    if (!e) return;
+    if (dir && h.keys.has('shift')) setOneWay(e, dir);
+    else if (!e.isAvenue && hasStock('avenue')) upgradeAvenue(e, false);
+  }
+
+  /** @param {Pt} p */
+  function dragTo(p) {
+    const c = cellOf(p);
+    if (!last || (c.x === last.x && c.y === last.y)) return;
+    if (mode === 'build') {
+      for (const n of stepCells(last, c)) {
+        if (buildEdge(last.x, last.y, n.x, n.y) || edgeBetween(last.x, last.y, n.x, n.y)) last = n;
+        else break;
+      }
+    } else if (mode === 'erase') {
+      for (const n of stepCells(last, c)) eraseAt(n.x, n.y);
+      last = c;
+    } else if (mode === 'avenue') {
+      const dir = { x: Math.sign(c.x - last.x), y: Math.sign(c.y - last.y) };
+      avenueAt(p, dir);
+      last = c;
+    }
+  }
+
+  /** Toque curto. @param {Pt} p */
+  function tap(p) {
+    const w = screenToWorld(p.x, p.y);
+    const c = cellAt(w.x, w.y);
+    if (button === 2) { eraseAt(c.x, c.y); return; }
+    switch (ui.tool) {
+      case 'erase': eraseAt(c.x, c.y); return;
+      case 'roundabout':
+      case 'light':
+        if (!placeJunction(c.x, c.y, ui.tool)) h.inspect(w.x, w.y);
+        return;
+      case 'bus': busClick(c.x, c.y); return;
+      case 'motorway':
+        if (!isInside(c.x, c.y) || isWater(c.x, c.y)) { emit('toast', 'Escolha um ponto em terra firme.'); return; }
+        if (!ui.motorwayStart) {
+          if (!hasStock('motorway')) { emit('toast', 'Sem vias expressas no estoque!'); return; }
+          ui.motorwayStart = c;
+          emit('toast', 'Agora toque no destino da Via Expressa.');
+          emit('sound', 'click');
+        } else if (ui.motorwayStart.x === c.x && ui.motorwayStart.y === c.y) {
+          ui.motorwayStart = null;
+        } else if (buildMotorway(ui.motorwayStart, c)) {
+          ui.motorwayStart = null;
+        }
+        return;
+      case 'avenue': {
+        if (h.inspect(w.x, w.y)) return;
+        const e = nearestEdge(w.x, w.y);
+        if (e) upgradeAvenue(e, true);
+        else emit('toast', 'Toque ou arraste sobre uma estrada existente.');
+        return;
+      }
+      default:
+        h.inspect(w.x, w.y);
+    }
+  }
+
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    try { canvas.setPointerCapture(e.pointerId); } catch { /* ponteiro sintético ou já liberado */ }
+    if (!game.running) return;
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* ponteiro sintético */ }
     const p = local(e);
-    pointers.set(e.pointerId, p);
-    if (pointers.size === 1) {
-      startX = p.x; startY = p.y;
-      dragging = false;
-      multi = false;
-    } else if (pointers.size === 2) {
-      multi = true;
-      const t = twoFinger();
-      pinchDist = t.dist;
-      pinchMid = t.mid;
+    pts.set(e.pointerId, p);
+    pointerType = e.pointerType;
+    if (pts.size === 1) {
+      start = p;
+      button = e.button;
+      mode = 'pending';
+      if (e.pointerType === 'mouse' && (button === 1 || h.keys.has(' ') || ui.tool === 'pan')) mode = 'pan';
+      else if (e.pointerType === 'mouse' && button === 2) beginDrag();
+      else if (ui.tool === 'pan') mode = 'pan';
+    } else if (pts.size === 2) {
+      mode = 'gesture';
+      const t = two();
+      pinch = t.d;
+      mid = t.m;
     }
   });
 
   canvas.addEventListener('pointermove', (e) => {
     const p = local(e);
-    if (e.pointerType === 'mouse' && !pointers.has(e.pointerId)) {
-      setHover(p.x, p.y);
-      return;
-    }
-    const prev = pointers.get(e.pointerId);
+    if (e.pointerType === 'mouse' || mode !== 'none') ui.hover = cellOf(p);
+    const prev = pts.get(e.pointerId);
     if (!prev) return;
-    pointers.set(e.pointerId, p);
-    if (pointers.size >= 2) {
-      const t = twoFinger();
-      if (pinchDist > 0 && !safariGestures) zoomAt(state.scene, t.mid.x, t.mid.y, t.dist / pinchDist);
-      panBy(state.scene, t.mid.x - pinchMid.x, t.mid.y - pinchMid.y);
-      pinchDist = t.dist;
-      pinchMid = t.mid;
+    pts.set(e.pointerId, p);
+    if (mode === 'gesture' && pts.size >= 2) {
+      const t = two();
+      if (pinch > 0 && !safari) zoomAt(t.m.x, t.m.y, t.d / pinch);
+      panBy(t.m.x - mid.x, t.m.y - mid.y);
+      pinch = t.d;
+      mid = t.m;
       return;
     }
-    if (gesturing) return; // o dedo que sobrou de uma pinça não arrasta o mapa
-    if (!dragging && Math.hypot(p.x - startX, p.y - startY) > TAP_SLOP) dragging = true;
-    if (dragging) {
-      panBy(state.scene, p.x - prev.x, p.y - prev.y);
-      canvas.classList.add('panning');
+    if (gesturing) return;
+    if (mode === 'pending') {
+      const slop = e.pointerType === 'mouse' ? 5 : 10;
+      if (Math.hypot(p.x - start.x, p.y - start.y) < slop) return;
+      beginDrag();
     }
+    if (mode === 'pan') panBy(p.x - prev.x, p.y - prev.y);
+    else dragTo(p);
   });
 
   /** @param {PointerEvent} e */
   const end = (e) => {
-    if (!pointers.has(e.pointerId)) return;
+    if (!pts.has(e.pointerId)) return;
     const p = local(e);
-    pointers.delete(e.pointerId);
-    if (pointers.size > 0) {
-      pinchDist = 0;
-      const [rest] = [...pointers.values()];
-      pinchMid = rest;
+    pts.delete(e.pointerId);
+    if (pts.size > 0) {
+      // sobrou um dedo depois da pinça: ele só move o mapa
+      pinch = 0;
+      mode = 'pan';
       return;
     }
-    canvas.classList.remove('panning');
-    const wasTap = !dragging && !multi && e.type === 'pointerup';
-    dragging = false;
-    multi = false;
-    if (!wasTap) return;
-    setHover(p.x, p.y);
-    handlers.onTap(p.x, p.y, e.pointerType);
-    if (e.pointerType !== 'mouse') {
-      // toque não tem hover: some com o tooltip depois de um tempo
-      setTimeout(() => { if (pointers.size === 0) { state.mouseX = -1; state.mouseY = -1; } }, 2500);
-    }
+    if (mode === 'pending' && e.type === 'pointerup') tap(p);
+    mode = 'none';
+    last = null;
+    if (pointerType !== 'mouse') setTimeout(() => { if (!pts.size) ui.hover = null; }, 600);
   };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  canvas.addEventListener('pointerleave', (e) => {
-    if (e.pointerType === 'mouse' && !pointers.has(e.pointerId)) {
-      state.mouseX = -1;
-      state.mouseY = -1;
-    }
-  });
+  canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !pts.size) ui.hover = null; });
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const p = local(e);
-    const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
-    zoomAt(state.scene, p.x, p.y, factor);
-    setHover(p.x, p.y);
+    zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
   }, { passive: false });
-
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  if (safariGestures) {
+  // Safari (iPhone/iPad): a pinça vem pelos gestos nativos
+  if (safari) {
     let lastScale = 1;
-    /** @param {Event} e */
-    const gesture = (e) => {
-      e.preventDefault();
-      const g = /** @type {any} */ (e);
-      if (e.type === 'gesturestart') { gesturing = true; multi = true; lastScale = 1; return; }
-      if (e.type === 'gestureend') { gesturing = false; return; }
+    /** @param {Event} ev */
+    const gesture = (ev) => {
+      ev.preventDefault();
+      const g = /** @type {any} */ (ev);
+      if (ev.type === 'gesturestart') { gesturing = true; mode = 'gesture'; lastScale = 1; return; }
+      if (ev.type === 'gestureend') { gesturing = false; return; }
       const p = local(g);
-      if (g.scale > 0) zoomAt(state.scene, p.x, p.y, g.scale / lastScale);
+      if (g.scale > 0) zoomAt(p.x, p.y, g.scale / lastScale);
       lastScale = g.scale;
     };
     for (const t of ['gesturestart', 'gesturechange', 'gestureend']) canvas.addEventListener(t, gesture, { passive: false });
-    // fora do canvas a pinça não pode virar zoom da página inteira
-    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('gesturestart', (ev) => ev.preventDefault(), { passive: false });
   }
-  // dois dedos no canvas nunca rolam nem ampliam a página
   canvas.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 }

@@ -1,145 +1,60 @@
-// audio.js — síntese procedural via Web Audio API. Sem arquivos externos.
-// Tons curtos e suaves pra feedback de interação.
-import { state } from './state.js';
+// audio.js — sons sintetizados com Web Audio (nenhum arquivo para baixar).
 
-/** @type {AudioContext|null} */
+/** @type {AudioContext | null} */
 let ctx = null;
+export const audio = { muted: false };
 
-function getCtx() {
-  if (ctx) return ctx;
-  if (typeof window === 'undefined') return null;
-  const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
-  if (!AC) return null;
+export function unlockAudio() {
   try {
-    ctx = new AC();
-  } catch {
-    ctx = null;
-  }
-  return ctx;
+    if (!ctx) {
+      const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+      if (AC) ctx = new AC();
+    }
+    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+  } catch { /* sem áudio */ }
 }
 
-// Toca um tom único ADSR-like.
-function tone(c, { freq, dur = 0.08, vol = 0.08, type = 'sine', sweep = 0 }) {
-  const o = c.createOscillator();
-  const g = c.createGain();
-  o.type = type;
-  o.connect(g);
-  g.connect(c.destination);
-  const t0 = c.currentTime;
-  o.frequency.setValueAtTime(freq, t0);
-  if (sweep) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + sweep), t0 + dur);
-  g.gain.setValueAtTime(vol, t0);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.start(t0);
-  o.stop(t0 + dur + 0.02);
+/** @param {number} freq @param {number} dur @param {number} vol @param {OscillatorType} [type] @param {number} [delay] */
+function tone(freq, dur, vol, type = 'sine', delay = 0) {
+  if (audio.muted) return;
+  unlockAudio();
+  if (!ctx) return;
+  try {
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (type === 'sine') osc.frequency.exponentialRampToValueAtTime(freq * 1.32, t + dur);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur);
+  } catch { /* contexto fechado */ }
 }
 
-// Ruído branco curto (pra explosão, swoosh)
-function noise(c, { dur = 0.2, vol = 0.15 } = {}) {
-  const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) {
-    // ruído com decay exponencial
-    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2);
-  }
-  const src = c.createBufferSource();
-  src.buffer = buf;
-  const g = c.createGain();
-  g.gain.value = vol;
-  src.connect(g);
-  g.connect(c.destination);
-  src.start();
-}
-
+/** @type {Record<string, () => void>} */
 const SOUNDS = {
-  click(c) {
-    tone(c, { freq: 600, dur: 0.04, vol: 0.05, type: 'square' });
-  },
-  pickaxe(c) {
-    tone(c, { freq: 220, dur: 0.06, vol: 0.06, type: 'triangle', sweep: -120 });
-  },
-  boom(c) {
-    noise(c, { dur: 0.35, vol: 0.18 });
-    tone(c, { freq: 110, dur: 0.4, vol: 0.12, type: 'sawtooth', sweep: -80 });
-  },
-  coin(c) {
-    tone(c, { freq: 880, dur: 0.06, vol: 0.06, type: 'square' });
-    setTimeout(() => tone(c, { freq: 1320, dur: 0.08, vol: 0.06, type: 'square' }), 60);
-  },
-  success(c) {
-    // acorde maior ascendente
-    tone(c, { freq: 523, dur: 0.12, vol: 0.06, type: 'triangle' });
-    setTimeout(() => tone(c, { freq: 659, dur: 0.12, vol: 0.06, type: 'triangle' }), 100);
-    setTimeout(() => tone(c, { freq: 784, dur: 0.18, vol: 0.07, type: 'triangle' }), 200);
-  },
-  chime(c) {
-    // sino brilhante (chord)
-    tone(c, { freq: 1046, dur: 0.4, vol: 0.05, type: 'sine' });
-    tone(c, { freq: 1318, dur: 0.4, vol: 0.04, type: 'sine' });
-    tone(c, { freq: 1568, dur: 0.4, vol: 0.03, type: 'sine' });
-  },
-  whoosh(c) {
-    noise(c, { dur: 0.25, vol: 0.06 });
-  },
-  fail(c) {
-    tone(c, { freq: 220, dur: 0.18, vol: 0.08, type: 'sawtooth', sweep: -120 });
-  },
-  // pedra: estalo seco com variação de tom (não cansa no 100º golpe)
-  crack(c) {
-    noise(c, { dur: 0.07, vol: 0.09 });
-    tone(c, { freq: 160 + Math.random() * 80, dur: 0.07, vol: 0.06, type: 'triangle', sweep: -90 });
-  },
-  dirt(c) {
-    noise(c, { dur: 0.09, vol: 0.05 });
-    tone(c, { freq: 120 + Math.random() * 40, dur: 0.06, vol: 0.04, type: 'sine', sweep: -60 });
-  },
-  clink(c) {
-    tone(c, { freq: 1400 + Math.random() * 300, dur: 0.05, vol: 0.04, type: 'square' });
-  },
-  rumble(c) {
-    noise(c, { dur: 0.9, vol: 0.2 });
-    tone(c, { freq: 60, dur: 0.9, vol: 0.14, type: 'sawtooth', sweep: -30 });
-  },
-  hiss(c) {
-    noise(c, { dur: 0.6, vol: 0.05 });
-  },
-  splash(c) {
-    noise(c, { dur: 0.4, vol: 0.09 });
-    tone(c, { freq: 500, dur: 0.25, vol: 0.04, type: 'sine', sweep: -350 });
-  },
-  relic(c) {
-    [784, 988, 1175, 1568].forEach((f, i) => setTimeout(() => tone(c, { freq: f, dur: 0.22, vol: 0.05, type: 'triangle' }), i * 90));
-  },
+  road: () => tone(580, 0.06, 0.06),
+  bridge: () => tone(460, 0.06, 0.06),
+  avenue: () => tone(700, 0.07, 0.06),
+  junction: () => tone(680, 0.1, 0.07),
+  motorway: () => tone(780, 0.14, 0.08),
+  erase: () => tone(270, 0.08, 0.06),
+  click: () => tone(620, 0.06, 0.06),
+  spawn: () => tone(400, 0.12, 0.05),
+  work: () => tone(540, 0.06, 0.03),
+  sale: () => { tone(660, 0.07, 0.04); tone(880, 0.09, 0.04, 'sine', 0.05); },
+  cargo: () => { tone(320, 0.09, 0.05); tone(480, 0.11, 0.05, 'sine', 0.065); },
+  levelup: () => { tone(523, 0.1, 0.07); tone(659, 0.1, 0.07, 'sine', 0.08); tone(1046, 0.18, 0.08, 'sine', 0.16); },
+  horn: () => tone(145, 0.22, 0.03, 'sawtooth'),
+  week: () => { tone(440, 0.12, 0.06); tone(554, 0.12, 0.06, 'sine', 0.1); tone(659, 0.2, 0.08, 'sine', 0.2); },
+  alert: () => tone(210, 0.22, 0.07),
 };
 
-export function play(type) {
-  if (state.muted) return;
-  const c = getCtx();
-  if (!c) return;
-  if (c.state === 'suspended') {
-    c.resume().catch(() => {});
-  }
-  const fn = SOUNDS[type];
-  if (fn) {
-    try { fn(c); } catch { /* ignore */ }
-  }
-}
-
-// "Desperta" o AudioContext na primeira interação (políticas de autoplay)
-export function unlockOnFirstGesture() {
-  const wake = () => {
-    const c = getCtx();
-    if (c && c.state === 'suspended') c.resume().catch(() => {});
-    document.removeEventListener('click', wake);
-    document.removeEventListener('keydown', wake);
-    document.removeEventListener('pointerdown', wake);
-  };
-  document.addEventListener('click', wake, { once: true });
-  document.addEventListener('keydown', wake, { once: true });
-  document.addEventListener('pointerdown', wake, { once: true });
-}
-
-export function toggleMute() {
-  state.muted = !state.muted;
-  return state.muted;
+/** @param {string} name */
+export function play(name) {
+  const fn = SOUNDS[name];
+  if (fn) fn();
 }

@@ -1,10 +1,10 @@
-// sw.js — service worker para Tapuia (PWA offline-capable)
+// sw.js — service worker do Traffic Architect (funciona offline)
 // Estratégia: stale-while-revalidate
 //   - Servir do cache se houver
 //   - Atualizar o cache em background
 //   - Fallback offline retorna o index.html cacheado
 // IMPORTANTE: bumpe a versão sempre que tiver mudança quebra-cache.
-const CACHE = 'tapuia-v57';
+const CACHE = 'traffic-architect-v1';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

@@ -1,0 +1,684 @@
+// render.js — desenha a cidade. Tudo em unidades de célula, com a câmera aplicada
+// como transformação; textos flutuantes e avisos são desenhados em pixels de tela
+// para ficarem nítidos em qualquer zoom.
+import { COLS, ROWS, ZONE_PALETTE } from './config.js';
+import { game, mulberry32 } from './state.js';
+import { cellKey, isWater } from './grid.js';
+import { cam, view, worldToScreen } from './camera.js';
+import { isConnected } from './zones.js';
+import { pendingStop } from './transit.js';
+
+/** @typedef {CanvasRenderingContext2D} Ctx */
+
+export const ui = {
+  dark: false,
+  heatmap: false,
+  /** @type {{x:number,y:number} | null} */ hover: null,
+  tool: 'road',
+  /** @type {{x:number,y:number} | null} */ motorwayStart: null,
+  /** @type {any} */ selected: null,
+};
+
+const THEMES = {
+  light: {
+    bg: '#e7e2d6', land: '#efe9db', speck: 'rgba(120,110,80,0.07)', grid: 'rgba(15,23,42,0.045)',
+    water: '#8ecae6', shore: '#bfe3f0', waterLine: 'rgba(255,255,255,0.35)',
+    casing: '#1e293b', road: '#3b4657', dash: 'rgba(255,255,255,0.55)', bridge: '#cbd5e1', rail: '#64748b',
+    tree: ['#86b86a', '#6fa75a', '#9bc47f'], trunkShadow: 'rgba(40,60,30,0.18)', shadow: 'rgba(15,23,42,0.22)',
+    text: '#0f172a', panel: '#ffffff',
+  },
+  dark: {
+    bg: '#0b0e15', land: '#151a24', speck: 'rgba(255,255,255,0.03)', grid: 'rgba(255,255,255,0.035)',
+    water: '#163554', shore: '#1f4568', waterLine: 'rgba(255,255,255,0.08)',
+    casing: '#05070c', road: '#475569', dash: 'rgba(255,255,255,0.35)', bridge: '#64748b', rail: '#94a3b8',
+    tree: ['#2f5233', '#284a2c', '#36603a'], trunkShadow: 'rgba(0,0,0,0.35)', shadow: 'rgba(0,0,0,0.45)',
+    text: '#e2e8f0', panel: '#1e293b',
+  },
+};
+const theme = () => (ui.dark ? THEMES.dark : THEMES.light);
+
+// ---------- partículas e textos (efeitos passageiros) ----------
+/** @type {{x:number,y:number,vx:number,vy:number,life:number,size:number,color:string}[]} */
+const particles = [];
+/** @type {{x:number,y:number,text:string,color:string,life:number}[]} */
+const texts = [];
+/** @type {{x:number,y:number,r:number,life:number}[]} */
+const smoke = [];
+
+/** @param {number} gx @param {number} gy @param {string} color @param {number} n */
+export function burst(gx, gy, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 0.6 + Math.random() * 1.5;
+    particles.push({ x: gx + 0.5, y: gy + 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, size: 0.08 + Math.random() * 0.09, color });
+  }
+  if (particles.length > 500) particles.splice(0, particles.length - 500);
+}
+
+/** @param {number} gx @param {number} gy @param {string} text @param {string} color */
+export function floatText(gx, gy, text, color) {
+  texts.push({ x: gx + 0.5, y: gy + 0.15, text, color, life: 1 });
+  if (texts.length > 40) texts.shift();
+}
+
+/** @param {number} dt */
+export function updateEffects(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= 0.92;
+    p.vy *= 0.92;
+    p.life -= dt * 1.6;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = texts.length - 1; i >= 0; i--) {
+    texts[i].y -= dt * 0.8;
+    texts[i].life -= dt * 1.1;
+    if (texts[i].life <= 0) texts.splice(i, 1);
+  }
+  for (let i = smoke.length - 1; i >= 0; i--) {
+    const s = smoke[i];
+    s.y -= dt * 0.35;
+    s.x += dt * 0.12;
+    s.r += dt * 0.12;
+    s.life -= dt * 0.55;
+    if (s.life <= 0) smoke.splice(i, 1);
+  }
+  if (game.running && game.speed > 0) {
+    for (const f of game.factories) {
+      if ((f.workers > 0 || f.progress > 0) && Math.random() < dt * 2.2) {
+        smoke.push({ x: f.x + 0.5 - 0.42 + Math.random() * 0.1, y: f.y + 0.5 - 0.55, r: 0.08, life: 1 });
+      }
+    }
+  }
+}
+
+// ---------- terreno em cache ----------
+/** @type {HTMLCanvasElement | null} */
+let terrain = null;
+let terrainKey = '';
+
+/** @param {number} res pixels por célula */
+function buildTerrain(res) {
+  const t = theme();
+  const c = document.createElement('canvas');
+  c.width = COLS * res;
+  c.height = ROWS * res;
+  const g = /** @type {Ctx} */ (c.getContext('2d'));
+  g.scale(res, res);
+  g.fillStyle = t.land;
+  g.fillRect(0, 0, COLS, ROWS);
+  const rnd = mulberry32(42);
+  g.fillStyle = t.speck;
+  for (let i = 0; i < COLS * ROWS * 3; i++) {
+    const r = 0.04 + rnd() * 0.1;
+    g.beginPath();
+    g.arc(rnd() * COLS, rnd() * ROWS, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  // margem clara e depois a água, com cantos suavizados
+  for (const [col, grow] of [[t.shore, 0.12], [t.water, 0]]) {
+    g.fillStyle = /** @type {string} */ (col);
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (!isWater(x, y)) continue;
+        const gw = /** @type {number} */ (grow);
+        g.beginPath();
+        g.roundRect(x - gw, y - gw, 1 + gw * 2, 1 + gw * 2, 0.22);
+        g.fill();
+        // emenda com a vizinha para não ficar serrilhado
+        if (isWater(x + 1, y)) g.fillRect(x + 0.5, y - gw, 1, 1 + gw * 2);
+        if (isWater(x, y + 1)) g.fillRect(x - gw, y + 0.5, 1 + gw * 2, 1);
+      }
+    }
+  }
+  g.strokeStyle = t.waterLine;
+  g.lineWidth = 0.035;
+  for (let i = 0; i < COLS * ROWS * 0.4; i++) {
+    const x = rnd() * COLS, y = rnd() * ROWS;
+    if (!isWater(Math.floor(x), Math.floor(y))) continue;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + 0.15, y - 0.06, x + 0.3, y);
+    g.stroke();
+  }
+  g.strokeStyle = t.grid;
+  g.lineWidth = 1 / res;
+  for (let x = 0; x <= COLS; x++) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, ROWS); g.stroke(); }
+  for (let y = 0; y <= ROWS; y++) { g.beginPath(); g.moveTo(0, y); g.lineTo(COLS, y); g.stroke(); }
+  return c;
+}
+
+// ---------- árvores decorativas (somem sob estradas e prédios) ----------
+/** @type {{x:number,y:number,r:number,c:number}[]} */
+let trees = [];
+let treesMap = '';
+function plantTrees() {
+  trees = [];
+  const rnd = mulberry32(game.map.length * 97 + 13);
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      if (isWater(x, y) || rnd() > 0.16) continue;
+      const n = 1 + Math.floor(rnd() * 3);
+      for (let i = 0; i < n; i++) trees.push({ x: x + 0.2 + rnd() * 0.6, y: y + 0.2 + rnd() * 0.6, r: 0.12 + rnd() * 0.12, c: Math.floor(rnd() * 3) });
+    }
+  }
+  treesMap = game.map;
+}
+
+/** Células ocupadas (estrada, prédio, ponto) — para não desenhar árvore em cima. */
+function occupiedCells() {
+  const s = new Set(game.adj.keys());
+  for (const h of game.homes) s.add(cellKey(h.x, h.y));
+  for (const b of [...game.factories, ...game.shops]) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s.add(cellKey(b.x + dx, b.y + dy));
+  }
+  for (const m of game.motorways) { s.add(cellKey(m.a.x, m.a.y)); s.add(cellKey(m.b.x, m.b.y)); }
+  return s;
+}
+
+// ---------- peças ----------
+/** @param {Ctx} c @param {number} x @param {number} y @param {number} w @param {number} h @param {number} r */
+function rr(c, x, y, w, h, r) {
+  c.beginPath();
+  c.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
+}
+
+/** Caixa com volume: sombra, parede frontal e teto. @param {Ctx} c */
+function block(c, x, y, w, h, height, roof, wall) {
+  const t = theme();
+  c.fillStyle = t.shadow;
+  rr(c, x + height * 0.6, y + height * 0.9, w, h, 0.12);
+  c.fill();
+  c.fillStyle = wall;
+  rr(c, x, y + height, w, h, 0.12);
+  c.fill();
+  c.fillRect(x, y + h * 0.5, w, height + h * 0.5 - 0.06);
+  c.fillStyle = roof;
+  rr(c, x, y, w, h, 0.12);
+  c.fill();
+}
+
+/** @param {Ctx} c */
+function drawRoads(c) {
+  const t = theme();
+  const W = 0.4;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  const edges = [...game.edges.values()];
+  const seg = (/** @type {any} */ e) => {
+    c.beginPath();
+    c.moveTo(e.a.x + 0.5, e.a.y + 0.5);
+    c.lineTo(e.b.x + 0.5, e.b.y + 0.5);
+    c.stroke();
+  };
+  // pontes: tabuleiro e guarda-corpo
+  for (const e of edges) {
+    if (!e.isBridge) continue;
+    c.strokeStyle = t.rail;
+    c.lineWidth = (e.isAvenue ? W * 1.45 : W) + 0.24;
+    seg(e);
+    c.strokeStyle = t.bridge;
+    c.lineWidth = (e.isAvenue ? W * 1.45 : W) + 0.16;
+    seg(e);
+  }
+  c.strokeStyle = t.casing;
+  for (const e of edges) {
+    c.lineWidth = (e.isAvenue ? W * 1.45 : W) + 0.08;
+    seg(e);
+  }
+  for (const e of edges) {
+    let col = t.road;
+    if (ui.heatmap && e.heat > 0.08) col = e.heat > 0.55 ? '#ef4444' : '#f59e0b';
+    c.strokeStyle = col;
+    c.lineWidth = e.isAvenue ? W * 1.45 : W;
+    seg(e);
+  }
+  // faixas
+  c.lineCap = 'butt';
+  for (const e of edges) {
+    c.strokeStyle = e.isAvenue ? (e.oneWay ? '#facc15' : 'rgba(250,204,21,0.8)') : t.dash;
+    c.lineWidth = e.isAvenue ? 0.045 : 0.03;
+    c.setLineDash(e.isAvenue ? [] : [0.12, 0.12]);
+    seg(e);
+  }
+  c.setLineDash([]);
+  c.lineCap = 'round';
+  // setas de mão única
+  c.fillStyle = '#facc15';
+  for (const e of edges) {
+    if (!e.oneWay) continue;
+    const from = e.oneWay === 1 ? e.a : e.b, to = e.oneWay === 1 ? e.b : e.a;
+    c.save();
+    c.translate((from.x + to.x) / 2 + 0.5, (from.y + to.y) / 2 + 0.5);
+    c.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+    c.beginPath();
+    c.moveTo(0.16, 0);
+    c.lineTo(-0.1, -0.13);
+    c.lineTo(-0.1, 0.13);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+}
+
+/** @param {Ctx} c */
+function drawJunctions(c) {
+  const t = theme();
+  for (const n of game.nodes.values()) {
+    const x = n.x + 0.5, y = n.y + 0.5;
+    if (n.type === 'roundabout') {
+      c.fillStyle = t.casing;
+      c.beginPath(); c.arc(x, y, 0.48, 0, Math.PI * 2); c.fill();
+      c.fillStyle = t.road;
+      c.beginPath(); c.arc(x, y, 0.44, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#86b86a';
+      c.beginPath(); c.arc(x, y, 0.2, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = t.dash;
+      c.lineWidth = 0.03;
+      c.setLineDash([0.08, 0.08]);
+      c.beginPath(); c.arc(x, y, 0.32, 0, Math.PI * 2); c.stroke();
+      c.setLineDash([]);
+    } else if (n.type === 'light') {
+      const ns = n.phase === 'NS';
+      const r = 0.3;
+      for (const [dx, dy, green] of [[0, -r, ns], [0, r, ns], [-r, 0, !ns], [r, 0, !ns]]) {
+        c.fillStyle = '#0f172a';
+        c.beginPath(); c.arc(x + /** @type {number} */ (dx), y + /** @type {number} */ (dy), 0.1, 0, Math.PI * 2); c.fill();
+        c.fillStyle = green ? '#22c55e' : '#ef4444';
+        c.beginPath(); c.arc(x + /** @type {number} */ (dx), y + /** @type {number} */ (dy), 0.065, 0, Math.PI * 2); c.fill();
+      }
+    }
+  }
+}
+
+/** Trecho de rua do prédio até a entrada. @param {Ctx} c @param {any} b @param {string} col */
+function driveway(c, b, col) {
+  const t = theme();
+  c.lineCap = 'round';
+  c.strokeStyle = t.casing;
+  c.lineWidth = 0.34;
+  c.beginPath(); c.moveTo(b.x + 0.5, b.y + 0.5); c.lineTo(b.entrance.x + 0.5, b.entrance.y + 0.5); c.stroke();
+  c.strokeStyle = col;
+  c.lineWidth = 0.26;
+  c.beginPath(); c.moveTo(b.x + 0.5, b.y + 0.5); c.lineTo(b.entrance.x + 0.5, b.entrance.y + 0.42); c.stroke();
+}
+
+/** @param {Ctx} c */
+function drawFactories(c) {
+  const p = ZONE_PALETTE.industrial;
+  for (const f of game.factories) {
+    c.save();
+    c.translate(f.x + 0.5, f.y + 0.5);
+    c.scale(f.anim, f.anim);
+    c.translate(-(f.x + 0.5), -(f.y + 0.5));
+    driveway(c, f, p.dark);
+    const w = 1.8, h = 1.15, x = f.x + 0.5 - w / 2, y = f.y + 0.5 - h / 2 - 0.08;
+    // chaminés atrás do telhado
+    c.fillStyle = '#7c2d12';
+    c.fillRect(x + 0.18, y - 0.42, 0.18, 0.55);
+    c.fillRect(x + 0.44, y - 0.3, 0.16, 0.43);
+    c.fillStyle = '#ef4444';
+    c.fillRect(x + 0.18, y - 0.42, 0.18, 0.06);
+    block(c, x, y, w, h, 0.16, p.main, p.dark);
+    // telhado em dente de serra
+    c.fillStyle = p.light;
+    for (let i = 0; i < 4; i++) c.fillRect(x + 0.12 + i * 0.42, y + 0.1, 0.2, h - 0.2);
+    // caixas prontas
+    for (let i = 0; i < f.goods; i++) {
+      c.fillStyle = '#fff7ed';
+      c.fillRect(x + 0.14 + (i % 6) * 0.26, y + h - 0.32, 0.2, 0.2);
+      c.strokeStyle = '#b45309';
+      c.lineWidth = 0.02;
+      c.strokeRect(x + 0.14 + (i % 6) * 0.26, y + h - 0.32, 0.2, 0.2);
+    }
+    if (f.progress > 0) {
+      c.fillStyle = 'rgba(0,0,0,0.3)';
+      c.fillRect(x + 0.12, y + 0.08, w - 0.24, 0.08);
+      c.fillStyle = '#ffffff';
+      c.fillRect(x + 0.12, y + 0.08, (w - 0.24) * f.progress, 0.08);
+    }
+    c.restore();
+  }
+}
+
+/** @param {Ctx} c */
+function drawShops(c) {
+  const t = theme();
+  for (const s of game.shops) {
+    const mall = s.type === 'mall';
+    const p = mall ? ZONE_PALETTE.mall : ZONE_PALETTE.supermarket;
+    c.save();
+    c.translate(s.x + 0.5, s.y + 0.5);
+    c.scale(s.anim, s.anim);
+    c.translate(-(s.x + 0.5), -(s.y + 0.5));
+    driveway(c, s, p.dark);
+    const w = mall ? 2.2 : 1.7, h = mall ? 1.3 : 1.1;
+    const x = s.x + 0.5 - w / 2, y = s.y + 0.5 - h / 2 - 0.1;
+    block(c, x, y, w, h, mall ? 0.22 : 0.14, p.main, p.dark);
+    if (mall) {
+      c.fillStyle = 'rgba(255,255,255,0.28)';
+      rr(c, x + 0.5, y + 0.18, w - 1, 0.32, 0.12);
+      c.fill();
+    } else {
+      // toldo listrado na frente
+      for (let i = 0; i < 6; i++) {
+        c.fillStyle = i % 2 ? '#ffffff' : '#ef4444';
+        c.fillRect(x + 0.08 + i * ((w - 0.16) / 6), y + h - 0.16, (w - 0.16) / 6, 0.14);
+      }
+    }
+    // estoque
+    const ratio = s.goods / s.maxGoods;
+    c.fillStyle = 'rgba(0,0,0,0.3)';
+    c.fillRect(x + 0.12, y + 0.06, w - 0.24, 0.09);
+    c.fillStyle = ratio > 0.25 ? '#facc15' : '#ef4444';
+    c.fillRect(x + 0.12, y + 0.06, (w - 0.24) * ratio, 0.09);
+    // clientes esperando
+    const per = mall ? 5 : 4;
+    for (let i = 0; i < Math.min(s.queue, mall ? 10 : 8); i++) {
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.arc(s.x + 0.5 + ((i % per) - (per - 1) / 2) * 0.22, y + (mall ? 0.66 : 0.5) + Math.floor(i / per) * 0.22, 0.075, 0, Math.PI * 2);
+      c.fill();
+    }
+    if (s.alert > 0) {
+      const ay = y - 0.42;
+      c.fillStyle = t.panel;
+      c.beginPath(); c.arc(s.x + 0.5, ay, 0.4, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#ef4444';
+      c.lineWidth = 0.11;
+      c.beginPath(); c.arc(s.x + 0.5, ay, 0.32, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.alert); c.stroke();
+      c.fillStyle = '#ef4444';
+      c.fillRect(s.x + 0.47, ay - 0.17, 0.06, 0.2);
+      c.fillRect(s.x + 0.47, ay + 0.07, 0.06, 0.06);
+    }
+    c.restore();
+  }
+}
+
+/** @param {Ctx} c */
+function drawHomes(c) {
+  const p = ZONE_PALETTE.residential;
+  for (const h of game.homes) {
+    const size = (0.56 + (h.tier - 1) * 0.09) * h.anim;
+    const height = [0.08, 0.14, 0.26, 0.42][h.tier - 1] * h.anim;
+    const x = h.x + 0.5 - size / 2, y = h.y + 0.5 - size / 2 - height * 0.5;
+    if (h.tier <= 2) {
+      // casa: sombra, parede clara e telhado de duas águas (o lado direito na sombra)
+      c.fillStyle = theme().shadow;
+      rr(c, x + 0.06, y + 0.1, size, size, 0.08);
+      c.fill();
+      c.fillStyle = ui.dark ? '#cbd5e1' : '#fff7ed';
+      rr(c, x + 0.04, y + size * 0.35, size - 0.08, size * 0.65 + height, 0.06);
+      c.fill();
+      const roof = h.tier === 1 ? '#dc6b3a' : '#b4532a';
+      c.fillStyle = roof;
+      rr(c, x - 0.03, y, size + 0.06, size * 0.72, 0.06);
+      c.fill();
+      c.fillStyle = 'rgba(0,0,0,0.2)';
+      c.fillRect(x + size / 2, y + 0.02, size / 2 + 0.01, size * 0.72 - 0.04);
+      c.fillStyle = p.main; // porta na cor da zona
+      c.fillRect(x + size / 2 - 0.05, y + size * 0.78, 0.1, size * 0.22 + height - 0.02);
+      if (h.tier === 2) {
+        c.fillStyle = '#7dd3fc';
+        c.fillRect(x + 0.1, y + size * 0.8, 0.09, 0.08);
+        c.fillRect(x + size - 0.19, y + size * 0.8, 0.09, 0.08);
+      }
+    } else {
+      block(c, x, y, size, size, height, h.tier === 4 ? '#059669' : p.main, p.dark);
+      c.fillStyle = 'rgba(255,255,255,0.85)';
+      const n = h.tier === 3 ? 2 : 3;
+      const cell = size / (n + 1);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) c.fillRect(x + cell * (i + 0.75), y + cell * (j + 0.75), cell * 0.5, cell * 0.5);
+      if (h.tier === 4) {
+        c.strokeStyle = '#facc15';
+        c.lineWidth = 0.05;
+        c.strokeRect(x + 0.06, y + 0.06, size - 0.12, size - 0.12);
+      }
+    }
+  }
+}
+
+/** @param {Ctx} c */
+function drawTransit(c) {
+  for (const line of game.busLines) {
+    c.strokeStyle = line.color;
+    c.globalAlpha = 0.35;
+    c.lineWidth = 0.1;
+    c.setLineDash([0.2, 0.2]);
+    c.beginPath();
+    c.moveTo(line.stopA.x + 0.5, line.stopA.y + 0.5);
+    c.lineTo(line.stopB.x + 0.5, line.stopB.y + 0.5);
+    c.stroke();
+    c.setLineDash([]);
+    c.globalAlpha = 1;
+  }
+  for (const s of game.busStops) {
+    const pending = s === pendingStop;
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.arc(s.x + 0.5, s.y + 0.5, 0.3, 0, Math.PI * 2); c.fill();
+    c.fillStyle = pending ? '#f59e0b' : '#10b981';
+    c.beginPath(); c.arc(s.x + 0.5, s.y + 0.5, 0.24, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffffff';
+    c.fillRect(s.x + 0.38, s.y + 0.4, 0.24, 0.16);
+    c.fillRect(s.x + 0.4, s.y + 0.56, 0.05, 0.05);
+    c.fillRect(s.x + 0.55, s.y + 0.56, 0.05, 0.05);
+  }
+  for (const m of game.motorways) {
+    const ax = m.a.x + 0.5, ay = m.a.y + 0.5, bx = m.b.x + 0.5, by = m.b.y + 0.5;
+    c.lineCap = 'round';
+    c.strokeStyle = theme().shadow;
+    c.lineWidth = 0.5;
+    c.beginPath(); c.moveTo(ax + 0.15, ay + 0.25); c.lineTo(bx + 0.15, by + 0.25); c.stroke();
+    // pilares
+    const len = Math.hypot(bx - ax, by - ay);
+    c.fillStyle = '#6d28d9';
+    for (let d = 1; d < len; d += 1.5) {
+      const k = d / len;
+      c.fillRect(ax + (bx - ax) * k - 0.05, ay + (by - ay) * k, 0.1, 0.2);
+    }
+    c.strokeStyle = '#7c3aed';
+    c.lineWidth = 0.44;
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.55)';
+    c.lineWidth = 0.035;
+    c.setLineDash([0.2, 0.16]);
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    c.setLineDash([]);
+  }
+}
+
+/** @param {Ctx} c */
+function drawVehicles(c) {
+  const t = theme();
+  const ring = (/** @type {any} */ v, /** @type {number} */ r) => {
+    if (ui.selected !== v) return;
+    c.strokeStyle = '#facc15';
+    c.lineWidth = 0.06;
+    c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke();
+  };
+  for (const car of game.cars) {
+    if (car.state === 'IDLE') continue;
+    const w = 0.36, h = 0.21;
+    c.save();
+    c.translate(car.x, car.y);
+    c.rotate(car.angle);
+    ring(car, 0.32);
+    c.fillStyle = t.shadow;
+    rr(c, -w / 2 + 0.04, -h / 2 + 0.05, w, h, 0.07); c.fill();
+    c.fillStyle = car.purpose === 'WORK' ? '#f59e0b' : '#38bdf8';
+    rr(c, -w / 2, -h / 2, w, h, 0.07); c.fill();
+    c.fillStyle = 'rgba(15,23,42,0.55)';
+    c.fillRect(w * 0.06, -h * 0.34, w * 0.16, h * 0.68);
+    c.fillStyle = 'rgba(255,255,255,0.35)';
+    c.fillRect(-w * 0.3, -h * 0.3, w * 0.3, h * 0.6);
+    if (ui.dark) {
+      c.fillStyle = 'rgba(253,224,71,0.85)';
+      c.fillRect(w / 2 - 0.02, -h / 2 + 0.02, 0.03, 0.05);
+      c.fillRect(w / 2 - 0.02, h / 2 - 0.07, 0.03, 0.05);
+    }
+    c.restore();
+  }
+  for (const tr of game.trucks) {
+    if (tr.state === 'IDLE') continue;
+    const w = 0.68, h = 0.27;
+    c.save();
+    c.translate(tr.x, tr.y);
+    c.rotate(tr.angle);
+    ring(tr, 0.5);
+    c.fillStyle = t.shadow;
+    rr(c, -w / 2 + 0.05, -h / 2 + 0.06, w, h, 0.08); c.fill();
+    c.fillStyle = tr.cargo > 0 ? '#f8fafc' : '#94a3b8';
+    rr(c, -w * 0.48, -h * 0.48, w * 0.64, h * 0.96, 0.05); c.fill();
+    c.strokeStyle = '#d97706';
+    c.lineWidth = 0.03;
+    c.stroke();
+    c.fillStyle = '#ea580c';
+    rr(c, w * 0.2, -h * 0.44, w * 0.28, h * 0.88, 0.06); c.fill();
+    c.fillStyle = 'rgba(15,23,42,0.5)';
+    c.fillRect(w * 0.36, -h * 0.32, w * 0.07, h * 0.64);
+    c.restore();
+  }
+  for (const b of game.buses) {
+    const w = 0.64, h = 0.28;
+    c.save();
+    c.translate(b.x, b.y);
+    c.rotate(b.angle);
+    ring(b, 0.5);
+    c.fillStyle = t.shadow;
+    rr(c, -w / 2 + 0.05, -h / 2 + 0.06, w, h, 0.08); c.fill();
+    c.fillStyle = b.line.color;
+    rr(c, -w / 2, -h / 2, w, h, 0.08); c.fill();
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 0.03;
+    c.stroke();
+    for (let i = 0; i < b.passengers.length; i++) {
+      c.fillStyle = b.passengers[i].purpose === 'WORK' ? '#fbbf24' : '#38bdf8';
+      c.beginPath(); c.arc(-w * 0.3 + i * w * 0.11, 0, 0.045, 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
+  }
+}
+
+/** @param {Ctx} c */
+function drawCursor(c) {
+  const hv = ui.hover;
+  if (!hv || !game.running || ui.tool === 'pan') return;
+  const erase = ui.tool === 'erase';
+  c.strokeStyle = erase ? '#ef4444' : '#2563eb';
+  c.fillStyle = erase ? 'rgba(239,68,68,0.12)' : 'rgba(37,99,235,0.1)';
+  c.lineWidth = 0.05;
+  rr(c, hv.x + 0.06, hv.y + 0.06, 0.88, 0.88, 0.18);
+  c.fill();
+  c.stroke();
+  const from = ui.tool === 'motorway' ? ui.motorwayStart : ui.tool === 'bus' ? pendingStop : null;
+  if (from) {
+    c.strokeStyle = ui.tool === 'bus' ? '#10b981' : '#8b5cf6';
+    c.lineWidth = 0.08;
+    c.setLineDash([0.18, 0.18]);
+    c.beginPath(); c.moveTo(from.x + 0.5, from.y + 0.5); c.lineTo(hv.x + 0.5, hv.y + 0.5); c.stroke();
+    c.setLineDash([]);
+  }
+}
+
+/** Avisos em pixels de tela: prédio sem estrada e textos flutuantes. @param {Ctx} c */
+function drawOverlay(c) {
+  const t = theme();
+  const blink = Math.floor(performance.now() / 500) % 2 === 0;
+  const px = Math.max(16, Math.min(26, cam.z * 0.6));
+  for (const b of [...game.homes, ...game.factories, ...game.shops]) {
+    if (isConnected(b) || game.time - b.bornAt < 4 || !blink) continue;
+    const s = worldToScreen(b.x + 0.5, b.y - ('entrance' in b ? 0.55 : 0.15));
+    c.fillStyle = '#ef4444';
+    c.beginPath(); c.arc(s.x, s.y, px / 2, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 2;
+    c.stroke();
+    // ícone de estrada
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = Math.max(1.5, px * 0.1);
+    c.beginPath();
+    c.moveTo(s.x - px * 0.18, s.y + px * 0.26); c.lineTo(s.x - px * 0.08, s.y - px * 0.26);
+    c.moveTo(s.x + px * 0.18, s.y + px * 0.26); c.lineTo(s.x + px * 0.08, s.y - px * 0.26);
+    c.stroke();
+  }
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = `700 ${Math.round(Math.max(11, Math.min(16, cam.z * 0.4)))}px Inter, system-ui, sans-serif`;
+  for (const ft of texts) {
+    const s = worldToScreen(ft.x, ft.y);
+    c.globalAlpha = Math.max(0, ft.life);
+    c.lineWidth = 3;
+    c.strokeStyle = t.panel;
+    c.strokeText(ft.text, s.x, s.y);
+    c.fillStyle = ft.color;
+    c.fillText(ft.text, s.x, s.y);
+  }
+  c.globalAlpha = 1;
+}
+
+/** @param {Ctx} c */
+export function render(c) {
+  const t = theme();
+  const { w, h, dpr } = view;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.fillStyle = t.bg;
+  c.fillRect(0, 0, w, h);
+
+  const o = worldToScreen(0, 0);
+  c.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * o.x, dpr * o.y);
+
+  // terreno em cache, numa resolução proporcional ao zoom
+  const res = Math.min(64, Math.max(12, 2 ** Math.ceil(Math.log2(cam.z * dpr))));
+  const key = `${game.map}|${ui.dark}|${res}|${game.water.length}`;
+  if (key !== terrainKey) {
+    terrain = buildTerrain(res);
+    terrainKey = key;
+  }
+  c.fillStyle = theme().shadow;
+  c.fillRect(0.15, 0.2, COLS, ROWS);
+  if (terrain) c.drawImage(terrain, 0, 0, COLS, ROWS);
+
+  if (treesMap !== game.map) plantTrees();
+  const busy = occupiedCells();
+  for (const tr of trees) {
+    if (busy.has(cellKey(Math.floor(tr.x), Math.floor(tr.y)))) continue;
+    c.fillStyle = t.trunkShadow;
+    c.beginPath(); c.arc(tr.x + 0.05, tr.y + 0.07, tr.r, 0, Math.PI * 2); c.fill();
+    c.fillStyle = t.tree[tr.c];
+    c.beginPath(); c.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2); c.fill();
+  }
+
+  drawRoads(c);
+  drawJunctions(c);
+  drawTransit(c);
+  drawHomes(c);
+  drawFactories(c);
+  drawShops(c);
+  drawVehicles(c);
+
+  for (const s of smoke) {
+    c.globalAlpha = Math.max(0, s.life) * 0.5;
+    c.fillStyle = ui.dark ? '#64748b' : '#cbd5e1';
+    c.beginPath(); c.arc(s.x, s.y, s.r, 0, Math.PI * 2); c.fill();
+  }
+  for (const p of particles) {
+    c.globalAlpha = Math.max(0, p.life);
+    c.fillStyle = p.color;
+    c.beginPath(); c.arc(p.x, p.y, p.size, 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = 1;
+  if (ui.selected && !('kind' in ui.selected)) {
+    const b = ui.selected;
+    c.strokeStyle = '#facc15';
+    c.lineWidth = 0.07;
+    c.setLineDash([0.15, 0.1]);
+    c.beginPath(); c.arc(b.x + 0.5, b.y + 0.5, 'entrance' in b ? 1.25 : 0.55, 0, Math.PI * 2); c.stroke();
+    c.setLineDash([]);
+  }
+  drawCursor(c);
+
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawOverlay(c);
+}

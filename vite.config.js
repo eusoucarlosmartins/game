@@ -11,15 +11,6 @@ export default defineConfig({
     sourcemap: true,
     target: 'es2022',
     minify: 'esbuild',
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          // Phaser isolado: só baixa quando ?phaser=1 ativar o dynamic import
-          phaser: ['phaser'],
-        },
-      },
-    },
-    chunkSizeWarningLimit: 1500,
   },
   server: {
     port: 5173,
