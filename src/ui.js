@@ -8,6 +8,9 @@ import { cancelPendingStop } from './transit.js';
 import { ui } from './render.js';
 import { BRANCHES, TECHS, techStatus, techCost, research } from './tech.js';
 import { MILESTONES, progress as milestoneProgress } from './milestones.js';
+import { EVENT_BY_ID } from './events.js';
+import { bestStars, starText } from './stars.js';
+import { tutorial, STEPS } from './tutorial.js';
 import { nextXp, population } from './zones.js';
 
 /** @param {string} id */
@@ -78,6 +81,8 @@ export function updateHud() {
   $('salesVal').textContent = String(game.sales);
   $('weekVal').textContent = String(game.week);
   $('rpVal').textContent = infinite() ? '∞' : String(game.rp);
+  updateEventBanner();
+  updateTutorial();
   const canBuy = TECHS.some((t) => techStatus(t.id) === 'ok');
   $('rpDot').classList.toggle('hidden', !canBuy || infinite());
   if (!$('techModal').classList.contains('hidden')) renderTech();
@@ -228,6 +233,19 @@ export function refreshMenu() {
   for (const [grid, key] of [['modeGrid', 'mode'], ['mapGrid', 'map'], ['scenarioGrid', 'scenario']]) {
     $(grid).querySelectorAll('.select-card').forEach((c) => c.classList.toggle('selected', /** @type {HTMLElement} */ (c).dataset[key] === /** @type {any} */ (menu)[key]));
   }
+  const best = bestStars();
+  $('scenarioGrid').querySelectorAll('.select-card').forEach((c) => {
+    const id = /** @type {string} */ (/** @type {HTMLElement} */ (c).dataset.scenario);
+    let st = c.querySelector('.card-stars');
+    if (!st) {
+      st = document.createElement('div');
+      st.className = 'card-stars';
+      c.appendChild(st);
+    }
+    const b = best[id];
+    st.textContent = b ? `${starText(b.stars)}  ·  recorde ${Math.floor(b.time / 60)}min${String(b.time % 60).padStart(2, '0')}` : '☆☆☆  ·  ainda não vencido';
+    st.classList.toggle('won', Boolean(b));
+  });
   const scen = menu.mode === 'scenarios';
   $('mapSection').classList.toggle('hidden', scen);
   $('scenarioSection').classList.toggle('hidden', !scen);
@@ -370,4 +388,33 @@ export function download(name, text) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// ---------- evento em andamento ----------
+function updateEventBanner() {
+  const ev = game.event;
+  const box = $('eventBanner');
+  if (!ev || !game.running) { box.classList.add('hidden'); return; }
+  const def = EVENT_BY_ID[ev.id];
+  box.classList.remove('hidden');
+  box.classList.toggle('good', def.good);
+  $('evIcon').textContent = def.icon;
+  $('evName').textContent = def.name;
+  $('evDesc').textContent = def.desc;
+  $('evFill').style.width = `${Math.max(0, (ev.left / ev.total) * 100)}%`;
+}
+
+// ---------- tutorial ----------
+function updateTutorial() {
+  const box = $('tutorial');
+  document.querySelectorAll('.tut-glow').forEach((el) => el.classList.remove('tut-glow'));
+  if (!tutorial.active || !game.running) { box.classList.add('hidden'); return; }
+  const step = STEPS[tutorial.step];
+  box.classList.remove('hidden');
+  $('tutStep').textContent = `Passo ${tutorial.step + 1} de ${STEPS.length}`;
+  if ($('tutText').dataset.step !== String(tutorial.step)) {
+    $('tutText').innerHTML = step.text;
+    $('tutText').dataset.step = String(tutorial.step);
+  }
+  if (step.glow) $(step.glow).classList.add('tut-glow');
 }

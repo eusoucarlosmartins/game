@@ -11,6 +11,8 @@ import { busClick } from './transit.js';
 import { ui } from './render.js';
 import { isInside, isWater } from './grid.js';
 import { emit } from './state.js';
+import { incidentEdge, repairIncident } from './events.js';
+import { segDist } from './roads.js';
 
 /** @typedef {{ x: number, y: number }} Pt */
 
@@ -94,6 +96,13 @@ export function attachInput(canvas, h) {
   function tap(p) {
     const w = screenToWorld(p.x, p.y);
     const c = cellAt(w.x, w.y);
+    // tocar no incidente conserta na hora
+    const inc = incidentEdge();
+    if (inc && segDist(w.x, w.y, inc.a.x + 0.5, inc.a.y + 0.5, inc.b.x + 0.5, inc.b.y + 0.5) < 0.7) {
+      const r = repairIncident();
+      if (r === 'stock') emit('toast', inc.blocked === 'ponte' ? 'Para consertar a ponte é preciso 1 ponte no estoque.' : 'Para liberar a rua são precisos 2 asfaltos.');
+      return;
+    }
     if (button === 2) { eraseAt(c.x, c.y); return; }
     switch (ui.tool) {
       case 'erase': eraseAt(c.x, c.y); return;

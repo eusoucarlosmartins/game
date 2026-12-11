@@ -7,6 +7,8 @@ import { cellKey, isWater } from './grid.js';
 import { cam, view, worldToScreen } from './camera.js';
 import { isConnected } from './zones.js';
 import { pendingStop } from './transit.js';
+import { eventOn, onStrike, incidentEdge } from './events.js';
+import { tutorialTargets } from './tutorial.js';
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
 
@@ -603,8 +605,24 @@ function drawOverlay(c) {
     c.moveTo(s.x + px * 0.18, s.y + px * 0.26); c.lineTo(s.x + px * 0.08, s.y - px * 0.26);
     c.stroke();
   }
+  // ícones sobre o mapa: greve e incidente
   c.textAlign = 'center';
   c.textBaseline = 'middle';
+  const badge = (/** @type {number} */ wx, /** @type {number} */ wy, /** @type {string} */ icon, /** @type {string} */ ring) => {
+    const s = worldToScreen(wx, wy);
+    const r = px * 0.62;
+    c.fillStyle = t.panel;
+    c.beginPath(); c.arc(s.x, s.y, r, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = ring;
+    c.lineWidth = 2.5;
+    c.stroke();
+    c.font = `${Math.round(r * 1.15)}px system-ui, sans-serif`;
+    c.fillText(icon, s.x, s.y + 1);
+  };
+  for (const f of game.factories) if (onStrike(f)) badge(f.x + 0.5, f.y - 0.6, '✊', '#ef4444');
+  const inc = incidentEdge();
+  if (inc && blink) badge((inc.a.x + inc.b.x) / 2 + 0.5, (inc.a.y + inc.b.y) / 2 + 0.1, inc.blocked === 'ponte' ? '🚧' : '💥', '#ef4444');
+
   c.font = `700 ${Math.round(Math.max(11, Math.min(16, cam.z * 0.4)))}px Inter, system-ui, sans-serif`;
   for (const ft of texts) {
     const s = worldToScreen(ft.x, ft.y);
@@ -616,6 +634,28 @@ function drawOverlay(c) {
     c.fillText(ft.text, s.x, s.y);
   }
   c.globalAlpha = 1;
+}
+
+// gotas de chuva em pixels de tela
+/** @type {{x:number,y:number,l:number}[]} */
+const drops = [];
+/** @param {Ctx} c */
+function drawRain(c) {
+  const { w, h } = view;
+  while (drops.length < 140) drops.push({ x: Math.random() * w, y: Math.random() * h, l: 8 + Math.random() * 10 });
+  c.fillStyle = ui.dark ? 'rgba(15,23,42,0.25)' : 'rgba(30,58,95,0.12)';
+  c.fillRect(0, 0, w, h);
+  c.strokeStyle = ui.dark ? 'rgba(148,163,184,0.45)' : 'rgba(255,255,255,0.7)';
+  c.lineWidth = 1.2;
+  c.beginPath();
+  for (const d of drops) {
+    d.y += d.l * 0.9;
+    d.x -= d.l * 0.25;
+    if (d.y > h) { d.y = -d.l; d.x = Math.random() * (w + 60); }
+    c.moveTo(d.x, d.y);
+    c.lineTo(d.x - d.l * 0.25, d.y + d.l);
+  }
+  c.stroke();
 }
 
 /** @param {Ctx} c */
@@ -677,9 +717,35 @@ export function render(c) {
     c.beginPath(); c.arc(b.x + 0.5, b.y + 0.5, 'entrance' in b ? 1.25 : 0.55, 0, Math.PI * 2); c.stroke();
     c.setLineDash([]);
   }
+  // trecho fechado por incidente: faixa zebrada sobre a rua
+  const inc = incidentEdge();
+  if (inc) {
+    c.lineCap = 'butt';
+    c.lineWidth = 0.5;
+    c.strokeStyle = '#ef4444';
+    c.beginPath(); c.moveTo(inc.a.x + 0.5, inc.a.y + 0.5); c.lineTo(inc.b.x + 0.5, inc.b.y + 0.5); c.stroke();
+    c.strokeStyle = '#ffffff';
+    c.setLineDash([0.12, 0.12]);
+    c.beginPath(); c.moveTo(inc.a.x + 0.5, inc.a.y + 0.5); c.lineTo(inc.b.x + 0.5, inc.b.y + 0.5); c.stroke();
+    c.setLineDash([]);
+    c.lineCap = 'round';
+  }
+  // destaque do tutorial
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+  for (const b of tutorialTargets()) {
+    c.strokeStyle = `rgba(37,99,235,${0.45 + 0.5 * pulse})`;
+    c.lineWidth = 0.09;
+    const r = ('entrance' in b ? 1.35 : 0.6) + pulse * 0.12;
+    c.beginPath(); c.arc(b.x + 0.5, b.y + 0.5, r, 0, Math.PI * 2); c.stroke();
+    if ('entrance' in b) {
+      c.fillStyle = `rgba(37,99,235,${0.35 + 0.4 * pulse})`;
+      c.beginPath(); c.arc(b.entrance.x + 0.5, b.entrance.y + 0.5, 0.22, 0, Math.PI * 2); c.fill();
+    }
+  }
   drawCursor(c);
 
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (eventOn('chuva')) drawRain(c);
   drawOverlay(c);
 }
 

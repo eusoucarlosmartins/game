@@ -107,6 +107,19 @@
     </div>
   </div>
 
+  <!-- Evento em andamento -->
+  <div class="event-banner hidden" id="eventBanner" role="status">
+    <span class="ev-icon" id="evIcon"></span>
+    <div class="ev-text"><b id="evName"></b><span id="evDesc"></span></div>
+    <div class="ev-bar"><div id="evFill"></div></div>
+  </div>
+
+  <!-- Tutorial -->
+  <div class="tutorial hidden" id="tutorial">
+    <div class="tut-head"><span class="tut-step" id="tutStep"></span><button type="button" class="tut-skip" id="btnTutSkip">Pular tutorial</button></div>
+    <div class="tut-text" id="tutText"></div>
+  </div>
+
   <!-- Câmera -->
   <div class="zoom-controls" id="zoomControls">
     <button type="button" class="zoom-btn undo-btn" id="btnUndo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>↶</button>
@@ -219,6 +232,8 @@
     <div class="modal-card narrow">
       <div class="modal-icon good">✓</div>
       <h2>Meta alcançada!</h2>
+      <div class="win-stars" id="winStars"></div>
+      <p class="win-time" id="winTime"></p>
       <p class="brand-subtitle">Sua rede logística funcionou com eficiência máxima.</p>
       <div class="stats-summary" id="winSummary"></div>
       <button type="button" class="primary-btn" id="btnWinMenu">Escolher outro desafio</button>

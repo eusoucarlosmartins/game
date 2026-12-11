@@ -1,0 +1,58 @@
+import { describe, it, expect } from 'vitest';
+import { game, on, setRandom, mulberry32 } from '../src/state.js';
+import { SCENARIOS } from '../src/config.js';
+import { startGame } from '../src/setup.js';
+import { step } from '../src/sim.js';
+import { edgeBetween, upgradeAvenue } from '../src/roads.js';
+import { connect, route } from './helpers.js';
+import { busClick } from '../src/transit.js';
+import { starsFor, recordWin, bestStars, starText } from '../src/stars.js';
+
+describe('cenários', () => {
+  for (const sc of SCENARIOS) {
+    it(`${sc.name}: um jogador simples consegue vencer com o material dado`, () => {
+      setRandom(mulberry32(21));
+      startGame({ mode: 'scenarios', scenarioId: sc.id });
+      const hub = game.shops[0].entrance;
+      for (const f of game.factories) connect(f.entrance, hub);
+      for (const s of game.shops.slice(1)) connect(s.entrance, hub);
+      for (const h of game.homes) connect({ x: h.x, y: h.y }, hub);
+      // na Hora do Rush, a rua principal vira avenida
+      if (sc.id === 'rush_hour') {
+        const p = route(game.factories[0].entrance, hub);
+        for (let i = 1; i < p.length; i++) {
+          const e = edgeBetween(p[i - 1].x, p[i - 1].y, p[i].x, p[i].y);
+          if (e && game.inventory.avenue > 0) upgradeAvenue(e, false);
+        }
+      }
+      // no Expresso Operário, linhas de ônibus dos bairros até o shopping
+      if (sc.goal.minBusShare) {
+        for (const h of game.homes) {
+          if (game.inventory.bus <= 0) break;
+          busClick(h.x, h.y);
+          busClick(hub.x, hub.y);
+        }
+        expect(game.busLines.length).toBeGreaterThanOrEqual(2);
+      }
+      expect(Object.values(game.inventory).every((n) => n >= 0)).toBe(true);
+      let won = false;
+      on('victory', () => { won = true; });
+      let t = 0;
+      for (; t < 1200 && !won; t += 0.05) step(0.05);
+      expect(won).toBe(true);
+      console.log(`${sc.id}: venceu em ${Math.round(t)}s (${starsFor(sc.id, t)}★, par ${sc.par}s)`);
+    });
+  }
+
+  it('estrelas pelo tempo e recorde só quando melhora', () => {
+    localStorage.clear();
+    expect(starsFor('supply_chain', 200)).toBe(3);
+    expect(starsFor('supply_chain', 400)).toBe(2);
+    expect(starsFor('supply_chain', 900)).toBe(1);
+    expect(recordWin('supply_chain', 600).best).toBe(true);
+    expect(recordWin('supply_chain', 700).best).toBe(false);
+    expect(recordWin('supply_chain', 250).best).toBe(true);
+    expect(bestStars().supply_chain).toEqual({ stars: 3, time: 250 });
+    expect(starText(2)).toBe('★★☆');
+  });
+});

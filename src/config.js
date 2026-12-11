@@ -80,7 +80,7 @@ export const MODES = [
 /**
  * @typedef {{ x: number, y: number }} Cell
  * @typedef {{
- *   id: string, name: string, desc: string, map: string,
+ *   id: string, name: string, desc: string, map: string, par: number,
  *   goal: { goods: number, sales: number, pop: number, maxCongestion: number, minBusShare: number },
  *   inventory: Inventory,
  *   factories: [number, number][], supermarkets: [number, number][], malls: [number, number][],
@@ -91,7 +91,7 @@ export const MODES = [
 /** @type {Scenario[]} */
 export const SCENARIOS = [
   {
-    id: 'supply_chain', name: '1. Cadeia de Suprimentos', desc: 'Abasteça o Shopping. Meta: 18 cargas e 35 vendas.', map: 'valley',
+    id: 'supply_chain', name: '1. Cadeia de Suprimentos', desc: 'Abasteça o Shopping. Meta: 18 cargas e 35 vendas.', map: 'valley', par: 270,
     goal: { goods: 18, sales: 35, pop: 0, maxCongestion: 40, minBusShare: 0 },
     inventory: { road: 28, avenue: 6, bridge: 2, roundabout: 2, light: 2, bus: 2, motorway: 0 },
     factories: [[24, 10]], supermarkets: [], malls: [[7, 10]],
@@ -100,7 +100,7 @@ export const SCENARIOS = [
     factoryStock: 2, mallQueue: 4,
   },
   {
-    id: 'vertical_city', name: '2. Verticalização Urbana', desc: 'Evolua os bairros. Meta: população 160+ com trânsito abaixo de 30%.', map: 'integrated',
+    id: 'vertical_city', name: '2. Verticalização Urbana', desc: 'Evolua os bairros. Meta: população 160+ com trânsito abaixo de 30%.', map: 'integrated', par: 360,
     goal: { goods: 12, sales: 30, pop: 160, maxCongestion: 30, minBusShare: 0 },
     inventory: { road: 26, avenue: 8, bridge: 0, roundabout: 2, light: 3, bus: 2, motorway: 1 },
     factories: [[26, 6]], supermarkets: [[7, 7]], malls: [[17, 15]],
@@ -108,12 +108,28 @@ export const SCENARIOS = [
     paths: [[[6, 12], [7, 8]], [[24, 12], [26, 7]]],
   },
   {
-    id: 'transit_corridor', name: '3. Expresso Operário', desc: 'Use ônibus. Meta: 45 vendas e 20% das viagens de ônibus.', map: 'bay',
-    goal: { goods: 15, sales: 45, pop: 0, maxCongestion: 38, minBusShare: 20 },
+    id: 'transit_corridor', name: '3. Expresso Operário', desc: 'Use ônibus. Meta: 45 vendas e 15% das viagens dos moradores de ônibus.', map: 'bay', par: 270,
+    goal: { goods: 15, sales: 45, pop: 0, maxCongestion: 38, minBusShare: 15 },
     inventory: { road: 30, avenue: 6, bridge: 2, roundabout: 1, light: 2, bus: 4, motorway: 0 },
     factories: [[17, 6]], supermarkets: [], malls: [[28, 13]],
     homes: [[4, 7], [5, 10], [4, 14], [5, 17]],
     paths: [[[5, 10], [11, 10], [17, 7]], [[17, 7], [22, 12], [28, 14]]],
+  },
+  {
+    id: 'island', name: '4. Ilha do Meio', desc: 'Os bairros ficam numa ilha entre dois rios. Meta: 20 cargas e 40 vendas.', map: 'bay', par: 330,
+    goal: { goods: 20, sales: 40, pop: 0, maxCongestion: 45, minBusShare: 0 },
+    inventory: { road: 40, avenue: 4, bridge: 3, roundabout: 1, light: 2, bus: 2, motorway: 1 },
+    factories: [[28, 8]], supermarkets: [], malls: [[5, 13]],
+    homes: [[15, 6], [18, 9], [15, 13], [18, 16]],
+    paths: [],
+  },
+  {
+    id: 'rush_hour', name: '5. Hora do Rush', desc: 'Muitos bairros, uma rua só não dá conta. Meta: 60 vendas com trânsito abaixo de 25%.', map: 'valley', par: 300,
+    goal: { goods: 20, sales: 60, pop: 0, maxCongestion: 25, minBusShare: 0 },
+    inventory: { road: 46, avenue: 10, bridge: 2, roundabout: 3, light: 4, bus: 2, motorway: 1 },
+    factories: [[27, 6]], supermarkets: [[7, 15]], malls: [[27, 15]],
+    homes: [[4, 5, 4], [8, 6, 4], [11, 9, 4], [4, 10, 4], [9, 11, 4], [24, 10, 4]],
+    paths: [],
   },
 ];
 export const SCENARIO_BY_ID = Object.fromEntries(SCENARIOS.map((s) => [s.id, s]));

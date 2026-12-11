@@ -16,6 +16,8 @@ import {
   renderSlots, menuTab, download,
 } from './ui.js';
 import { applyTech } from './tech.js';
+import { recordWin, starText } from './stars.js';
+import { tutorial, startTutorial, advanceTutorial } from './tutorial.js';
 import { RESIDENTIAL_TIERS } from './config.js';
 
 if (/** @type {any} */ (window).__limpando) throw new Error('limpando o cache'); // o index.html recarrega
@@ -30,8 +32,9 @@ const PREFS = 'traffic-architect-prefs';
 function loadPrefs() {
   try { return JSON.parse(localStorage.getItem(PREFS) || '{}'); } catch { return {}; }
 }
+const prefsState = { tutorialDone: false };
 function savePrefs() {
-  try { localStorage.setItem(PREFS, JSON.stringify({ dark: ui.dark, muted: audio.muted })); } catch { /* sem armazenamento */ }
+  try { localStorage.setItem(PREFS, JSON.stringify({ dark: ui.dark, muted: audio.muted, tutorialDone: prefsState.tutorialDone })); } catch { /* sem armazenamento */ }
 }
 function applyTheme() {
   document.body.classList.toggle('dark-theme', ui.dark);
@@ -97,6 +100,18 @@ on('milestone', (m) => {
   toast(`${m.icon} Marco atingido: ${m.name}! +${m.rp} 🔬`);
   updateHud();
 });
+on('event', ({ def }) => {
+  play(def.good ? 'week' : 'alert');
+  toast(`${def.icon} ${def.name}!`);
+  updateHud();
+});
+on('eventEnd', () => updateHud());
+on('repaired', (p) => {
+  play('junction');
+  burst(p.x, p.y, '#10b981', 14);
+  toast('🦺 Reparo feito: o trânsito voltou a passar!');
+  updateHud();
+});
 on('undo', () => { /** @type {HTMLButtonElement} */ ($('btnUndo')).disabled = !canUndo(); });
 on('gameover', (reason) => {
   play('alert');
@@ -109,6 +124,9 @@ on('gameover', (reason) => {
 on('victory', () => {
   play('week');
   session.active = false;
+  const r = recordWin(game.scenarioId, game.time);
+  $('winStars').textContent = starText(r.stars);
+  $('winTime').textContent = `Concluído em ${Math.floor(game.time / 60)} min ${String(Math.round(game.time % 60)).padStart(2, '0')} s${r.best ? ' — novo recorde!' : ''}`;
   summary('winSummary');
   modal('winModal', true);
 });
@@ -121,6 +139,7 @@ const session = { active: false };
 function save(manual, o = {}) {
   if (!session.active) return false;
   const r = saveSlot({ asNew: o.asNew, thumb: thumbnail() });
+  if (r.ok) tutorial.flags.saved = true;
   if (!manual) return r.ok;
   if (r.ok) {
     toast('💾 Cidade salva!');
@@ -158,6 +177,7 @@ function cityCenter() {
 
 function afterStart() {
   ['startModal', 'loseModal', 'winModal', 'weekModal', 'techModal'].forEach((m) => modal(m, false));
+  tutorial.active = false;
   applyTech();
   clearUndo();
   closeInspector();
@@ -175,6 +195,7 @@ function newCity() {
   current.id = null; // cidade nova: o primeiro salvar cria um espaço novo
   session.active = true;
   afterStart();
+  if (game.mode === 'career' && !prefsState.tutorialDone) startTutorial();
   toast('Arraste estradas ligando as casas à fábrica e ao mercado!');
 }
 
@@ -203,7 +224,9 @@ $('btnContinue').addEventListener('click', continueCity);
 $('btnResume').addEventListener('click', () => { modal('startModal', false); game.speed = 1; updateSpeed(); });
 $('btnRetry').addEventListener('click', newCity);
 $('btnLoadLast').addEventListener('click', () => { if (current.id) openSlot(current.id); });
-$('btnSave').addEventListener('click', () => save(true));
+$('btnSave').addEventListener('click', () => { tutorial.flags.saved = true; save(true); });
+$('btnTutSkip').addEventListener('click', () => { tutorial.active = false; prefsState.tutorialDone = true; savePrefs(); updateHud(); });
+$('rpItem').addEventListener('click', () => { tutorial.flags.techOpened = true; });
 $('btnUndo').addEventListener('click', () => { if (undo()) toast('Desfeito.'); });
 document.querySelectorAll('.menu-tab').forEach((b) => b.addEventListener('click', () => {
   const tab = /** @type {'new' | 'saves'} */ (/** @type {HTMLElement} */ (b).dataset.tab);
@@ -354,6 +377,11 @@ function frame(now) {
     hudTimer += raw;
     if (hudTimer > 0.25) {
       hudTimer = 0;
+      if (advanceTutorial()) {
+        prefsState.tutorialDone = true;
+        savePrefs();
+        toast('🎉 Tutorial concluído! Agora é com você.');
+      }
       updateHud();
       updateInspector();
     }
@@ -369,6 +397,7 @@ function frame(now) {
 
 // ---------- início ----------
 const prefs = loadPrefs();
+prefsState.tutorialDone = Boolean(prefs.tutorialDone);
 ui.dark = prefs.dark ?? window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 audio.muted = Boolean(prefs.muted);
 applyTheme();

@@ -8,6 +8,7 @@ import { edgeBetween } from './roads.js';
 import { cachedPath, findPath, onNetwork, pathLength } from './pathfind.js';
 import { grantXp } from './zones.js';
 import { techMod, addRp, BASE } from './tech.js';
+import { speedFactor, saleBonus } from './events.js';
 
 /** @typedef {{ x: number, y: number }} Cell */
 
@@ -111,9 +112,11 @@ function drive(v, dt, goal) {
   while (diff < -Math.PI) diff += Math.PI * 2;
   v.angle += diff * Math.min(1, dt * p.turn);
 
-  let target = p.maxSpeed * (1 + techMod(v.kind === 'car' ? 'carSpeed' : v.kind === 'truck' ? 'truckSpeed' : 'busSpeed'));
+  let target = p.maxSpeed * (1 + techMod(v.kind === 'car' ? 'carSpeed' : v.kind === 'truck' ? 'truckSpeed' : 'busSpeed')) * speedFactor();
   if (express) target *= 1.85;
   else if (edge && edge.isAvenue) target *= 1.5;
+
+  if (edge && edge.blocked) target = 0; // rua fechada: espera ou recalcula a rota
 
   const node = game.nodes.get(cellKey(t.x, t.y));
   if (dist < 0.85) {
@@ -228,6 +231,7 @@ function dispatchCars(dt) {
 function arriveCar(car) {
   if (car.state === 'TO_TARGET' && car.target) {
     const b = car.target;
+    game.carTrips++;
     if (car.purpose === 'WORK') {
       b.workers++;
       grantXp(car.home, 1);
@@ -237,7 +241,7 @@ function arriveCar(car) {
     } else if (b.goods > 0) {
       b.goods--;
       b.queue = Math.max(0, b.queue - 1);
-      const pts = (b.type === 'mall' ? 2 : 1) + (random() < techMod('doubleSale') ? 1 : 0);
+      const pts = (b.type === 'mall' ? 2 : 1) + (random() < techMod('doubleSale') ? 1 : 0) + saleBonus();
       game.sales += pts;
       grantXp(car.home, pts);
       trip();

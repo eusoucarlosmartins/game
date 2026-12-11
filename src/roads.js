@@ -108,6 +108,12 @@ export function undo() {
   return true;
 }
 
+/** Marca ou libera um trecho por incidente (muda as rotas). @param {Edge} e @param {'acidente' | 'ponte' | null} kind */
+export function setBlocked(e, kind) {
+  e.blocked = kind;
+  changed();
+}
+
 function changed() {
   game.graphVersion++;
   emit('graph');
@@ -173,6 +179,7 @@ export function neighbors(x, y, respectOneWay = true) {
   if (set) {
     for (const ek of set) {
       const e = /** @type {Edge} */ (game.edges.get(ek));
+      if (respectOneWay && e.blocked) continue; // incidente: ninguém passa até liberar
       const fromA = e.a.x === x && e.a.y === y;
       if (fromA) {
         if (!respectOneWay || e.oneWay !== -1) out.push({ x: e.b.x, y: e.b.y, edge: e });

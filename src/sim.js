@@ -6,13 +6,15 @@ import { spawnFactory, spawnHome, spawnShop, population, isConnected } from './z
 import { updateVehicles } from './vehicles.js';
 import { techMod } from './tech.js';
 import { checkMilestones } from './milestones.js';
+import { updateEvents, onStrike, shopperFactor, calmShoppers } from './events.js';
 
 /** Velocidade com que a loja lotada caminha para o colapso (~30 s até estourar). */
 export const ALERT_RATE = 0.033;
 
 /** Fração das viagens feitas de ônibus (0–100). */
 export function busShare() {
-  const total = game.goods + game.sales;
+  // viagens de moradores (trabalho e compras); cargas de caminhão não contam
+  const total = game.carTrips + game.busTrips;
   return total > 0 ? Math.round((game.busTrips / total) * 100) : 0;
 }
 
@@ -47,7 +49,7 @@ function updateCity(dt) {
 
   for (const f of game.factories) {
     if (f.anim < 1) f.anim = Math.min(1, f.anim + dt * 3);
-    if (f.workers > 0 && f.goods < f.maxGoods) {
+    if (f.workers > 0 && f.goods < f.maxGoods && !onStrike(f)) {
       f.progress += dt * (0.22 + Math.min(3, f.workers) * 0.12) * (1 + techMod('factoryRate'));
       if (f.progress >= 1) {
         f.progress = 0;
@@ -65,12 +67,12 @@ function updateCity(dt) {
       s.alert = Math.max(0, s.alert - dt * 0.15);
       continue;
     }
-    s.shopperTimer -= dt;
+    s.shopperTimer -= dt * shopperFactor();
     if (s.shopperTimer <= 0) {
       s.shopperTimer = Math.max(4.2, (s.type === 'mall' ? 6.5 : 8) - game.week * 0.25) + random() * 2.5;
       if (s.queue < s.maxQueue + 2) s.queue++;
     }
-    if (s.queue >= s.maxQueue - 1) {
+    if (s.queue >= s.maxQueue - 1 && !calmShoppers()) {
       s.alert += dt * ALERT_RATE * (1 - techMod('patience'));
       if (s.alert >= 1 && game.mode === 'career') {
         lose(s.goods === 0
@@ -85,6 +87,7 @@ function updateCity(dt) {
 
   for (const h of game.homes) if (h.anim < 1) h.anim = Math.min(1, h.anim + dt * 3);
 
+  updateEvents(dt);
   game.milestoneTimer += dt;
   if (game.milestoneTimer >= 1) {
     game.milestoneTimer = 0;

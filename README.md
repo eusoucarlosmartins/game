@@ -12,12 +12,22 @@ Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores
 - **Demolir:** devolve o material ao estoque.
 - **Verba semanal:** toda semana você escolhe um pacote de material.
 - **Desfazer (↶):** volta o último traço de estrada, demolição, avenida, cruzamento ou via expressa, devolvendo o material.
+- **Eventos e incidentes:** de tempos em tempos acontece algo (o primeiro é sempre bom):
+  - 🌧️ **Chuva:** trânsito mais lento.
+  - 🏷️ **Liquidação:** mais clientes, que não se irritam, e compras que valem mais.
+  - ✊ **Greve:** uma fábrica para de produzir.
+  - 🦺 **Mutirão:** asfalto de presente.
+  - 💥 **Acidente:** uma rua movimentada fecha.
+  - 🌉 **Ponte interditada.**
+
+  Acidente e ponte interditada mudam as rotas. Toque no local para consertar na hora (2 asfaltos ou 1 ponte) ou espere.
+- **Tutorial:** na primeira carreira, um guia passo a passo destaca o que ligar.
 - **Marcos:** metas de população, cargas, vendas, ônibus, torres e semanas dão pontos de pesquisa extras.
 - **Árvore tecnológica (🔬):** viagens, cargas e bairros que evoluem geram pontos de pesquisa. Há 5 ramos (Veículos, Indústria, Comércio, Transporte Público e Engenharia), com 3 níveis cada.
 - **Modos de jogo:**
   - **Carreira:** perde se uma loja colapsar.
   - **Criativo:** estoque infinito.
-  - **Cenários:** metas específicas.
+  - **Cenários:** 5 desafios com metas; vencer rende de 1 a 3 estrelas pelo tempo, e o recorde fica salvo.
 
 ### Controles
 
@@ -61,6 +71,9 @@ O código fica em `src/`. Todas as posições são medidas em células da grade:
 | `save.js` | formato do save |
 | `slots.js` | várias cidades salvas, exportar e importar |
 | `milestones.js` | marcos da cidade |
+| `events.js` | eventos e incidentes |
+| `tutorial.js` | primeiros passos |
+| `stars.js` | estrelas e recordes dos cenários |
 | `camera.js`, `input.js`, `render.js` | tela, gestos e desenho |
 | `ui.js`, `main.js` | interface e laço do jogo |
 
