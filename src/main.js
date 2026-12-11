@@ -2,16 +2,18 @@
 import { TOOLS } from './config.js';
 import { game, on } from './state.js';
 import { setViewport, resetCamera, zoomCenter, follow as followCam, panBy } from './camera.js';
-import { render, ui, burst, floatText, updateEffects } from './render.js';
+import { render, ui, burst, floatText, updateEffects, thumbnail } from './render.js';
 import { attachInput } from './input.js';
 import { step } from './sim.js';
 import { startGame, weekPackages, choosePackage } from './setup.js';
 import { rerouteAll } from './vehicles.js';
-import { saveGame, loadGame, readSave, deleteSave } from './save.js';
+import { listSlots, saveSlot, loadSlot, deleteSlot, renameSlot, duplicateSlot, exportSlot, importSlot, current, MAX_SLOTS } from './slots.js';
+import { beginAction, endAction, undo, canUndo, clearUndo } from './roads.js';
 import { audio, play, unlockAudio } from './audio.js';
 import {
   $, toast, buildDock, selectTool, updateInventory, updateHud, updateSpeed, pick, openInspector, closeInspector,
   updateInspector, inspected, follow, updateStats, buildMenu, menu, modal, summary, showWeek, insets, bindTech, openTech,
+  renderSlots, menuTab, download,
 } from './ui.js';
 import { applyTech } from './tech.js';
 import { RESIDENTIAL_TIERS } from './config.js';
@@ -82,7 +84,7 @@ on('weekend', () => {
     game.running = true;
     play('click');
     updateInventory();
-    saveGame();
+    save(false);
   });
 });
 on('tech', (t) => {
@@ -90,19 +92,61 @@ on('tech', (t) => {
   toast(`Pesquisa concluída: ${t.name}!`);
   updateHud();
 });
+on('milestone', (m) => {
+  play('levelup');
+  toast(`${m.icon} Marco atingido: ${m.name}! +${m.rp} 🔬`);
+  updateHud();
+});
+on('undo', () => { /** @type {HTMLButtonElement} */ ($('btnUndo')).disabled = !canUndo(); });
 on('gameover', (reason) => {
   play('alert');
-  deleteSave();
+  session.active = false;
+  $('btnLoadLast').classList.toggle('hidden', !current.id);
   $('loseReason').textContent = reason;
   summary('loseSummary');
   modal('loseModal', true);
 });
 on('victory', () => {
   play('week');
-  deleteSave();
+  session.active = false;
   summary('winSummary');
   modal('winModal', true);
 });
+
+// ---------- salvar ----------
+/** Há uma cidade do jogador aberta (a do fundo do menu não conta). */
+const session = { active: false };
+
+/** Salva na cidade aberta. @param {boolean} manual mostra aviso @param {{ asNew?: boolean }} [o] */
+function save(manual, o = {}) {
+  if (!session.active) return false;
+  const r = saveSlot({ asNew: o.asNew, thumb: thumbnail() });
+  if (!manual) return r.ok;
+  if (r.ok) {
+    toast('💾 Cidade salva!');
+    play('click');
+  } else if (/** @type {any} */ (r).reason === 'full') {
+    toast(`Você já tem ${MAX_SLOTS} cidades salvas. Exclua uma no menu (☰ → Cidades salvas).`);
+    play('alert');
+  } else {
+    toast('Não deu para salvar: o armazenamento do aparelho está cheio ou bloqueado.');
+    play('alert');
+  }
+  return r.ok;
+}
+
+function refreshSlots() {
+  renderSlots(listSlots(), current.id, MAX_SLOTS);
+}
+
+/** @param {string} id */
+function openSlot(id) {
+  unlockAudio();
+  if (!loadSlot(id)) { toast('Não foi possível abrir esta cidade.'); return; }
+  session.active = true;
+  afterStart();
+  toast(`Bem-vindo de volta! Semana ${game.week}.`);
+}
 
 // ---------- partida ----------
 /** Miolo da cidade: média dos prédios. */
@@ -115,6 +159,7 @@ function cityCenter() {
 function afterStart() {
   ['startModal', 'loseModal', 'winModal', 'weekModal', 'techModal'].forEach((m) => modal(m, false));
   applyTech();
+  clearUndo();
   closeInspector();
   selectTool('road');
   updateInventory();
@@ -127,22 +172,28 @@ function afterStart() {
 function newCity() {
   unlockAudio();
   startGame({ mode: /** @type {any} */ (menu.mode), map: menu.map, scenarioId: menu.scenario });
+  current.id = null; // cidade nova: o primeiro salvar cria um espaço novo
+  session.active = true;
   afterStart();
   toast('Arraste estradas ligando as casas à fábrica e ao mercado!');
 }
 
 function continueCity() {
-  unlockAudio();
-  if (!loadGame()) { toast('Não foi possível abrir a cidade salva.'); return; }
-  afterStart();
-  toast(`Bem-vindo de volta! Semana ${game.week}.`);
+  const last = listSlots()[0];
+  if (last) openSlot(last.id);
 }
 
-function openMenu() {
-  const playing = game.running && !game.over;
-  if (playing) { saveGame(); game.speed = 0; updateSpeed(); }
+/** @param {'new' | 'saves'} [tab] */
+function openMenu(tab) {
+  const playing = session.active && !game.over;
+  if (playing) { save(false); game.speed = 0; updateSpeed(); }
+  const slots = listSlots();
   $('btnResume').classList.toggle('hidden', !playing);
-  $('btnContinue').classList.toggle('hidden', playing || !readSave());
+  $('btnSaveAsNew').classList.toggle('hidden', !playing);
+  $('btnContinue').classList.toggle('hidden', playing || !slots.length);
+  if (!playing && slots.length) $('btnContinue').textContent = `Continuar “${slots[0].name}”`;
+  refreshSlots();
+  menuTab(tab || (playing || !slots.length ? 'new' : 'saves'));
   modal('startModal', true);
 }
 
@@ -151,9 +202,60 @@ $('btnStart').addEventListener('click', newCity);
 $('btnContinue').addEventListener('click', continueCity);
 $('btnResume').addEventListener('click', () => { modal('startModal', false); game.speed = 1; updateSpeed(); });
 $('btnRetry').addEventListener('click', newCity);
-$('btnLoseMenu').addEventListener('click', () => { modal('loseModal', false); openMenu(); });
-$('btnWinMenu').addEventListener('click', () => { modal('winModal', false); menu.mode = 'scenarios'; openMenu(); });
-$('btnMenu').addEventListener('click', openMenu);
+$('btnLoadLast').addEventListener('click', () => { if (current.id) openSlot(current.id); });
+$('btnSave').addEventListener('click', () => save(true));
+$('btnUndo').addEventListener('click', () => { if (undo()) toast('Desfeito.'); });
+document.querySelectorAll('.menu-tab').forEach((b) => b.addEventListener('click', () => {
+  const tab = /** @type {'new' | 'saves'} */ (/** @type {HTMLElement} */ (b).dataset.tab);
+  if (tab === 'saves') refreshSlots();
+  menuTab(tab);
+}));
+$('btnSaveAsNew').addEventListener('click', () => { if (save(true, { asNew: true })) refreshSlots(); });
+$('btnImport').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', async () => {
+  const input = /** @type {HTMLInputElement} */ ($('importFile'));
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  const r = importSlot(await file.text());
+  if (r.ok) { toast('Cidade importada!'); refreshSlots(); }
+  else toast(/** @type {any} */ (r).reason === 'full' ? `Limite de ${MAX_SLOTS} cidades: exclua uma antes.` : /** @type {any} */ (r).reason === 'invalid' ? 'Esse arquivo não é uma cidade do Traffic Architect.' : 'Armazenamento cheio.');
+});
+$('slotList').addEventListener('click', (e) => {
+  const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-act]'));
+  const card = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-slot]'));
+  if (!btn || !card) return;
+  const id = /** @type {string} */ (card.dataset.slot);
+  const slot = listSlots().find((s) => s.id === id);
+  if (!slot) return;
+  switch (btn.dataset.act) {
+    case 'load':
+      openSlot(id);
+      return;
+    case 'rename': {
+      const name = window.prompt('Nome da cidade:', slot.name);
+      if (name && renameSlot(id, name)) refreshSlots();
+      return;
+    }
+    case 'dup':
+      if (duplicateSlot(id)) { toast('Cópia criada.'); refreshSlots(); } else toast(`Limite de ${MAX_SLOTS} cidades: exclua uma antes.`);
+      return;
+    case 'export': {
+      const text = exportSlot(id);
+      if (text) download(`${slot.name.replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim() || 'cidade'}.json`, text);
+      return;
+    }
+    case 'delete':
+      if (window.confirm(`Excluir “${slot.name}”? Não dá para desfazer.`)) {
+        deleteSlot(id);
+        refreshSlots();
+        if (!listSlots().length) $('btnContinue').classList.add('hidden');
+      }
+  }
+});
+$('btnLoseMenu').addEventListener('click', () => { modal('loseModal', false); openMenu('new'); });
+$('btnWinMenu').addEventListener('click', () => { modal('winModal', false); menu.mode = 'scenarios'; openMenu('new'); });
+$('btnMenu').addEventListener('click', () => openMenu());
 document.querySelectorAll('.speed-btn').forEach((b) => b.addEventListener('click', () => {
   game.speed = Number(/** @type {HTMLElement} */ (b).dataset.speed);
   updateSpeed();
@@ -185,6 +287,8 @@ document.querySelectorAll('[data-proxy]').forEach((b) => b.addEventListener('cli
 window.addEventListener('keydown', (e) => {
   if (/** @type {HTMLElement} */ (e.target).closest('input, textarea')) return;
   const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (undo()) toast('Desfeito.'); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); save(true); return; }
   keys.add(k);
   const tool = TOOLS.find((t) => t.key === e.key);
   if (tool) selectTool(tool.id);
@@ -207,6 +311,8 @@ window.addEventListener('blur', () => keys.clear());
 
 attachInput(canvas, {
   keys,
+  begin: beginAction,
+  end: endAction,
   inspect: (wx, wy) => {
     const ent = pick(wx, wy);
     if (ent) openInspector(ent);
@@ -216,8 +322,8 @@ attachInput(canvas, {
 });
 
 // salva ao sair do app ou trocar de aba
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
-window.addEventListener('pagehide', () => saveGame());
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(false); });
+window.addEventListener('pagehide', () => save(false));
 
 // ---------- laço ----------
 let last = performance.now();
@@ -253,7 +359,7 @@ function frame(now) {
     }
     updateStats(raw);
     saveTimer += raw;
-    if (saveTimer > 20) { saveTimer = 0; saveGame(); }
+    if (saveTimer > 30) { saveTimer = 0; if (game.running) save(false); }
     render(ctx);
   } catch (err) {
     console.error(err);

@@ -84,6 +84,9 @@
           <button type="button" class="speed-btn" data-speed="3" title="Turbo">3x</button>
         </div>
       </div>
+      <button type="button" class="icon-action-btn" id="btnSave" title="Salvar a cidade (Ctrl+S)" aria-label="Salvar">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>
+      </button>
       <button type="button" class="icon-action-btn" id="btnStats" title="Economia e trânsito (S)" aria-label="Estatísticas">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
       </button>
@@ -106,6 +109,7 @@
 
   <!-- Câmera -->
   <div class="zoom-controls" id="zoomControls">
+    <button type="button" class="zoom-btn undo-btn" id="btnUndo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>↶</button>
     <button type="button" class="zoom-btn" id="btnZoomIn" title="Aproximar (+)" aria-label="Aproximar">+</button>
     <button type="button" class="zoom-btn" id="btnZoomOut" title="Afastar (−)" aria-label="Afastar">−</button>
     <button type="button" class="zoom-btn" id="btnZoomReset" title="Ver o mapa todo (R)" aria-label="Ver o mapa todo">⤢</button>
@@ -163,6 +167,20 @@
         <div class="legend-chip"><span class="chip-dot" style="background:#0284c7"></span>Mercado e Shopping</div>
       </div>
       <button type="button" class="primary-btn continue-btn hidden" id="btnContinue">Continuar cidade</button>
+      <div class="menu-tabs" role="tablist">
+        <button type="button" class="menu-tab active" data-tab="new" role="tab">Nova cidade</button>
+        <button type="button" class="menu-tab" data-tab="saves" role="tab">Cidades salvas <span id="slotCount"></span></button>
+      </div>
+      <div id="tabSaves" class="hidden">
+        <div class="slot-list" id="slotList"></div>
+        <div class="slot-actions">
+          <button type="button" class="secondary-btn small hidden" id="btnSaveAsNew">💾 Salvar a cidade atual como nova</button>
+          <button type="button" class="secondary-btn small" id="btnImport">📂 Importar arquivo</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden />
+        </div>
+        <p class="slot-hint">As cidades ficam salvas neste aparelho. Use ⬇️ para guardar uma cópia em arquivo (backup ou outro aparelho).</p>
+      </div>
+      <div id="tabNew">
       <span class="section-label">Modo de jogo</span>
       <div class="mode-grid" id="modeGrid"></div>
       <div id="mapSection">
@@ -174,6 +192,7 @@
         <div class="scenario-grid" id="scenarioGrid"></div>
       </div>
       <button type="button" class="primary-btn" id="btnStart">Nova cidade</button>
+      </div>
       <button type="button" class="secondary-btn hidden" id="btnResume">Voltar ao jogo</button>
     </div>
   </div>
@@ -189,6 +208,8 @@
         <div class="tech-rp"><span>🔬</span><b id="techRp">0</b></div>
       </div>
       <div class="tech-tree" id="techTree"></div>
+      <span class="section-label">Marcos da cidade</span>
+      <div class="milestone-grid" id="milestoneGrid"></div>
       <button type="button" class="primary-btn" id="btnTechClose">Voltar à cidade</button>
     </div>
   </div>
@@ -221,6 +242,7 @@
       <h2>Colapso logístico</h2>
       <p class="brand-subtitle" id="loseReason"></p>
       <div class="stats-summary" id="loseSummary"></div>
+      <button type="button" class="primary-btn hidden" id="btnLoadLast">Voltar ao último save</button>
       <button type="button" class="primary-btn" id="btnRetry">Jogar de novo</button>
       <button type="button" class="secondary-btn" id="btnLoseMenu">Trocar região ou modo</button>
     </div>

@@ -5,6 +5,7 @@ import { game, emit, random } from './state.js';
 import { spawnFactory, spawnHome, spawnShop, population, isConnected } from './zones.js';
 import { updateVehicles } from './vehicles.js';
 import { techMod } from './tech.js';
+import { checkMilestones } from './milestones.js';
 
 /** Velocidade com que a loja lotada caminha para o colapso (~30 s até estourar). */
 export const ALERT_RATE = 0.033;
@@ -83,6 +84,12 @@ function updateCity(dt) {
   }
 
   for (const h of game.homes) if (h.anim < 1) h.anim = Math.min(1, h.anim + dt * 3);
+
+  game.milestoneTimer += dt;
+  if (game.milestoneTimer >= 1) {
+    game.milestoneTimer = 0;
+    checkMilestones();
+  }
 
   if (game.mode === 'scenarios') {
     checkGoal();

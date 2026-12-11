@@ -56,6 +56,9 @@ export function newGame() {
     /** @type {string[]} tecnologias pesquisadas */
     tech: [],
     rp: 0, // pontos de pesquisa
+    /** @type {string[]} marcos atingidos */
+    milestones: [],
+    milestoneTimer: 0,
     goods: 0, // cargas entregues
     sales: 0, // vendas
     busTrips: 0,

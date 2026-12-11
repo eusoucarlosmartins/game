@@ -11,6 +11,8 @@ Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores
 - **Ponte, rotatória, semáforo, ônibus e via expressa:** resolvem o trânsito.
 - **Demolir:** devolve o material ao estoque.
 - **Verba semanal:** toda semana você escolhe um pacote de material.
+- **Desfazer (↶):** volta o último traço de estrada, demolição, avenida, cruzamento ou via expressa, devolvendo o material.
+- **Marcos:** metas de população, cargas, vendas, ônibus, torres e semanas dão pontos de pesquisa extras.
 - **Árvore tecnológica (🔬):** viagens, cargas e bairros que evoluem geram pontos de pesquisa. Há 5 ramos (Veículos, Indústria, Comércio, Transporte Público e Engenharia), com 3 níveis cada.
 - **Modos de jogo:**
   - **Carreira:** perde se uma loja colapsar.
@@ -27,9 +29,9 @@ Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores
 | Zoom | roda do mouse, + e − | pinça, botões + e − |
 | Inspecionar | clique no prédio ou veículo | toque |
 
-Atalhos: `1`–`9` escolhem a ferramenta; `T` abre a árvore tecnológica; `H` liga o mapa de calor; `S` abre as estatísticas; `R` enquadra o mapa; `Espaço` pausa.
+Atalhos: `Ctrl+Z` desfaz; `Ctrl+S` salva; `1`–`9` escolhem a ferramenta; `T` abre a árvore tecnológica; `H` liga o mapa de calor; `S` abre as estatísticas; `R` enquadra o mapa; `Espaço` pausa.
 
-A cidade é salva no aparelho sozinha e volta pelo botão **Continuar cidade**. Se o jogo parecer preso numa versão antiga, abra o endereço com `?limpar=1` no fim: isso apaga o cache e mantém a cidade.
+**Cidades salvas:** até 6 cidades ficam guardadas no aparelho, cada uma com miniatura e resumo. O botão 💾 salva na hora, e a cidade aberta também se salva sozinha. Em ☰ → **Cidades salvas** dá para jogar, renomear, duplicar, excluir, salvar como nova, e ainda **baixar o arquivo** (⬇️) ou **importar** um arquivo, para guardar fora do aparelho ou levar para outro. Se o jogo parecer preso numa versão antiga, abra o endereço com `?limpar=1` no fim: isso apaga o cache e mantém a cidade.
 
 ## Desenvolvimento
 
@@ -56,7 +58,9 @@ O código fica em `src/`. Todas as posições são medidas em células da grade:
 | `sim.js` | economia, semanas, derrota e metas |
 | `tech.js` | árvore tecnológica |
 | `setup.js` | começo da partida e verba semanal |
-| `save.js` | salvar e continuar |
+| `save.js` | formato do save |
+| `slots.js` | várias cidades salvas, exportar e importar |
+| `milestones.js` | marcos da cidade |
 | `camera.js`, `input.js`, `render.js` | tela, gestos e desenho |
 | `ui.js`, `main.js` | interface e laço do jogo |
 

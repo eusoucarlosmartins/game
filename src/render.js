@@ -682,3 +682,40 @@ export function render(c) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawOverlay(c);
 }
+
+/** Miniatura da cidade para a lista de saves (PNG pequeno em data URL). */
+export function thumbnail() {
+  const S = 4;
+  const c = document.createElement('canvas');
+  c.width = COLS * S;
+  c.height = ROWS * S;
+  const g = /** @type {Ctx} */ (c.getContext('2d'));
+  const t = THEMES.light;
+  g.scale(S, S);
+  g.fillStyle = t.land;
+  g.fillRect(0, 0, COLS, ROWS);
+  g.fillStyle = t.water;
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (isWater(x, y)) g.fillRect(x, y, 1, 1);
+  g.strokeStyle = '#334155';
+  g.lineCap = 'round';
+  for (const e of game.edges.values()) {
+    g.lineWidth = e.isAvenue ? 0.7 : 0.45;
+    g.beginPath(); g.moveTo(e.a.x + 0.5, e.a.y + 0.5); g.lineTo(e.b.x + 0.5, e.b.y + 0.5); g.stroke();
+  }
+  g.strokeStyle = '#7c3aed';
+  for (const m of game.motorways) {
+    g.lineWidth = 0.5;
+    g.beginPath(); g.moveTo(m.a.x + 0.5, m.a.y + 0.5); g.lineTo(m.b.x + 0.5, m.b.y + 0.5); g.stroke();
+  }
+  for (const h of game.homes) {
+    g.fillStyle = h.tier >= 3 ? ZONE_PALETTE.residential.dark : ZONE_PALETTE.residential.main;
+    g.fillRect(h.x + 0.1, h.y + 0.1, 0.8, 0.8);
+  }
+  g.fillStyle = ZONE_PALETTE.industrial.main;
+  for (const f of game.factories) g.fillRect(f.x - 0.4, f.y - 0.1, 1.8, 1.2);
+  for (const s of game.shops) {
+    g.fillStyle = ZONE_PALETTE[s.type].main;
+    g.fillRect(s.x - 0.4, s.y - 0.1, 1.8, 1.2);
+  }
+  try { return c.toDataURL('image/png'); } catch { return ''; }
+}

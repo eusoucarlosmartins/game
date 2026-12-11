@@ -22,7 +22,7 @@ export function serialize() {
     savedAt: Date.now(),
     mode: g.mode, map: g.map, scenarioId: g.scenarioId,
     time: g.time, week: g.week, weekTimer: g.weekTimer, spawnTimer: g.spawnTimer, spawnInterval: g.spawnInterval,
-    nextId: g.nextId, tech: g.tech, rp: g.rp, goods: g.goods, sales: g.sales, busTrips: g.busTrips, goal: g.goal,
+    nextId: g.nextId, tech: g.tech, rp: g.rp, milestones: g.milestones, goods: g.goods, sales: g.sales, busTrips: g.busTrips, goal: g.goal,
     inventory: Object.fromEntries(Object.entries(g.inventory).map(([k, n]) => [k, num(n)])),
     edges: [...g.edges.values()].map((e) => [e.a.x, e.a.y, e.b.x, e.b.y, e.isBridge ? 1 : 0, e.isAvenue ? 1 : 0, e.oneWay, e.paid || 0]),
     nodes: [...g.nodes.values()].filter((n) => n.type !== 'none').map((n) => [n.x, n.y, n.type, n.phase]),
@@ -44,7 +44,7 @@ export function deserialize(d) {
     mode: d.mode, map: d.map, scenarioId: d.scenarioId || '', time: d.time, week: d.week,
     weekTimer: d.weekTimer, spawnTimer: d.spawnTimer, spawnInterval: d.spawnInterval,
     goods: d.goods, sales: d.sales, busTrips: d.busTrips, goal: d.goal || null,
-    tech: d.tech || [], rp: d.rp || 0,
+    tech: d.tech || [], rp: d.rp || 0, milestones: d.milestones || [],
   });
   g.inventory = /** @type {any} */ (Object.fromEntries(Object.entries(d.inventory).map(([k, n]) => [k, unnum(n)])));
   g.water = generateTerrain(g.map);

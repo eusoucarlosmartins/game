@@ -16,7 +16,7 @@ import { emit } from './state.js';
 
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {{ inspect: (wx: number, wy: number) => boolean, keys: Set<string> }} h
+ * @param {{ inspect: (wx: number, wy: number) => boolean, keys: Set<string>, begin: () => void, end: () => void }} h
  */
 export function attachInput(canvas, h) {
   /** @type {Map<number, Pt>} */
@@ -134,6 +134,7 @@ export function attachInput(canvas, h) {
     pts.set(e.pointerId, p);
     pointerType = e.pointerType;
     if (pts.size === 1) {
+      h.begin(); // tudo o que este toque construir vira uma ação desfazível
       start = p;
       button = e.button;
       mode = 'pending';
@@ -184,6 +185,7 @@ export function attachInput(canvas, h) {
       return;
     }
     if (mode === 'pending' && e.type === 'pointerup') tap(p);
+    h.end();
     mode = 'none';
     last = null;
     if (pointerType !== 'mouse') setTimeout(() => { if (!pts.size) ui.hover = null; }, 600);

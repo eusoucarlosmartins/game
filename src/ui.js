@@ -7,6 +7,7 @@ import { busShare, tripsPerMinute, expansionProgress, goalStatus } from './sim.j
 import { cancelPendingStop } from './transit.js';
 import { ui } from './render.js';
 import { BRANCHES, TECHS, techStatus, techCost, research } from './tech.js';
+import { MILESTONES, progress as milestoneProgress } from './milestones.js';
 import { nextXp, population } from './zones.js';
 
 /** @param {string} id */
@@ -271,7 +272,7 @@ export function insets() {
 // ---------- árvore tecnológica ----------
 let techSig = '';
 export function renderTech() {
-  const sig = `${game.rp}|${game.tech.join()}|${infinite()}`;
+  const sig = `${game.rp}|${game.tech.join()}|${infinite()}|${game.milestones.join()}|${Math.floor(game.time / 3)}`;
   if (sig === techSig) return;
   techSig = sig;
   $('techRp').textContent = infinite() ? '∞' : String(game.rp);
@@ -287,6 +288,13 @@ export function renderTech() {
         return `<div class="tech-node ${st}"><div class="tech-tier">Nível ${t.tier}</div><div class="tech-name">${t.name}</div><div class="tech-desc">${t.desc}</div>${btn}</div>`;
       }).join('')}
     </div>`).join('');
+  const scen = game.mode === 'scenarios';
+  $('milestoneGrid').innerHTML = scen ? '<p class="slot-hint">Marcos valem na carreira e no criativo.</p>' : MILESTONES.map((m) => {
+    const done = game.milestones.includes(m.id);
+    const pct = Math.round(milestoneProgress(m) * 100);
+    return `<div class="milestone${done ? ' done' : ''}"><span class="ms-icon">${m.icon}</span><div class="ms-body"><div class="ms-name">${m.name}</div>
+      <div class="ms-bar"><div style="width:${done ? 100 : pct}%"></div></div><div class="ms-meta">${done ? '✓ conquistado' : `${Math.floor(m.value())}/${m.target}`} · 🔬 ${m.rp}</div></div></div>`;
+  }).join('');
 }
 
 export function openTech() {
@@ -303,4 +311,63 @@ export function bindTech() {
   $('rpItem').addEventListener('click', openTech);
   $('btnTechClose').addEventListener('click', () => modal('techModal', false));
   $('techModal').addEventListener('click', (e) => { if (e.target === $('techModal')) modal('techModal', false); });
+}
+
+// ---------- cidades salvas ----------
+const MODE_NAME = Object.fromEntries(MODES.map((m) => [m.id, m.name]));
+
+/** @param {number} t */
+function ago(t) {
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return 'agora há pouco';
+  if (s < 3600) return `há ${Math.round(s / 60)} min`;
+  if (s < 86400) return `há ${Math.round(s / 3600)} h`;
+  return new Date(t).toLocaleDateString('pt-BR');
+}
+
+/** @param {string} s */
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] || c);
+
+/**
+ * @param {import('./slots.js').SlotMeta[]} list @param {string | null} currentId @param {number} max
+ */
+export function renderSlots(list, currentId, max) {
+  $('slotCount').textContent = list.length ? `(${list.length}/${max})` : '';
+  $('slotList').innerHTML = list.length ? list.map((s) => `
+    <div class="slot-card${s.id === currentId ? ' current' : ''}" data-slot="${s.id}">
+      <div class="slot-thumb">${s.thumb ? `<img src="${s.thumb}" alt="">` : '🏙️'}</div>
+      <div class="slot-info">
+        <div class="slot-name">${esc(s.name)}${s.id === currentId ? ' <span class="slot-tag">aberta</span>' : ''}</div>
+        <div class="slot-meta">${MODE_NAME[s.mode] || ''} · semana ${s.week} · ${s.pop} hab · ${s.sales} vendas</div>
+        <div class="slot-meta">salva ${ago(s.savedAt)}</div>
+      </div>
+      <div class="slot-btns">
+        <button type="button" class="slot-play" data-act="load">Jogar</button>
+        <div class="slot-mini">
+          <button type="button" data-act="rename" title="Renomear" aria-label="Renomear">✏️</button>
+          <button type="button" data-act="dup" title="Duplicar" aria-label="Duplicar">⧉</button>
+          <button type="button" data-act="export" title="Baixar arquivo" aria-label="Baixar arquivo">⬇️</button>
+          <button type="button" data-act="delete" title="Excluir" aria-label="Excluir">🗑️</button>
+        </div>
+      </div>
+    </div>`).join('') : '<p class="slot-empty">Nenhuma cidade salva ainda. Comece uma em “Nova cidade” e toque em 💾 para guardar.</p>';
+}
+
+/** @param {'new' | 'saves'} tab */
+export function menuTab(tab) {
+  document.querySelectorAll('.menu-tab').forEach((b) => b.classList.toggle('active', /** @type {HTMLElement} */ (b).dataset.tab === tab));
+  $('tabNew').classList.toggle('hidden', tab !== 'new');
+  $('tabSaves').classList.toggle('hidden', tab !== 'saves');
+}
+
+/** Baixa um texto como arquivo. @param {string} name @param {string} text */
+export function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }

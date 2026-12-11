@@ -1046,3 +1046,62 @@ body.compact .modal-card { padding: 18px 16px; border-radius: 18px; }
     .tech-branch { grid-template-columns: 1fr; }
     .tech-head { flex-direction: column; }
 }
+
+/* ===== abas do menu e cidades salvas ===== */
+.menu-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--ui-hover); padding: 4px; border-radius: 12px; margin: 6px 0 4px; }
+.menu-tab { border: 0; background: none; font: inherit; font-weight: 700; font-size: 0.85rem; color: var(--ui-muted); padding: 9px 6px; border-radius: 9px; cursor: pointer; }
+.menu-tab.active { background: var(--ui-bg); color: var(--ui-text); box-shadow: var(--shadow-sm); }
+.slot-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; text-align: left; }
+.slot-card { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: center; border: 1px solid var(--ui-border); border-radius: 14px; padding: 8px; background: var(--ui-bg); }
+.slot-card.current { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.slot-thumb { width: 92px; height: 60px; border-radius: 9px; overflow: hidden; background: var(--ui-hover); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }
+.slot-thumb img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.slot-name { font-weight: 800; font-size: 0.92rem; overflow-wrap: anywhere; }
+.slot-tag { font-size: 0.62rem; background: var(--accent); color: #fff; padding: 1px 6px; border-radius: 999px; vertical-align: middle; }
+.slot-meta { font-size: 0.72rem; color: var(--ui-muted); margin-top: 2px; }
+.slot-btns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.slot-play { border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 800; font-size: 0.82rem; padding: 8px 12px; cursor: pointer; }
+.slot-mini { display: flex; gap: 2px; }
+.slot-mini button { border: 0; background: var(--ui-hover); border-radius: 8px; width: 30px; height: 30px; cursor: pointer; font-size: 0.85rem; }
+.slot-mini button:hover { background: var(--ui-border); }
+.slot-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; justify-content: center; }
+.slot-hint, .slot-empty { font-size: 0.74rem; color: var(--ui-muted); margin-top: 8px; text-align: center; }
+.slot-empty { padding: 18px 8px; border: 1px dashed var(--ui-border); border-radius: 14px; font-size: 0.82rem; }
+@media (max-width: 480px) {
+    .slot-card { grid-template-columns: 72px 1fr; }
+    .slot-thumb { width: 72px; height: 48px; }
+    .slot-btns { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; }
+    .slot-play { flex: 1; }
+}
+
+/* ===== desfazer ===== */
+.undo-btn { font-size: 1.15rem; font-weight: 800; }
+.undo-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* ===== marcos ===== */
+.milestone-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0 14px; text-align: left; }
+.milestone { display: flex; gap: 8px; align-items: center; border: 1px solid var(--ui-border); border-radius: 12px; padding: 8px; }
+.milestone.done { border-color: #10b981; background: color-mix(in srgb, #10b981 10%, var(--ui-bg)); }
+.ms-icon { font-size: 1.3rem; }
+.ms-body { flex: 1; min-width: 0; }
+.ms-name { font-weight: 800; font-size: 0.78rem; }
+.ms-bar { height: 5px; border-radius: 3px; background: var(--ui-hover); margin: 4px 0 3px; overflow: hidden; }
+.ms-bar > div { height: 100%; background: #10b981; border-radius: 3px; }
+.ms-meta { font-size: 0.66rem; color: var(--ui-muted); }
+@media (max-width: 900px) { .milestone-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-height: 520px) { body.compact .zoom-controls .undo-btn { order: -1; } }
+
+/* celular estreito: placar só com ícone + número */
+@media (max-width: 480px) {
+    body.compact .metrics-pill .stat-label { display: none; }
+    body.compact .metrics-pill .metric-badge { display: flex; width: auto; height: auto; background: none; font-size: 0.85rem; padding: 0; }
+    body.compact .metrics-pill .metric-item { gap: 3px; }
+    body.compact .economy-metrics { gap: 7px; }
+    body.compact .stat-value { font-size: 0.86rem; }
+}
+@media (max-width: 380px) {
+    body.compact .controls-pill, body.compact .metrics-pill { padding: 3px 5px; gap: 3px; }
+    body.compact .speed-btn { min-width: 22px; padding: 3px 4px; }
+    body.compact .icon-action-btn { width: 28px; height: 28px; }
+    body.compact .economy-metrics { gap: 5px; }
+}

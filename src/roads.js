@@ -25,6 +25,89 @@ export function refund(k, n = 1) {
   emit('inventory');
 }
 
+// ---------- desfazer ----------
+// Cada traço/toque do jogador é uma ação: as mudanças na rede vão para um diário
+// e, ao desfazer, voltam na ordem inversa junto com a diferença de estoque.
+/** @typedef {{ t: 'add' | 'del', e: Edge } | { t: 'av', e: Edge, isAvenue: boolean, oneWay: 0 | 1 | -1 } | { t: 'node', n: import('./state.js').RoadNode, type: 'none' | 'roundabout' | 'light' } | { t: 'mwadd' | 'mwdel', m: import('./state.js').Motorway }} Op */
+/** @type {Op[] | null} */
+let journal = null;
+/** @type {Record<string, number>} */
+let inv0 = {};
+/** @type {{ ops: Op[], delta: Record<string, number> }[]} */
+const undoStack = [];
+const UNDO_MAX = 30;
+
+/** @param {Op} op */
+function rec(op) {
+  if (journal) journal.push(op);
+}
+
+/** Começa a registrar uma ação do jogador. */
+export function beginAction() {
+  journal = [];
+  inv0 = { ...game.inventory };
+}
+
+/** Fecha a ação (só entra no histórico se mudou algo). */
+export function endAction() {
+  if (journal && journal.length) {
+    /** @type {Record<string, number>} */
+    const delta = {};
+    for (const k of Object.keys(game.inventory)) {
+      const d = /** @type {any} */ (game.inventory)[k] - (inv0[k] || 0);
+      if (k !== 'bus' && Number.isFinite(d) && d) delta[k] = d; // linha de ônibus demolida não volta
+    }
+    undoStack.push({ ops: journal, delta });
+    if (undoStack.length > UNDO_MAX) undoStack.shift();
+    emit('undo');
+  }
+  journal = null;
+}
+
+export const canUndo = () => undoStack.length > 0;
+export function clearUndo() {
+  undoStack.length = 0;
+  emit('undo');
+}
+
+/** Desfaz a última ação. */
+export function undo() {
+  const act = undoStack.pop();
+  if (!act) return false;
+  for (const op of [...act.ops].reverse()) {
+    if (op.t === 'add') {
+      const ek = edgeKey(op.e.a.x, op.e.a.y, op.e.b.x, op.e.b.y);
+      if (game.edges.get(ek) === op.e) deleteEdge(ek);
+    } else if (op.t === 'del') {
+      // se um prédio nasceu no lugar, a estrada não volta e o material fica com você
+      if (blocksRoad(op.e.a.x, op.e.a.y) || blocksRoad(op.e.b.x, op.e.b.y)) {
+        if (op.e.paid) act.delta[op.e.paid] = (act.delta[op.e.paid] || 0) - 1;
+        if (op.e.isAvenue) act.delta.avenue = (act.delta.avenue || 0) - 1;
+      } else insertEdge(op.e);
+    } else if (op.t === 'av') {
+      op.e.isAvenue = op.isAvenue;
+      op.e.oneWay = op.oneWay;
+    } else if (op.t === 'node') {
+      op.n.type = op.type;
+    } else if (op.t === 'mwadd') {
+      game.motorways = game.motorways.filter((m) => m !== op.m);
+    } else if (op.t === 'mwdel') {
+      game.motorways.push(op.m);
+    }
+  }
+  if (!infinite()) {
+    for (const [k, d] of Object.entries(act.delta)) {
+      const key = /** @type {StockKey} */ (k);
+      game.inventory[key] = Math.max(0, game.inventory[key] - d);
+    }
+  }
+  emit('inventory');
+  emit('sound', 'erase');
+  changed();
+  emit('undo');
+  return true;
+}
+
 function changed() {
   game.graphVersion++;
   emit('graph');
@@ -150,7 +233,9 @@ export function buildEdge(x1, y1, x2, y2) {
     return false;
   }
   if (stock) useStock(stock);
-  insertEdge({ a: { x: x1, y: y1 }, b: { x: x2, y: y2 }, isBridge: Boolean(check.isBridge), isAvenue: false, oneWay: 0, heat: 0, paid: stock });
+  const e = /** @type {Edge} */ ({ a: { x: x1, y: y1 }, b: { x: x2, y: y2 }, isBridge: Boolean(check.isBridge), isAvenue: false, oneWay: 0, heat: 0, paid: stock });
+  insertEdge(e);
+  rec({ t: 'add', e });
   emit('sound', check.isBridge ? 'bridge' : 'road');
   changed();
   return true;
@@ -185,12 +270,14 @@ export function layPath(points) {
 
 /** Vira avenida (cobra uma avenida) ou, se já for, alterna o sentido. @param {Edge} e @param {boolean} cycleIfAvenue */
 export function upgradeAvenue(e, cycleIfAvenue) {
+  const before = /** @type {Op} */ ({ t: 'av', e, isAvenue: e.isAvenue, oneWay: e.oneWay });
   if (!e.isAvenue) {
     if (!useStock('avenue')) {
       emit('toast', 'Sem avenidas no estoque!');
       emit('sound', 'alert');
       return false;
     }
+    rec(before);
     e.isAvenue = true;
     e.oneWay = 0;
     emit('sound', 'avenue');
@@ -198,6 +285,7 @@ export function upgradeAvenue(e, cycleIfAvenue) {
     return true;
   }
   if (!cycleIfAvenue) return false;
+  rec(before);
   e.oneWay = e.oneWay === 0 ? 1 : e.oneWay === 1 ? -1 : 0;
   emit('toast', e.oneWay === 0 ? 'Avenida em mão dupla' : 'Avenida em mão única (siga a seta)');
   emit('sound', 'avenue');
@@ -210,6 +298,7 @@ export function setOneWay(e, dir) {
   if (!e.isAvenue && !upgradeAvenue(e, false)) return;
   const dot = (e.b.x - e.a.x) * dir.x + (e.b.y - e.a.y) * dir.y;
   if (Math.abs(dot) > 0.1) {
+    rec({ t: 'av', e, isAvenue: true, oneWay: e.oneWay });
     e.oneWay = dot > 0 ? 1 : -1;
     changed();
   }
@@ -239,6 +328,7 @@ export function placeJunction(x, y, kind) {
     emit('sound', 'alert');
     return false;
   }
+  rec({ t: 'node', n, type: 'none' });
   n.type = kind;
   n.phase = 'NS';
   n.timer = 0;
@@ -258,7 +348,9 @@ export function buildMotorway(a, b) {
     emit('toast', 'Sem vias expressas no estoque!');
     return false;
   }
-  game.motorways.push({ id: nextId('VX'), a: { ...a }, b: { ...b }, heat: 0 });
+  const m = { id: nextId('VX'), a: { ...a }, b: { ...b }, heat: 0 };
+  game.motorways.push(m);
+  rec({ t: 'mwadd', m });
   nodeAt(a.x, a.y);
   nodeAt(b.x, b.y);
   emit('fx', { x: a.x, y: a.y, color: '#8b5cf6', n: 12 });
@@ -291,6 +383,7 @@ export function eraseAt(x, y) {
 
   const n = game.nodes.get(k);
   if (n && n.type !== 'none') {
+    rec({ t: 'node', n, type: n.type });
     refund(n.type);
     n.type = 'none';
     removed = true;
@@ -299,6 +392,7 @@ export function eraseAt(x, y) {
   for (let i = game.motorways.length - 1; i >= 0; i--) {
     const m = game.motorways[i];
     if ((m.a.x === x && m.a.y === y) || (m.b.x === x && m.b.y === y)) {
+      rec({ t: 'mwdel', m });
       game.motorways.splice(i, 1);
       refund('motorway');
       removed = true;
@@ -310,6 +404,7 @@ export function eraseAt(x, y) {
     for (const ek of [...set]) {
       const e = /** @type {Edge} */ (game.edges.get(ek));
       deleteEdge(ek);
+      rec({ t: 'del', e });
       if (e.isAvenue) refund('avenue');
       if (e.paid) refund(e.paid);
       removed = true;
