@@ -412,13 +412,13 @@ function drawHomes(c) {
       c.fillStyle = ui.dark ? '#cbd5e1' : '#fff7ed';
       rr(c, x + 0.04, y + size * 0.35, size - 0.08, size * 0.65 + height, 0.06);
       c.fill();
-      const roof = h.tier === 1 ? '#dc6b3a' : '#b4532a';
+      const roof = h.tier === 1 ? p.main : p.dark;
       c.fillStyle = roof;
       rr(c, x - 0.03, y, size + 0.06, size * 0.72, 0.06);
       c.fill();
       c.fillStyle = 'rgba(0,0,0,0.2)';
       c.fillRect(x + size / 2, y + 0.02, size / 2 + 0.01, size * 0.72 - 0.04);
-      c.fillStyle = p.main; // porta na cor da zona
+      c.fillStyle = ui.dark ? '#1e293b' : '#475569'; // porta
       c.fillRect(x + size / 2 - 0.05, y + size * 0.78, 0.1, size * 0.22 + height - 0.02);
       if (h.tier === 2) {
         c.fillStyle = '#7dd3fc';

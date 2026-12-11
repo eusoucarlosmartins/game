@@ -48,7 +48,7 @@ export const TOOL_BY_ID = Object.fromEntries(TOOLS.map((t) => [t.id, t]));
 
 /** @typedef {Record<StockKey, number>} Inventory */
 /** @type {Inventory} */
-export const START_INVENTORY = { road: 36, avenue: 6, bridge: 2, roundabout: 1, light: 2, bus: 2, motorway: 1 };
+export const START_INVENTORY = { road: 40, avenue: 6, bridge: 2, roundabout: 1, light: 2, bus: 2, motorway: 1 };
 
 export const STOCK_LABEL = {
   road: 'Asfaltos', avenue: 'Avenidas', bridge: 'Ponte', roundabout: 'Rotatória',

@@ -5,7 +5,7 @@ import { START_INVENTORY } from './config.js';
 /**
  * @typedef {import('./config.js').Inventory} Inventory
  * @typedef {{ x: number, y: number }} Cell
- * @typedef {{ a: Cell, b: Cell, isBridge: boolean, isAvenue: boolean, oneWay: 0 | 1 | -1, heat: number }} Edge
+ * @typedef {{ a: Cell, b: Cell, isBridge: boolean, isAvenue: boolean, oneWay: 0 | 1 | -1, heat: number, paid?: 'road' | 'bridge' | null }} Edge
  * @typedef {{ x: number, y: number, type: 'none' | 'roundabout' | 'light', phase: 'NS' | 'EW', timer: number }} RoadNode
  * @typedef {{ id: string, a: Cell, b: Cell, heat: number }} Motorway
  * @typedef {{ id: string, x: number, y: number, lineIds: string[] }} BusStop

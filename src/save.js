@@ -24,7 +24,7 @@ export function serialize() {
     time: g.time, week: g.week, weekTimer: g.weekTimer, spawnTimer: g.spawnTimer, spawnInterval: g.spawnInterval,
     nextId: g.nextId, tech: g.tech, rp: g.rp, goods: g.goods, sales: g.sales, busTrips: g.busTrips, goal: g.goal,
     inventory: Object.fromEntries(Object.entries(g.inventory).map(([k, n]) => [k, num(n)])),
-    edges: [...g.edges.values()].map((e) => [e.a.x, e.a.y, e.b.x, e.b.y, e.isBridge ? 1 : 0, e.isAvenue ? 1 : 0, e.oneWay]),
+    edges: [...g.edges.values()].map((e) => [e.a.x, e.a.y, e.b.x, e.b.y, e.isBridge ? 1 : 0, e.isAvenue ? 1 : 0, e.oneWay, e.paid || 0]),
     nodes: [...g.nodes.values()].filter((n) => n.type !== 'none').map((n) => [n.x, n.y, n.type, n.phase]),
     motorways: g.motorways.map((m) => [m.a.x, m.a.y, m.b.x, m.b.y]),
     stops: g.busStops.map((s) => [s.id, s.x, s.y]),
@@ -48,8 +48,8 @@ export function deserialize(d) {
   });
   g.inventory = /** @type {any} */ (Object.fromEntries(Object.entries(d.inventory).map(([k, n]) => [k, unnum(n)])));
   g.water = generateTerrain(g.map);
-  for (const [ax, ay, bx, by, br, av, ow] of d.edges) {
-    insertEdge({ a: { x: ax, y: ay }, b: { x: bx, y: by }, isBridge: !!br, isAvenue: !!av, oneWay: ow, heat: 0 });
+  for (const [ax, ay, bx, by, br, av, ow, paid] of d.edges) {
+    insertEdge({ a: { x: ax, y: ay }, b: { x: bx, y: by }, isBridge: !!br, isAvenue: !!av, oneWay: ow, heat: 0, paid: paid || null });
   }
   for (const [x, y, type, phase] of d.nodes) Object.assign(nodeAt(x, y), { type, phase });
   g.motorways = d.motorways.map((/** @type {number[]} */ m, /** @type {number} */ i) => ({ id: `VX-s${i}`, a: { x: m[0], y: m[1] }, b: { x: m[2], y: m[3] }, heat: 0 }));

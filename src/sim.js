@@ -2,9 +2,12 @@
 // comércio, crescimento urbano, semanas, derrota e metas de cenário.
 import { WEEK_DURATION } from './config.js';
 import { game, emit, random } from './state.js';
-import { spawnFactory, spawnHome, spawnShop, population } from './zones.js';
+import { spawnFactory, spawnHome, spawnShop, population, isConnected } from './zones.js';
 import { updateVehicles } from './vehicles.js';
 import { techMod } from './tech.js';
+
+/** Velocidade com que a loja lotada caminha para o colapso (~30 s até estourar). */
+export const ALERT_RATE = 0.033;
 
 /** Fração das viagens feitas de ônibus (0–100). */
 export function busShare() {
@@ -56,13 +59,18 @@ function updateCity(dt) {
 
   for (const s of game.shops) {
     if (s.anim < 1) s.anim = Math.min(1, s.anim + dt * 3);
+    // loja sem estrada ainda não tem clientes: nada de alerta antes de o jogador ligá-la
+    if (!isConnected(s)) {
+      s.alert = Math.max(0, s.alert - dt * 0.15);
+      continue;
+    }
     s.shopperTimer -= dt;
     if (s.shopperTimer <= 0) {
       s.shopperTimer = Math.max(4.2, (s.type === 'mall' ? 6.5 : 8) - game.week * 0.25) + random() * 2.5;
       if (s.queue < s.maxQueue + 2) s.queue++;
     }
     if (s.queue >= s.maxQueue - 1) {
-      s.alert += dt * 0.065 * (1 - techMod('patience'));
+      s.alert += dt * ALERT_RATE * (1 - techMod('patience'));
       if (s.alert >= 1 && game.mode === 'career') {
         lose(s.goods === 0
           ? `${s.id} ficou sem mercadoria para atender os clientes!`

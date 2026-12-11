@@ -120,18 +120,37 @@ export function canBuildEdge(x1, y1, x2, y2) {
   return { ok: true, isBridge: isWater(x1, y1) || isWater(x2, y2) };
 }
 
+/** Alguma ponte já chega nesta célula de água? @param {number} x @param {number} y */
+function bridgeAt(x, y) {
+  if (!isWater(x, y)) return false;
+  for (const ek of game.adj.get(cellKey(x, y)) || []) if (/** @type {Edge} */ (game.edges.get(ek)).isBridge) return true;
+  return false;
+}
+
+/**
+ * O que custa construir este trecho: asfalto em terra; sobre a água, uma ponte
+ * só quando começa uma ponte nova — continuar uma ponte e chegar na outra margem
+ * é de graça, então atravessar o rio custa 1 ponte.
+ * @param {number} x1 @param {number} y1 @param {number} x2 @param {number} y2
+ * @returns {'road' | 'bridge' | null}
+ */
+export function edgeCost(x1, y1, x2, y2) {
+  if (!isWater(x1, y1) && !isWater(x2, y2)) return 'road';
+  return bridgeAt(x1, y1) || bridgeAt(x2, y2) ? null : 'bridge';
+}
+
 /** Constrói uma aresta cobrando asfalto ou ponte. @param {number} x1 @param {number} y1 @param {number} x2 @param {number} y2 */
 export function buildEdge(x1, y1, x2, y2) {
   const check = canBuildEdge(x1, y1, x2, y2);
   if (!check.ok) return false;
-  const stock = check.isBridge ? 'bridge' : 'road';
-  if (!hasStock(stock)) {
+  const stock = edgeCost(x1, y1, x2, y2);
+  if (stock && !hasStock(stock)) {
     emit('toast', check.isBridge ? 'Sem pontes no estoque!' : 'Sem asfalto no estoque!');
     emit('sound', 'alert');
     return false;
   }
-  useStock(stock);
-  insertEdge({ a: { x: x1, y: y1 }, b: { x: x2, y: y2 }, isBridge: Boolean(check.isBridge), isAvenue: false, oneWay: 0, heat: 0 });
+  if (stock) useStock(stock);
+  insertEdge({ a: { x: x1, y: y1 }, b: { x: x2, y: y2 }, isBridge: Boolean(check.isBridge), isAvenue: false, oneWay: 0, heat: 0, paid: stock });
   emit('sound', check.isBridge ? 'bridge' : 'road');
   changed();
   return true;
@@ -292,7 +311,7 @@ export function eraseAt(x, y) {
       const e = /** @type {Edge} */ (game.edges.get(ek));
       deleteEdge(ek);
       if (e.isAvenue) refund('avenue');
-      refund(e.isBridge ? 'bridge' : 'road');
+      if (e.paid) refund(e.paid);
       removed = true;
     }
   }

@@ -26,11 +26,19 @@ describe('cidade', () => {
     expect(game.trips.length).toBeGreaterThan(0);
   });
 
-  it('na carreira, comércio largado sem estrada leva à derrota', () => {
+  it('loja sem estrada não colapsa: ainda não tem clientes', () => {
     addShop('supermarket', 6, 8);
+    run(step, 300);
+    expect(game.over).toBe(false);
+  });
+
+  it('na carreira, loja ligada mas sem abastecimento leva à derrota', () => {
+    const s = addShop('supermarket', 6, 8);
+    s.goods = 0;
+    layPath([[6, 9], [8, 9]]);
     let reason = '';
     on('gameover', (r) => { reason = r; });
-    run(step, 120);
+    run(step, 200);
     expect(game.over).toBe(true);
     expect(reason).toMatch(/MERC/);
   });

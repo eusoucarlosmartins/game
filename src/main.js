@@ -48,7 +48,7 @@ function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
-  document.body.classList.toggle('compact', w < 760 || h < 520); // antes de medir as barras
+  document.body.classList.toggle('compact', w < 1000 || h < 520); // antes de medir as barras
   const { top, bottom } = insets();
   setViewport(w, h, dpr, top, bottom);
 }
