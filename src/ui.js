@@ -77,7 +77,9 @@ export function updateInventory() {
   for (const el of document.querySelectorAll('[data-badge]')) {
     const k = /** @type {import('./config.js').StockKey} */ (/** @type {HTMLElement} */ (el).dataset.badge);
     el.textContent = infinite() ? '∞' : String(game.inventory[k] ?? 0);
-    el.closest('.tool-btn')?.classList.toggle('disabled', !hasStock(k));
+    // Avenida sem estoque ainda serve para mudar o sentido das avenidas que já existem
+    const usable = hasStock(k) || (k === 'avenue' && [...game.edges.values()].some((e) => e.isAvenue));
+    el.closest('.tool-btn')?.classList.toggle('disabled', !usable);
   }
 }
 
@@ -452,4 +454,37 @@ function updateTutorial() {
     $('tutText').dataset.step = String(tutorial.step);
   }
   if (step.glow) $(step.glow).classList.add('tut-glow');
+}
+
+// ---------- briefing da missão ----------
+/** @param {number} s */
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** Lista legível das metas de um cenário. @param {import('./config.js').Scenario['goal']} g */
+export function goalLines(g) {
+  const out = [];
+  if (g.sales) out.push(`🛍️ ${g.sales} vendas`);
+  if (g.goods) out.push(`🚛 ${g.goods} cargas entregues`);
+  if (g.pop) out.push(`🏠 População ${g.pop}`);
+  if (g.minBusShare) out.push(`🚌 ${g.minBusShare}% das viagens de ônibus`);
+  if (g.maxCongestion < 100) out.push(`🚦 Trânsito abaixo de ${g.maxCongestion}%`);
+  if (g.hold) out.push(`⏱️ Manter as metas por ${g.hold} s seguidos`);
+  if (g.survive) out.push(`🛡️ Aguentar até ${mmss(g.survive)}`);
+  if (g.timeLimit) out.push(`⌛ Prazo: ${mmss(g.timeLimit)}`);
+  if (g.collapse) out.push('⚠️ Se uma loja colapsar, a missão falha');
+  return out;
+}
+
+/** @param {import('./config.js').Scenario} sc @param {() => void} go */
+export function showBrief(sc, go) {
+  $('briefKind').textContent = sc.kind === 'fix' ? 'Missão de conserto' : 'Desafio';
+  $('briefTitle').textContent = sc.name.replace(/^🔧\s*/, '');
+  $('briefText').textContent = sc.brief || sc.desc;
+  $('briefGoals').innerHTML = goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('');
+  const inv = Object.entries(game.inventory).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${STOCK_LABEL[/** @type {keyof typeof STOCK_LABEL} */ (k)].toLowerCase()}`);
+  $('briefStock').textContent = inv.length ? `Material: ${inv.join(' · ')}` : 'Sem material extra: use o que já está construído.';
+  const btn = $('btnBriefGo');
+  btn.textContent = game.time > 0 ? 'Voltar à missão' : 'Começar';
+  btn.onclick = () => { modal('briefModal', false); go(); };
+  modal('briefModal', true);
 }

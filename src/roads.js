@@ -367,7 +367,11 @@ export function buildMotorway(a, b) {
   return true;
 }
 
-/** Demole tudo o que toca a célula e devolve o material. @param {number} x @param {number} y */
+/**
+ * Demole o que está na célula e devolve o material. Primeiro as melhorias (ponto
+ * de ônibus, rotatória/semáforo, via expressa); se não houver nenhuma, as ruas.
+ * @param {number} x @param {number} y
+ */
 export function eraseAt(x, y) {
   const k = cellKey(x, y);
   let removed = false;
@@ -406,7 +410,9 @@ export function eraseAt(x, y) {
     }
   }
 
-  const set = game.adj.get(k);
+  // demolição em camadas: se havia ponto de ônibus, cruzamento ou via expressa
+  // aqui, este toque tira só isso; a rua sai no toque seguinte
+  const set = removed ? null : game.adj.get(k);
   if (set) {
     for (const ek of [...set]) {
       const e = /** @type {Edge} */ (game.edges.get(ek));

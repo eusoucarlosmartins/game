@@ -83,6 +83,8 @@ export function newGame() {
     nextId: 1,
     /** @type {import('./config.js').Scenario['goal'] | null} */
     goal: null,
+    goalHeld: 0, // segundos seguidos com a meta cumprida
+    scriptIdx: 0, // próximo acontecimento programado do cenário
   };
 }
 

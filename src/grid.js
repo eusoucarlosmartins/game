@@ -40,6 +40,13 @@ export function generateTerrain(mapType, seed = 1) {
         if (c2 + dx < COLS) water[y][c2 + dx] = true;
       }
     }
+  } else if (mapType === 'lake') {
+    // lago grande no meio (missão Volta ao Lago)
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (((x + 0.5 - COLS / 2) / 7) ** 2 + ((y + 0.5 - ROWS / 2) / 6.5) ** 2 < 1) water[y][x] = true;
+      }
+    }
   } else if (mapType === 'integrated') {
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {

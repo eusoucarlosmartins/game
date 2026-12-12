@@ -9,7 +9,7 @@ Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores
 - **Estrada:** arraste para ligar casas, fábricas e comércios. Fábricas e lojas se ligam pela entrada, embaixo do prédio.
 - **Avenida:** arraste sobre uma estrada para deixá-la mais rápida. Toque de novo para mudar o sentido (mão única). No computador, Shift + arrastar define o sentido.
 - **Ponte, rotatória, semáforo, ônibus e via expressa:** resolvem o trânsito.
-- **Demolir:** devolve o material ao estoque.
+- **Demolir:** devolve o material ao estoque. Funciona em camadas: o primeiro toque tira o ponto de ônibus, o cruzamento ou a via expressa, e o seguinte tira a rua.
 - **Verba semanal:** toda semana você escolhe um pacote de material.
 - **Desfazer (↶):** volta o último traço de estrada, demolição, avenida, cruzamento ou via expressa, devolvendo o material.
 - **Eventos e incidentes:** de tempos em tempos acontece algo (o primeiro é sempre bom):
@@ -31,6 +31,7 @@ Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores
   - **Carreira:** perde se uma loja colapsar.
   - **Criativo:** estoque infinito.
   - **Cenários:** 5 desafios com metas; vencer rende de 1 a 3 estrelas pelo tempo, e o recorde fica salvo.
+  - **Missões de conserto (🔧):** cidades já construídas e mal planejadas para consertar: Volta ao Lago, Mão Errada, Bairro Esquecido, Ônibus Vazios e Ponte Única. Antes de começar, um briefing mostra a história e as metas.
 
 ### Controles
 

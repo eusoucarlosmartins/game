@@ -13,8 +13,9 @@ import { audio, play, unlockAudio, keepAudioAlive } from './audio.js';
 import {
   $, toast, buildDock, selectTool, updateInventory, updateHud, updateSpeed, pick, openInspector, closeInspector,
   updateInspector, inspected, follow, updateStats, buildMenu, menu, modal, summary, showWeek, insets, bindTech, openTech,
-  renderSlots, menuTab, download,
+  renderSlots, menuTab, download, showBrief,
 } from './ui.js';
+import { SCENARIO_BY_ID } from './config.js';
 import { applyTech } from './tech.js';
 import { recordWin, starText } from './stars.js';
 import { tutorial, startTutorial, advanceTutorial } from './tutorial.js';
@@ -197,7 +198,8 @@ function newCity() {
   session.active = true;
   afterStart();
   if (game.mode === 'career' && !prefsState.tutorialDone) startTutorial();
-  toast('Arraste estradas ligando as casas à fábrica e ao mercado!');
+  if (game.mode === 'scenarios') openBrief();
+  if (game.mode !== 'scenarios') toast('Arraste estradas ligando as casas à fábrica e ao mercado!');
 }
 
 function continueCity() {
@@ -219,7 +221,17 @@ function openMenu(tab) {
   modal('startModal', true);
 }
 
+/** Briefing do cenário: pausa até o jogador tocar em Começar. */
+function openBrief() {
+  const sc = SCENARIO_BY_ID[game.scenarioId];
+  if (!sc) return;
+  const wasRunning = game.running && !game.over;
+  game.running = false;
+  showBrief(sc, () => { if (wasRunning || game.time === 0) game.running = !game.over; });
+}
+
 // ---------- botões ----------
+$('scenarioBanner').addEventListener('click', () => { if (game.mode === 'scenarios' && !game.over) openBrief(); });
 $('btnStart').addEventListener('click', newCity);
 $('btnContinue').addEventListener('click', continueCity);
 $('btnResume').addEventListener('click', () => { modal('startModal', false); game.speed = 1; updateSpeed(); });

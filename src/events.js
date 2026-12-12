@@ -1,6 +1,7 @@
 // events.js — acontecimentos que mexem com a cidade de tempos em tempos
 // (carreira e criativo): chuva, liquidação, greve numa fábrica e mutirão.
 import { game, emit, random, infinite } from './state.js';
+import { SCENARIO_BY_ID } from './config.js';
 import { setBlocked } from './roads.js';
 import { edgeKey } from './grid.js';
 
@@ -100,8 +101,8 @@ export const saleBonus = () => (eventOn('liquidacao') ? 1 : 0);
 /** A fábrica está parada? @param {{ id: string }} f */
 export const onStrike = (f) => Boolean(game.event && game.event.id === 'greve' && game.event.target === f.id);
 
-/** Começa um evento (sorteado, ou o pedido). @param {string} [id] */
-export function startEvent(id) {
+/** Começa um evento (sorteado, ou o pedido). @param {string} [id] @param {number} [duration] @param {[number, number, number, number]} [edge] trecho exato (missões) */
+export function startEvent(id, duration, edge) {
   const pool = EVENTS.filter((e) => (e.id !== 'greve' || game.factories.length > 0) && (e.id !== 'liquidacao' || game.shops.length > 0)
     && (e.id !== 'ponte' || bridgeEdge()) && (e.id !== 'acidente' || busyEdge()) && (game.eventCount > 0 || e.good));
   const def = id ? EVENT_BY_ID[id] : pool[Math.floor(random() * pool.length)];
@@ -113,12 +114,13 @@ export function startEvent(id) {
     emit('inventory');
   }
   if (def.id === 'acidente' || def.id === 'ponte') {
-    const e = def.id === 'acidente' ? busyEdge() : bridgeEdge();
+    const e = edge ? game.edges.get(edgeKey(...edge)) || null : def.id === 'acidente' ? busyEdge() : bridgeEdge();
     if (!e) return null;
     target = edgeKey(e.a.x, e.a.y, e.b.x, e.b.y);
     setBlocked(e, def.id);
   }
-  game.event = { id: def.id, left: def.duration, total: def.duration, target };
+  const dur = duration || def.duration;
+  game.event = { id: def.id, left: dur, total: dur, target };
   game.eventCount++;
   emit('event', { def, target });
   return game.event;
@@ -126,7 +128,20 @@ export function startEvent(id) {
 
 /** @param {number} dt */
 export function updateEvents(dt) {
-  if (game.mode === 'scenarios') return;
+  if (game.mode === 'scenarios') {
+    // cenários: só os acontecimentos programados da missão
+    const sc = SCENARIO_BY_ID[game.scenarioId];
+    const next = sc && sc.script && sc.script[game.scriptIdx];
+    if (next && game.time >= next.at && !game.event) {
+      game.scriptIdx++;
+      startEvent(next.event, next.duration, next.edge);
+    }
+    if (game.event) {
+      game.event.left -= dt;
+      if (game.event.left <= 0) endEvent();
+    }
+    return;
+  }
   if (game.event) {
     game.event.left -= dt;
     if (game.event.left <= 0) endEvent();

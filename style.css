@@ -1166,3 +1166,11 @@ body.heat-on .event-banner { margin-top: 34px; }
 .seed-row input { width: 92px; font: inherit; font-family: 'JetBrains Mono', monospace; font-weight: 700; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-text); user-select: text; -webkit-user-select: text; }
 #sizeGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 760px) { #sizeGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } #sizeGrid .select-card-desc { font-size: 0.68rem; } }
+
+/* ===== briefing ===== */
+.brief-card { text-align: left; }
+.brief-card h2 { text-align: left; }
+.brief-goals { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.brief-goals li { font-size: 0.86rem; font-weight: 600; background: var(--ui-hover); border-radius: 10px; padding: 7px 10px; }
+.brief-stock { font-size: 0.78rem; color: var(--ui-muted); margin-bottom: 12px; }
+.scenario-banner { pointer-events: auto; cursor: pointer; }

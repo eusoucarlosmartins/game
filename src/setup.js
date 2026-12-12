@@ -2,9 +2,9 @@
 import { COLS, ROWS, START_INVENTORY, SCENARIO_BY_ID, UPGRADE_POOL, SIZE_BY_ID, setMapSize } from './config.js';
 import { game, newGame, setGame, random } from './state.js';
 import { generateTerrain } from './grid.js';
-import { layPath, refund } from './roads.js';
+import { layPath, refund, edgeBetween, nodeAt } from './roads.js';
 import { addFactory, addHome, addShop, spawnFactory, spawnHome, spawnShop } from './zones.js';
-import { cancelPendingStop } from './transit.js';
+import { cancelPendingStop, addBusLine } from './transit.js';
 import { techMod } from './tech.js';
 
 /** @typedef {{ mode: 'career'|'creative'|'scenarios', map?: string, scenarioId?: string, size?: string, seed?: number }} StartOptions */
@@ -32,7 +32,7 @@ export function startGame(opts) {
     const sc = SCENARIO_BY_ID[opts.scenarioId || 'supply_chain'];
     g.scenarioId = sc.id;
     g.map = sc.map;
-    g.water = generateTerrain(sc.map);
+    g.water = generateTerrain(sc.map, 1);
     g.inventory = { ...sc.inventory };
     g.goal = { ...sc.goal };
     for (const [x, y] of sc.factories) {
@@ -49,6 +49,16 @@ export function startGame(opts) {
       if (xp) h.xp = xp;
     }
     for (const p of sc.paths) layPath(/** @type {[number, number][]} */ (p));
+    // cidade já construída (missões de consertar)
+    for (const [x1, y1, x2, y2, ow] of sc.avenues || []) {
+      const e = edgeBetween(x1, y1, x2, y2);
+      if (e) { e.isAvenue = true; e.oneWay = ow || 0; }
+    }
+    for (const [x, y] of sc.lights || []) nodeAt(x, y).type = 'light';
+    for (const [x, y] of sc.roundabouts || []) nodeAt(x, y).type = 'roundabout';
+    for (const [ax, ay, bx, by] of sc.motorways || []) g.motorways.push({ id: `VX-m${g.motorways.length}`, a: { x: ax, y: ay }, b: { x: bx, y: by }, heat: 0 });
+    g.graphVersion++;
+    for (const [ax, ay, bx, by] of sc.busLines || []) addBusLine({ x: ax, y: ay }, { x: bx, y: by });
   } else {
     g.map = opts.map || 'valley';
     g.water = generateTerrain(g.map, g.seed);

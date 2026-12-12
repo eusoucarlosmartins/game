@@ -68,14 +68,14 @@ function updateCity(dt) {
       s.alert = Math.max(0, s.alert - dt * 0.15);
       continue;
     }
-    s.shopperTimer -= dt * shopperFactor();
+    s.shopperTimer -= dt * shopperFactor() * ((game.goal && game.goal.demand) || 1);
     if (s.shopperTimer <= 0) {
       s.shopperTimer = Math.max(4.2, (s.type === 'mall' ? 6.5 : 8) - game.week * 0.25) + random() * 2.5;
       if (s.queue < s.maxQueue + 2) s.queue++;
     }
     if (s.queue >= s.maxQueue - 1 && !calmShoppers()) {
       s.alert += dt * ALERT_RATE * (1 - techMod('patience'));
-      if (s.alert >= 1 && game.mode === 'career') {
+      if (s.alert >= 1 && (game.mode === 'career' || (game.goal && game.goal.collapse))) {
         lose(s.goods === 0
           ? `${s.id} ficou sem mercadoria para atender os clientes!`
           : `${s.id} ficou superlotado: os clientes não conseguiram chegar.`);
@@ -96,7 +96,7 @@ function updateCity(dt) {
   }
 
   if (game.mode === 'scenarios') {
-    checkGoal();
+    checkGoal(dt);
     return;
   }
   grow(dt);
@@ -130,25 +130,44 @@ function grow(dt) {
 }
 
 /** Progresso das metas do cenário (texto) e vitória. */
+/** @param {number} s */
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/**
+ * Progresso das metas. `met` = condições cumpridas agora; `done` = venceu
+ * (com `hold`, elas precisam ficar cumpridas por alguns segundos seguidos).
+ */
 export function goalStatus() {
   const g = game.goal;
-  if (!g) return { done: false, text: '' };
+  if (!g) return { done: false, met: false, text: '' };
   const pop = population();
   const bus = busShare();
   const parts = [];
   if (g.pop) parts.push(`População ${pop}/${g.pop}`);
-  parts.push(`Cargas ${game.goods}/${g.goods}`, `Vendas ${game.sales}/${g.sales}`);
+  if (g.goods) parts.push(`Cargas ${game.goods}/${g.goods}`);
+  if (g.sales) parts.push(`Vendas ${game.sales}/${g.sales}`);
   if (g.minBusShare) parts.push(`Ônibus ${bus}%/${g.minBusShare}%`);
   parts.push(`Trânsito ${game.congestion}% (máx ${g.maxCongestion}%)`);
-  const done = game.goods >= g.goods && game.sales >= g.sales && pop >= g.pop && game.congestion < g.maxCongestion && bus >= g.minBusShare;
-  return { done, text: parts.join(' • ') };
+  if (g.survive) parts.push(`Aguente até ${clock(g.survive)} (${clock(game.time)})`);
+  if (g.timeLimit) parts.push(`Prazo ${clock(Math.max(0, g.timeLimit - game.time))}`);
+  const met = game.goods >= g.goods && game.sales >= g.sales && pop >= g.pop && game.congestion < g.maxCongestion
+    && bus >= g.minBusShare && game.time >= (g.survive || 0);
+  if (g.hold) parts.push(`Segure ${Math.floor(game.goalHeld)}/${g.hold}s`);
+  return { done: met && game.goalHeld >= (g.hold || 0), met, text: parts.join(' • ') };
 }
 
-function checkGoal() {
+/** @param {number} dt */
+function checkGoal(dt) {
+  const g = game.goal;
+  if (!g) return;
+  const st = goalStatus();
+  game.goalHeld = st.met ? game.goalHeld + dt : 0;
   if (goalStatus().done) {
     game.running = false;
     game.over = true;
     emit('victory');
+  } else if (g.timeLimit && game.time > g.timeLimit) {
+    lose('O prazo da missão acabou antes de a cidade cumprir a meta.');
   }
 }
 

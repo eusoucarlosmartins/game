@@ -15,6 +15,24 @@ export function cancelPendingStop() {
   pendingStop = null;
 }
 
+/** Linha pronta (cidades de missão), sem cobrar estoque. @param {{x:number,y:number}} a @param {{x:number,y:number}} b */
+export function addBusLine(a, b) {
+  const stop = (/** @type {{x:number,y:number}} */ p) => {
+    let s = game.busStops.find((q) => q.x === p.x && q.y === p.y);
+    if (!s) game.busStops.push((s = { id: nextId('PT'), x: p.x, y: p.y, lineIds: [] }));
+    return s;
+  };
+  const sa = stop(a), sb = stop(b);
+  const path = findPath(sa, sb);
+  if (!path) return null;
+  const line = { id: `L${game.busLines.length + 1}`, color: BUS_LINE_COLORS[game.busLines.length % BUS_LINE_COLORS.length], stopA: sa, stopB: sb };
+  game.busLines.push(line);
+  sa.lineIds.push(line.id);
+  sb.lineIds.push(line.id);
+  game.buses.push(createBus(line, path));
+  return line;
+}
+
 /** Toque com a ferramenta Ônibus. @param {number} x @param {number} y */
 export function busClick(x, y) {
   if (!isInside(x, y) || isWater(x, y) || !hasRoadAt(x, y)) {
