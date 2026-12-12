@@ -1,6 +1,6 @@
 // grid.js — grade, terreno e ocupação das células.
 import { COLS, ROWS } from './config.js';
-import { game } from './state.js';
+import { game, mulberry32 } from './state.js';
 
 /** @param {number} x @param {number} y */
 export const cellKey = (x, y) => `${x},${y}`;
@@ -22,8 +22,9 @@ export const center = (x, y) => ({ x: x + 0.5, y: y + 0.5 });
 /** Célula sob um ponto do mundo. @param {number} wx @param {number} wy */
 export const cellAt = (wx, wy) => ({ x: Math.floor(wx), y: Math.floor(wy) });
 
-/** @param {string} mapType */
-export function generateTerrain(mapType) {
+/** @param {string} mapType @param {number} [seed] código do mapa sorteado */
+export function generateTerrain(mapType, seed = 1) {
+  if (mapType === 'random') return randomTerrain(seed);
   const water = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
   if (mapType === 'valley') {
     for (let y = 0; y < ROWS; y++) {
@@ -48,6 +49,55 @@ export function generateTerrain(mapType) {
   }
   return water;
 }
+
+/**
+ * Mapa sorteado pelo código: 1 ou 2 rios que serpenteiam (de cima a baixo ou de
+ * um lado ao outro) e alguns lagos. Sempre deixa pelo menos ~70% de terra.
+ * @param {number} seed @param {number} [tries]
+ */
+export function randomTerrain(seed, tries = 0) {
+  const rnd = mulberry32(seed * 7919 + 13);
+  const water = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+  const wet = (/** @type {number} */ x, /** @type {number} */ y) => {
+    if (x >= 0 && x < COLS && y >= 0 && y < ROWS) water[y][x] = true;
+  };
+  const rivers = rnd() < 0.55 ? 1 : 2;
+  for (let r = 0; r < rivers; r++) {
+    const vertical = rnd() < 0.6;
+    const len = vertical ? ROWS : COLS;
+    const span = vertical ? COLS : ROWS;
+    // os rios ficam longe das bordas e um do outro
+    let pos = span * (rivers === 1 ? 0.35 + rnd() * 0.3 : r === 0 ? 0.22 + rnd() * 0.12 : 0.66 + rnd() * 0.12);
+    const width = COLS * ROWS < 500 ? 2 : 2 + (rnd() < 0.4 ? 1 : 0); // mapa pequeno: rio mais estreito
+    let drift = 0;
+    for (let i = 0; i < len; i++) {
+      drift = Math.max(-0.9, Math.min(0.9, drift + (rnd() - 0.5) * 0.7));
+      pos = Math.max(3, Math.min(span - 4 - width, pos + drift));
+      for (let w = 0; w < width; w++) {
+        if (vertical) wet(Math.floor(pos) + w, i);
+        else wet(i, Math.floor(pos) + w);
+      }
+    }
+  }
+  const lakes = Math.floor(rnd() * 3) + (COLS * ROWS > 1000 ? 1 : 0);
+  for (let l = 0; l < lakes; l++) {
+    const cx = 4 + rnd() * (COLS - 8), cy = 4 + rnd() * (ROWS - 8);
+    const rx = 1.5 + rnd() * 2, ry = 1.2 + rnd() * 1.6;
+    for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) {
+      for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+        const d = ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2;
+        if (d < 1 + (rnd() - 0.5) * 0.35) wet(x, y);
+      }
+    }
+  }
+  // água demais: gera de novo a partir do código (determinístico, o mesmo código dá o mesmo mapa)
+  const total = water.flat().filter(Boolean).length;
+  if (total > COLS * ROWS * 0.3 && tries < 8) return randomTerrain(seed + 1000, tries + 1);
+  return water;
+}
+
+/** Um código de mapa novo (5 dígitos). */
+export const newSeed = () => 10000 + Math.floor(Math.random() * 90000);
 
 /** Células cobertas pelo prédio de uma fábrica ou comércio (a fileira do meio). @param {{x:number,y:number}} b */
 export const footprint = (b) => [{ x: b.x - 1, y: b.y }, { x: b.x, y: b.y }, { x: b.x + 1, y: b.y }];

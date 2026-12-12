@@ -192,7 +192,7 @@ function afterStart() {
 
 function newCity() {
   unlockAudio();
-  startGame({ mode: /** @type {any} */ (menu.mode), map: menu.map, scenarioId: menu.scenario });
+  startGame({ mode: /** @type {any} */ (menu.mode), map: menu.map, scenarioId: menu.scenario, size: menu.size, seed: menu.map === 'random' ? menu.seed : 1 });
   current.id = null; // cidade nova: o primeiro salvar cria um espaço novo
   session.active = true;
   afterStart();

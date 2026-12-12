@@ -112,6 +112,8 @@ export function findPath(start, goal) {
 
 // ---------- componentes conectados (ignorando o sentido) ----------
 let compVersion = -1;
+/** @type {object | null} partida dona do cache (cada partida recomeça a contar versões) */
+let compGame = null;
 /** @type {Map<string, number>} */
 let comp = new Map();
 
@@ -140,18 +142,19 @@ function rebuildComponents() {
     }
   }
   compVersion = game.graphVersion;
+  compGame = game;
 }
 
 /** @param {Cell} a @param {Cell} b */
 export function sameComponent(a, b) {
-  if (compVersion !== game.graphVersion || comp.size === 0) rebuildComponents();
+  if (compVersion !== game.graphVersion || compGame !== game || comp.size === 0) rebuildComponents();
   const ca = comp.get(cellKey(a.x, a.y));
   return ca !== undefined && ca === comp.get(cellKey(b.x, b.y));
 }
 
 /** A célula está na rede viária? @param {Cell} c */
 export function onNetwork(c) {
-  if (compVersion !== game.graphVersion) rebuildComponents();
+  if (compVersion !== game.graphVersion || compGame !== game) rebuildComponents();
   return comp.has(cellKey(c.x, c.y));
 }
 
@@ -160,11 +163,14 @@ export function onNetwork(c) {
 const cache = new Map();
 let cacheVersion = -1;
 let cacheBorn = 0;
+/** @type {object | null} */
+let cacheGame = null;
 
 /** findPath com cache por alguns segundos. @param {Cell} a @param {Cell} b */
 export function cachedPath(a, b) {
-  if (cacheVersion !== game.graphVersion || game.time - cacheBorn > 5 || cache.size > 4000) {
+  if (cacheVersion !== game.graphVersion || cacheGame !== game || game.time - cacheBorn > 5 || game.time < cacheBorn || cache.size > 4000) {
     cache.clear();
+    cacheGame = game;
     cacheVersion = game.graphVersion;
     cacheBorn = game.time;
   }

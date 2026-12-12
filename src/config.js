@@ -1,7 +1,22 @@
 // config.js — números e tabelas do jogo (nada aqui muda durante a partida).
 
-export const COLS = 34;
-export const ROWS = 22;
+// Tamanho do mapa da partida atual. São `let`: quem importa enxerga a troca
+// feita por setMapSize ao começar ou carregar uma partida.
+export let COLS = 34;
+export let ROWS = 22;
+
+/** @param {number} cols @param {number} rows */
+export function setMapSize(cols, rows) {
+  COLS = cols;
+  ROWS = rows;
+}
+
+export const MAP_SIZES = [
+  { id: 'small', name: 'Pequeno', desc: '24 × 16 — partidas rápidas.', cols: 24, rows: 16 },
+  { id: 'medium', name: 'Médio', desc: '34 × 22 — o tamanho clássico.', cols: 34, rows: 22 },
+  { id: 'large', name: 'Grande', desc: '48 × 32 — metrópole, para jogar com calma.', cols: 48, rows: 32 },
+];
+export const SIZE_BY_ID = Object.fromEntries(MAP_SIZES.map((s) => [s.id, s]));
 
 export const ZONE_PALETTE = {
   residential: { main: '#10b981', light: '#34d399', dark: '#047857', name: 'Residencial' },
@@ -69,6 +84,7 @@ export const MAPS = [
   { id: 'valley', name: 'Vale Industrial', desc: 'Rio central separa o polo fabril dos bairros comerciais.' },
   { id: 'bay', name: 'Baía Comercial', desc: 'Três penínsulas ligadas por pontes estratégicas.' },
   { id: 'integrated', name: 'Metrópole Integrada', desc: 'Canal diagonal com espaço para corredores de carga.' },
+  { id: 'random', name: 'Sorteado', desc: 'Rios e lagos novos a cada código. Compartilhe o código do mapa!' },
 ];
 
 export const MODES = [

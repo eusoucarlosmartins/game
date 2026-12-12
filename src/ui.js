@@ -1,8 +1,9 @@
 // ui.js — tudo o que é HTML: barra de ferramentas, placar, inspetor, painel de
 // estatísticas, menus e avisos.
-import { TOOLS, TOOL_BY_ID, MODES, MAPS, SCENARIOS, RESIDENTIAL_TIERS, ZONE_PALETTE, STOCK_LABEL, DAYS_PT, WEEK_DURATION, TRUCK_LOAD } from './config.js';
+import { TOOLS, TOOL_BY_ID, MODES, MAPS, MAP_SIZES, SIZE_BY_ID, SCENARIOS, RESIDENTIAL_TIERS, ZONE_PALETTE, STOCK_LABEL, DAYS_PT, WEEK_DURATION, TRUCK_LOAD } from './config.js';
 import { game, infinite } from './state.js';
 import { hasStock } from './roads.js';
+import { newSeed } from './grid.js';
 import { busShare, tripsPerMinute, expansionProgress, goalStatus } from './sim.js';
 import { cancelPendingStop } from './transit.js';
 import { ui } from './render.js';
@@ -221,7 +222,7 @@ export function updateStats(dt) {
 }
 
 // ---------- menu inicial ----------
-export const menu = { mode: 'career', map: 'valley', scenario: 'supply_chain' };
+export const menu = { mode: 'career', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
 
 /** @param {string} id @param {{id:string,name:string,desc:string}[]} items @param {string} key */
 function cards(id, items, key) {
@@ -238,12 +239,20 @@ function cards(id, items, key) {
 export function buildMenu() {
   cards('modeGrid', MODES, 'mode');
   cards('mapGrid', MAPS, 'map');
+  cards('sizeGrid', MAP_SIZES, 'size');
+  const input = /** @type {HTMLInputElement} */ ($('seedInput'));
+  input.addEventListener('change', () => {
+    const n = Math.floor(Number(input.value));
+    menu.seed = n >= 1 && n <= 99999 ? n : newSeed();
+    input.value = String(menu.seed);
+  });
+  $('btnReseed').addEventListener('click', () => { menu.seed = newSeed(); input.value = String(menu.seed); });
   cards('scenarioGrid', SCENARIOS, 'scenario');
   refreshMenu();
 }
 
 export function refreshMenu() {
-  for (const [grid, key] of [['modeGrid', 'mode'], ['mapGrid', 'map'], ['scenarioGrid', 'scenario']]) {
+  for (const [grid, key] of [['modeGrid', 'mode'], ['mapGrid', 'map'], ['sizeGrid', 'size'], ['scenarioGrid', 'scenario']]) {
     $(grid).querySelectorAll('.select-card').forEach((c) => c.classList.toggle('selected', /** @type {HTMLElement} */ (c).dataset[key] === /** @type {any} */ (menu)[key]));
   }
   const best = bestStars();
@@ -261,6 +270,8 @@ export function refreshMenu() {
   });
   const scen = menu.mode === 'scenarios';
   $('mapSection').classList.toggle('hidden', scen);
+  $('seedRow').classList.toggle('hidden', menu.map !== 'random');
+  /** @type {HTMLInputElement} */ ($('seedInput')).value = String(menu.seed);
   $('scenarioSection').classList.toggle('hidden', !scen);
 }
 
@@ -380,7 +391,7 @@ export function renderSlots(list, currentId, max) {
       <div class="slot-thumb">${s.thumb ? `<img src="${s.thumb}" alt="">` : '🏙️'}</div>
       <div class="slot-info">
         <div class="slot-name">${esc(s.name)}${s.id === currentId ? ' <span class="slot-tag">aberta</span>' : ''}</div>
-        <div class="slot-meta">${MODE_NAME[s.mode] || ''} · semana ${s.week} · ${s.pop} hab · ${s.sales} vendas</div>
+        <div class="slot-meta">${MODE_NAME[s.mode] || ''}${s.size && s.size !== 'medium' ? ` · ${SIZE_BY_ID[s.size]?.name.toLowerCase()}` : ''} · semana ${s.week} · ${s.pop} hab · ${s.sales} vendas</div>
         <div class="slot-meta">salva ${ago(s.savedAt)}</div>
       </div>
       <div class="slot-btns">

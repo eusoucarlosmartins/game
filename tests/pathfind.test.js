@@ -47,3 +47,15 @@ describe('rotas', () => {
     expect(findPath({ x: 2, y: 5 }, { x: 6, y: 5 })).toBeNull();
   });
 });
+
+describe('cache de rotas entre partidas', () => {
+  it('uma partida nova não usa as conexões da anterior, mesmo com a mesma versão da rede', () => {
+    blankGame();
+    layPath([[2, 5], [10, 5]]); // versão 1
+    expect(sameComponent({ x: 2, y: 5 }, { x: 10, y: 5 })).toBe(true);
+    blankGame();
+    layPath([[2, 9], [10, 9]]); // também versão 1, rede diferente
+    expect(sameComponent({ x: 2, y: 5 }, { x: 10, y: 5 })).toBe(false);
+    expect(findPath({ x: 2, y: 9 }, { x: 10, y: 9 })).not.toBeNull();
+  });
+});

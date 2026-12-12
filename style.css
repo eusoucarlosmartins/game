@@ -1159,3 +1159,10 @@ body.compact .heat-legend { left: 8px; top: calc(max(6px, env(safe-area-inset-to
 /* com a legenda na tela, a faixa de evento desce um pouco para não encostar */
 body.heat-on .event-banner { margin-top: 34px; }
 .secondary-btn.small.on { border-color: var(--accent); color: var(--accent); }
+
+/* ===== código do mapa ===== */
+.seed-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.seed-row label { font-size: 0.78rem; font-weight: 700; color: var(--ui-muted); }
+.seed-row input { width: 92px; font: inherit; font-family: 'JetBrains Mono', monospace; font-weight: 700; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-text); user-select: text; -webkit-user-select: text; }
+#sizeGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { #sizeGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } #sizeGrid .select-card-desc { font-size: 0.68rem; } }

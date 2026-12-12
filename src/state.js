@@ -19,6 +19,10 @@ export function newGame() {
   return {
     mode: /** @type {'career'|'creative'|'scenarios'} */ ('career'),
     map: 'valley',
+    size: 'medium',
+    cols: 34,
+    rows: 22,
+    seed: 1, // código do mapa sorteado
     scenarioId: '',
     running: false,
     over: false,

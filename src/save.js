@@ -6,6 +6,7 @@ import { insertEdge, nodeAt } from './roads.js';
 import { addFactory, addHome, addShop } from './zones.js';
 import { createBus } from './vehicles.js';
 import { findPath } from './pathfind.js';
+import { applySize } from './setup.js';
 import { restoreIncident } from './events.js';
 
 export const SAVE_KEY = 'traffic-architect-save-v1';
@@ -21,7 +22,7 @@ export function serialize() {
   return {
     v: VERSION,
     savedAt: Date.now(),
-    mode: g.mode, map: g.map, scenarioId: g.scenarioId,
+    mode: g.mode, map: g.map, scenarioId: g.scenarioId, size: g.size, seed: g.seed,
     time: g.time, week: g.week, weekTimer: g.weekTimer, spawnTimer: g.spawnTimer, spawnInterval: g.spawnInterval,
     nextId: g.nextId, tech: g.tech, rp: g.rp, milestones: g.milestones, rpBuys: g.rpBuys, event: g.event, eventTimer: g.eventTimer, eventCount: g.eventCount, goods: g.goods, sales: g.sales, busTrips: g.busTrips, carTrips: g.carTrips, goal: g.goal,
     inventory: Object.fromEntries(Object.entries(g.inventory).map(([k, n]) => [k, num(n)])),
@@ -48,7 +49,9 @@ export function deserialize(d) {
     tech: d.tech || [], rp: d.rp || 0, milestones: d.milestones || [], rpBuys: d.rpBuys || {}, event: d.event || null, eventTimer: d.eventTimer ?? 200, eventCount: d.eventCount ?? 0,
   });
   g.inventory = /** @type {any} */ (Object.fromEntries(Object.entries(d.inventory).map(([k, n]) => [k, unnum(n)])));
-  g.water = generateTerrain(g.map);
+  g.seed = d.seed || 1;
+  applySize(g, d.size || 'medium');
+  g.water = generateTerrain(g.map, g.seed);
   for (const [ax, ay, bx, by, br, av, ow, paid] of d.edges) {
     insertEdge({ a: { x: ax, y: ay }, b: { x: bx, y: by }, isBridge: !!br, isAvenue: !!av, oneWay: ow, heat: 0, paid: paid || null });
   }

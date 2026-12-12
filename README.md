@@ -25,6 +25,8 @@ Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores
 - **Marcos:** metas de população, cargas, vendas, ônibus, torres e semanas dão pontos de pesquisa extras.
 - **Árvore tecnológica (🔬):** viagens, cargas e bairros que evoluem geram pontos de pesquisa. Há 5 ramos (Veículos, Indústria, Comércio, Transporte Público e Engenharia), com 3 níveis cada.
 - **Loja de pesquisa:** quando a árvore acaba, os 🔬 que sobram compram material (asfalto, pontes, avenidas e outros). Cada compra encarece a próxima do mesmo item.
+- **Tamanho do mapa:** pequeno (24×16), médio (34×22) ou grande (48×32).
+- **Mapa sorteado:** rios e lagos gerados por um código de 5 dígitos. O mesmo código gera sempre o mesmo mapa, então dá para compartilhar.
 - **Modos de jogo:**
   - **Carreira:** perde se uma loja colapsar.
   - **Criativo:** estoque infinito.

@@ -1,6 +1,6 @@
 // slots.js — várias cidades salvas no aparelho (até MAX_SLOTS), cada uma com
 // nome, resumo e miniatura; exportar e importar como arquivo para guardar fora.
-import { MODES, MAPS, SCENARIO_BY_ID } from './config.js';
+import { MODES, MAPS, SCENARIO_BY_ID, SIZE_BY_ID } from './config.js';
 import { game } from './state.js';
 import { serialize, deserialize, SAVE_KEY } from './save.js';
 import { population } from './zones.js';
@@ -11,7 +11,7 @@ const DATA_PREFIX = 'traffic-architect-slot-';
 
 /**
  * @typedef {{ id: string, name: string, mode: string, map: string, scenarioId: string,
- *   week: number, pop: number, sales: number, savedAt: number, thumb: string }} SlotMeta
+ *   week: number, pop: number, sales: number, savedAt: number, thumb: string, size?: string }} SlotMeta
  */
 
 /** Cidade aberta agora (para onde vão o salvar e o salvamento automático). */
@@ -50,13 +50,15 @@ const writeIndex = (list) => write(INDEX_KEY, list);
 export function defaultName() {
   const mode = MODES.find((m) => m.id === game.mode)?.name || '';
   const place = game.mode === 'scenarios' ? SCENARIO_BY_ID[game.scenarioId]?.name : MAPS.find((m) => m.id === game.map)?.name;
-  return `${place || 'Cidade'} · ${mode}`;
+  const seed = game.map === 'random' ? ` #${game.seed}` : '';
+  const size = game.size !== 'medium' ? ` (${SIZE_BY_ID[game.size]?.name.toLowerCase()})` : '';
+  return `${place || 'Cidade'}${seed}${size} · ${mode}`;
 }
 
 /** @param {string} id @param {string} name @param {string} thumb @returns {SlotMeta} */
 function metaOf(id, name, thumb) {
   return {
-    id, name, mode: game.mode, map: game.map, scenarioId: game.scenarioId,
+    id, name, mode: game.mode, map: game.map, scenarioId: game.scenarioId, size: game.size,
     week: game.week, pop: population(), sales: game.sales, savedAt: Date.now(), thumb,
   };
 }

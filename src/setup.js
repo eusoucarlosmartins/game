@@ -1,5 +1,5 @@
 // setup.js — começar uma partida (carreira, criativo ou cenário) e a verba semanal.
-import { COLS, START_INVENTORY, SCENARIO_BY_ID, UPGRADE_POOL } from './config.js';
+import { COLS, ROWS, START_INVENTORY, SCENARIO_BY_ID, UPGRADE_POOL, SIZE_BY_ID, setMapSize } from './config.js';
 import { game, newGame, setGame, random } from './state.js';
 import { generateTerrain } from './grid.js';
 import { layPath, refund } from './roads.js';
@@ -7,7 +7,16 @@ import { addFactory, addHome, addShop, spawnFactory, spawnHome, spawnShop } from
 import { cancelPendingStop } from './transit.js';
 import { techMod } from './tech.js';
 
-/** @typedef {{ mode: 'career'|'creative'|'scenarios', map?: string, scenarioId?: string }} StartOptions */
+/** @typedef {{ mode: 'career'|'creative'|'scenarios', map?: string, scenarioId?: string, size?: string, seed?: number }} StartOptions */
+
+/** Ajusta o tamanho do mapa (estado + grade). @param {import('./state.js').Game} g @param {string} sizeId */
+export function applySize(g, sizeId) {
+  const sz = SIZE_BY_ID[sizeId] || SIZE_BY_ID.medium;
+  g.size = sz.id;
+  g.cols = sz.cols;
+  g.rows = sz.rows;
+  setMapSize(sz.cols, sz.rows);
+}
 
 /** @param {StartOptions} opts */
 export function startGame(opts) {
@@ -16,6 +25,9 @@ export function startGame(opts) {
   setGame(g);
   g.mode = opts.mode;
   g.running = true;
+  g.seed = opts.seed || 1;
+  // cenários são desenhados para o mapa médio
+  applySize(g, opts.mode === 'scenarios' ? 'medium' : opts.size || 'medium');
   if (opts.mode === 'scenarios') {
     const sc = SCENARIO_BY_ID[opts.scenarioId || 'supply_chain'];
     g.scenarioId = sc.id;
@@ -39,12 +51,18 @@ export function startGame(opts) {
     for (const p of sc.paths) layPath(/** @type {[number, number][]} */ (p));
   } else {
     g.map = opts.map || 'valley';
-    g.water = generateTerrain(g.map);
+    g.water = generateTerrain(g.map, g.seed);
     g.inventory = opts.mode === 'creative'
       ? /** @type {any} */ (Object.fromEntries(Object.keys(START_INVENTORY).map((k) => [k, Infinity])))
       : { ...START_INVENTORY };
-    const f = spawnFactory(Math.floor(COLS * 0.56), COLS - 4);
-    const s = spawnShop('supermarket', 3, Math.floor(COLS * 0.42));
+    // a cidade começa numa área central do tamanho do mapa médio: no mapa grande,
+    // fábrica e mercado em cantos opostos deixam o caminhão longe demais
+    const w = Math.min(COLS, 34), h = Math.min(ROWS, 22);
+    const x0 = Math.floor((COLS - w) / 2), y0 = Math.floor((ROWS - h) / 2);
+    const f = spawnFactory(x0 + Math.floor(w * 0.56), x0 + w - 4, y0 + 3, y0 + h - 3)
+      || spawnFactory(Math.floor(COLS * 0.5), COLS - 4);
+    const s = spawnShop('supermarket', x0 + 3, x0 + Math.floor(w * 0.42), y0 + 3, y0 + h - 3)
+      || spawnShop('supermarket', 3, Math.floor(COLS * 0.5));
     if (s) {
       spawnHome(s.x, s.y, 7);
       spawnHome(s.x, s.y, 8);

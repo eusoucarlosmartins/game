@@ -204,6 +204,13 @@
       <div id="mapSection">
         <span class="section-label">Região</span>
         <div class="cards-grid" id="mapGrid"></div>
+        <div class="seed-row hidden" id="seedRow">
+          <label for="seedInput">Código do mapa</label>
+          <input type="number" id="seedInput" inputmode="numeric" min="1" max="99999" />
+          <button type="button" class="secondary-btn small" id="btnReseed" title="Sortear outro mapa">🎲 Outro</button>
+        </div>
+        <span class="section-label">Tamanho do mapa</span>
+        <div class="cards-grid" id="sizeGrid"></div>
       </div>
       <div class="hidden" id="scenarioSection">
         <span class="section-label">Desafio</span>

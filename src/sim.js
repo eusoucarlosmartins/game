@@ -1,6 +1,6 @@
 // sim.js — o pulso da cidade: produção das fábricas, clientes chegando no
 // comércio, crescimento urbano, semanas, derrota e metas de cenário.
-import { WEEK_DURATION } from './config.js';
+import { WEEK_DURATION, COLS, ROWS } from './config.js';
 import { game, emit, random } from './state.js';
 import { spawnFactory, spawnHome, spawnShop, population, isConnected } from './zones.js';
 import { updateVehicles } from './vehicles.js';
@@ -114,12 +114,14 @@ function grow(dt) {
   game.spawnInterval = Math.max(24, 36 - game.week * 1.2);
   game.spawnTimer = game.spawnInterval;
   const work = [...game.factories, ...game.shops];
+  // mapa maior comporta mais indústria e comércio (o médio, 34×22, é a base)
+  const area = (COLS * ROWS) / (34 * 22);
   if (game.homes.length < work.length * 2.5) {
     const ref = work[Math.floor(random() * work.length)];
     spawnHome(ref ? ref.x : null, ref ? ref.y : null, 9);
-  } else if (game.factories.length <= game.shops.length && game.factories.length < 5) {
+  } else if (game.factories.length <= game.shops.length && game.factories.length < Math.round(5 * area)) {
     spawnFactory();
-  } else if (game.shops.length < 6) {
+  } else if (game.shops.length < Math.round(6 * area)) {
     const noMall = !game.shops.some((s) => s.type === 'mall');
     spawnShop(game.week >= 2 && noMall ? 'mall' : random() < 0.35 ? 'mall' : 'supermarket');
   } else {

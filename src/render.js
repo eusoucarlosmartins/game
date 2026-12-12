@@ -156,9 +156,11 @@ function buildTerrain(res) {
 /** @type {{x:number,y:number,r:number,c:number}[]} */
 let trees = [];
 let treesMap = '';
+/** Identifica o terreno: tipo, tamanho e código do mapa. */
+const mapKey = () => `${game.map}|${COLS}x${ROWS}|${game.seed}|${game.water.length}`;
 function plantTrees() {
   trees = [];
-  const rnd = mulberry32(game.map.length * 97 + 13);
+  const rnd = mulberry32(game.map.length * 97 + 13 + game.seed * 31 + COLS);
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       if (isWater(x, y) || rnd() > 0.16) continue;
@@ -166,7 +168,7 @@ function plantTrees() {
       for (let i = 0; i < n; i++) trees.push({ x: x + 0.2 + rnd() * 0.6, y: y + 0.2 + rnd() * 0.6, r: 0.12 + rnd() * 0.12, c: Math.floor(rnd() * 3) });
     }
   }
-  treesMap = game.map;
+  treesMap = mapKey();
 }
 
 /** Células ocupadas (estrada, prédio, ponto) — para não desenhar árvore em cima. */
@@ -684,7 +686,7 @@ export function render(c) {
 
   // terreno em cache, numa resolução proporcional ao zoom
   const res = Math.min(64, Math.max(12, 2 ** Math.ceil(Math.log2(cam.z * dpr))));
-  const key = `${game.map}|${ui.dark}|${res}|${game.water.length}`;
+  const key = `${mapKey()}|${ui.dark}|${res}`;
   if (key !== terrainKey) {
     terrain = buildTerrain(res);
     terrainKey = key;
@@ -693,7 +695,7 @@ export function render(c) {
   c.fillRect(0.15, 0.2, COLS, ROWS);
   if (terrain) c.drawImage(terrain, 0, 0, COLS, ROWS);
 
-  if (treesMap !== game.map) plantTrees();
+  if (treesMap !== mapKey()) plantTrees();
   const busy = occupiedCells();
   for (const tr of trees) {
     if (busy.has(cellKey(Math.floor(tr.x), Math.floor(tr.y)))) continue;

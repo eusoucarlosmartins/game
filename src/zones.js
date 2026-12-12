@@ -55,11 +55,11 @@ function clearArea(x, y) {
   return !isWater(x, y + 1);
 }
 
-/** @param {number} [minX] @param {number} [maxX] */
-export function spawnFactory(minX = 3, maxX = COLS - 4) {
+/** @param {number} [minX] @param {number} [maxX] @param {number} [minY] @param {number} [maxY] */
+export function spawnFactory(minX = 3, maxX = COLS - 4, minY = 3, maxY = ROWS - 3) {
   for (let i = 0; i < 90; i++) {
     const x = Math.floor(minX + random() * (maxX - minX));
-    const y = Math.floor(3 + random() * (ROWS - 6));
+    const y = Math.floor(minY + random() * (maxY - minY));
     if (!clearArea(x, y)) continue;
     const f = addFactory(x, y, 0);
     emit('fx', { x, y, color: ZONE_PALETTE.industrial.main, n: 12 });
@@ -70,11 +70,11 @@ export function spawnFactory(minX = 3, maxX = COLS - 4) {
   return null;
 }
 
-/** @param {'supermarket'|'mall'} type @param {number} [minX] @param {number} [maxX] */
-export function spawnShop(type, minX = 3, maxX = COLS - 4) {
+/** @param {'supermarket'|'mall'} type @param {number} [minX] @param {number} [maxX] @param {number} [minY] @param {number} [maxY] */
+export function spawnShop(type, minX = 3, maxX = COLS - 4, minY = 3, maxY = ROWS - 3) {
   for (let i = 0; i < 90; i++) {
     const x = Math.floor(minX + random() * (maxX - minX));
-    const y = Math.floor(3 + random() * (ROWS - 6));
+    const y = Math.floor(minY + random() * (maxY - minY));
     if (!clearArea(x, y)) continue;
     const s = addShop(type, x, y, 0);
     emit('fx', { x, y, color: ZONE_PALETTE[type].main, n: 12 });
