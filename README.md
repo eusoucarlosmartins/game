@@ -29,7 +29,7 @@ Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores
 - **Mapa sorteado:** rios e lagos gerados por um código de 5 dígitos. O mesmo código gera sempre o mesmo mapa, então dá para compartilhar.
 - **Modos de jogo:**
   - **Campanha:** 15 fases em 3 atos (Vila, Cidade e Metrópole), que vão do mapa pequeno ao grande e liberam as ferramentas aos poucos. Cada fase vencida libera a seguinte, e no fim vem a tela de campanha concluída. Dá cerca de 2 horas.
-  - **Carreira:** perde se uma loja colapsar.
+  - **Carreira:** perde se uma loja colapsar. O final é chegar a Megalópole: 600, 1.200 ou 2.000 habitantes, conforme o tamanho do mapa. A tela de **Cidade lendária** mostra a pontuação e a classificação (💎 🥇 🥈 🥉) pela semana em que você chegou. O recorde de cada tamanho fica salvo, e dá para continuar jogando depois.
   - **Criativo:** estoque infinito.
   - **Cenários:** 5 desafios com metas; vencer rende de 1 a 3 estrelas pelo tempo, e o recorde fica salvo.
   - **Missões de conserto (🔧):** cidades já construídas e mal planejadas para consertar: Volta ao Lago, Mão Errada, Bairro Esquecido, Ônibus Vazios e Ponte Única. Antes de começar, um briefing mostra a história e as metas.

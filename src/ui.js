@@ -14,6 +14,7 @@ import { bestStars, starText } from './stars.js';
 import { tutorial, STEPS } from './tutorial.js';
 import { CAMPAIGN, SCENARIO_BY_ID } from './config.js';
 import { phaseIndex, phaseUnlocked, campaignProgress, currentPhase } from './campaign.js';
+import { endgameTarget, cityScore, hallOfFame } from './endgame.js';
 import { nextXp, population } from './zones.js';
 
 /** @param {string} id */
@@ -225,6 +226,16 @@ export function updateStats(dt) {
   spark.push(tpm);
   spark.shift();
   if ($('statsDrawer').classList.contains('hidden')) return;
+  const ep = $('endgameProgress');
+  if (game.mode === 'career') {
+    const target = endgameTarget();
+    const pop = population();
+    const hall = hallOfFame()[game.size];
+    ep.innerHTML = game.endgameDone
+      ? `🏙️ <b>Megalópole alcançada!</b> Pontuação atual ${cityScore().toLocaleString('pt-BR')}`
+      : `<div class="ep-head"><span>RUMO À MEGALÓPOLE</span><span>${pop}/${target} hab</span></div><div class="ep-track"><div style="width:${Math.min(100, (pop / target) * 100)}%"></div></div>${hall ? `<div class="ep-hall">Recorde neste mapa: ${hall.score.toLocaleString('pt-BR')} (semana ${hall.week})</div>` : ''}`;
+    ep.classList.remove('hidden');
+  } else ep.classList.add('hidden');
   const avg = game.homes.length ? (game.homes.reduce((s, h) => s + h.tier, 0) / game.homes.length).toFixed(1) : '1.0';
   $('kpiDensity').textContent = `Nível ${avg}`;
   $('kpiTrips').textContent = String(tpm);

@@ -146,6 +146,7 @@
   <!-- Estatísticas -->
   <div class="stats-drawer hidden" id="statsDrawer">
     <div class="drawer-head"><span>Economia e mobilidade</span><button type="button" class="inspector-close" id="btnCloseStats" aria-label="Fechar">✕</button></div>
+    <div class="endgame-progress" id="endgameProgress"></div>
     <div class="stats-grid-2">
       <div class="kpi-card"><div class="kpi-title">Densidade média</div><div class="kpi-num kpi-green" id="kpiDensity">Nível 1.0</div></div>
       <div class="kpi-card"><div class="kpi-title">Viagens / min</div><div class="kpi-num" id="kpiTrips">0</div></div>
@@ -258,6 +259,20 @@
       <div class="stats-summary" id="winSummary"></div>
       <button type="button" class="primary-btn hidden" id="btnNextPhase">Próxima fase ▶</button>
       <button type="button" class="secondary-btn" id="btnWinMenu">Escolher outro desafio</button>
+    </div>
+  </div>
+
+  <!-- Final da carreira -->
+  <div class="modal-backdrop hidden" id="endgameModal">
+    <div class="modal-card narrow">
+      <div class="modal-icon good" id="endRankIcon">🏙️</div>
+      <h2>Cidade lendária!</h2>
+      <p class="brand-subtitle" id="endText"></p>
+      <div class="end-rank" id="endRank"></div>
+      <div class="stats-summary" id="endSummary"></div>
+      <p class="win-time" id="endRecord"></p>
+      <button type="button" class="primary-btn" id="btnEndContinue">Continuar jogando</button>
+      <button type="button" class="secondary-btn" id="btnEndMenu">Voltar ao menu</button>
     </div>
   </div>
 

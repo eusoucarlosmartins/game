@@ -87,6 +87,7 @@ export function newGame() {
     /** @type {string[] | null} ferramentas liberadas (campanha); null = todas */
     tools: null,
     campaign: false, // partida aberta pela campanha
+    endgameDone: false, // a carreira já chegou a Megalópole
     scriptIdx: 0, // próximo acontecimento programado do cenário
   };
 }

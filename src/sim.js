@@ -6,6 +6,7 @@ import { spawnFactory, spawnHome, spawnShop, population, isConnected } from './z
 import { updateVehicles } from './vehicles.js';
 import { techMod } from './tech.js';
 import { checkMilestones } from './milestones.js';
+import { checkEndgame } from './endgame.js';
 import { updateEvents, onStrike, shopperFactor, calmShoppers } from './events.js';
 
 /** Velocidade com que a loja lotada caminha para o colapso (~30 s até estourar). */
@@ -93,6 +94,7 @@ function updateCity(dt) {
   if (game.milestoneTimer >= 1) {
     game.milestoneTimer = 0;
     checkMilestones();
+    checkEndgame();
   }
 
   if (game.mode === 'scenarios') {

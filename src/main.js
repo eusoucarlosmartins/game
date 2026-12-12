@@ -16,6 +16,7 @@ import {
   renderSlots, menuTab, download, showBrief, refreshMenu,
 } from './ui.js';
 import { SCENARIO_BY_ID } from './config.js';
+import { endgameTarget } from './endgame.js';
 import { phaseTools, nextPhase, campaignProgress, phaseUnlocked, phaseIndex } from './campaign.js';
 import { applyTech } from './tech.js';
 import { recordWin, starText } from './stars.js';
@@ -114,6 +115,18 @@ on('repaired', (p) => {
   burst(p.x, p.y, '#10b981', 14);
   toast('🦺 Reparo feito: o trânsito voltou a passar!');
   updateHud();
+});
+on('endgame', (r) => {
+  play('levelup');
+  game.speed = 0;
+  updateSpeed();
+  $('endRankIcon').textContent = r.rank.icon;
+  $('endText').textContent = `Sua cidade virou uma Megalópole com ${endgameTarget()} habitantes na semana ${r.week}.`;
+  $('endRank').innerHTML = `Classificação <b>${r.rank.icon} ${r.rank.name}</b> · pontuação <b>${r.score.toLocaleString('pt-BR')}</b>`;
+  summary('endSummary');
+  $('endRecord').textContent = r.best ? (r.prev ? `Novo recorde neste tamanho de mapa! (antes: ${r.prev.score.toLocaleString('pt-BR')})` : 'Primeiro recorde neste tamanho de mapa!') : `Recorde neste tamanho: ${r.prev.score.toLocaleString('pt-BR')}`;
+  modal('endgameModal', true);
+  save(false);
 });
 on('undo', () => { /** @type {HTMLButtonElement} */ ($('btnUndo')).disabled = !canUndo(); });
 on('gameover', (reason) => {
@@ -315,6 +328,8 @@ $('btnNextPhase').addEventListener('click', () => {
   menu.phase = next;
   newCity();
 });
+$('btnEndContinue').addEventListener('click', () => { modal('endgameModal', false); game.speed = 1; updateSpeed(); toast('A cidade é sua: continue crescendo!'); });
+$('btnEndMenu').addEventListener('click', () => { modal('endgameModal', false); openMenu('new'); });
 $('btnCampaignEnd').addEventListener('click', () => { modal('campaignEndModal', false); modal('winModal', false); menu.mode = 'campaign'; refreshMenu(); openMenu('new'); });
 
 function showCampaignEnd() {

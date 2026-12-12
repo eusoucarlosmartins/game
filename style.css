@@ -1194,3 +1194,11 @@ body.heat-on .event-banner { margin-top: 34px; }
 .tool-btn.locked { opacity: 0.35; }
 .tool-btn.locked .tool-badge { display: none; }
 .tool-btn.locked::after { content: '🔒'; position: absolute; top: 2px; right: 4px; font-size: 0.7rem; }
+
+/* ===== final da carreira ===== */
+.end-rank { font-size: 0.95rem; margin: 4px 0 12px; }
+.endgame-progress { margin: 10px 0 4px; font-size: 0.8rem; }
+.ep-head { display: flex; justify-content: space-between; font-size: 0.68rem; font-weight: 700; color: var(--ui-muted); margin-bottom: 4px; }
+.ep-track { height: 7px; border-radius: 4px; background: var(--ui-hover); overflow: hidden; }
+.ep-track > div { height: 100%; background: linear-gradient(90deg, #10b981, #6366f1); }
+.ep-hall { font-size: 0.7rem; color: var(--ui-muted); margin-top: 4px; }
