@@ -7,7 +7,7 @@ import { addFactory, addHome, addShop, spawnFactory, spawnHome, spawnShop } from
 import { cancelPendingStop, addBusLine } from './transit.js';
 import { techMod } from './tech.js';
 
-/** @typedef {{ mode: 'career'|'creative'|'scenarios', map?: string, scenarioId?: string, size?: string, seed?: number }} StartOptions */
+/** @typedef {{ mode: 'career'|'creative'|'scenarios', map?: string, scenarioId?: string, size?: string, seed?: number, tools?: string[] | null, campaign?: boolean }} StartOptions */
 
 /** Ajusta o tamanho do mapa (estado + grade). @param {import('./state.js').Game} g @param {string} sizeId */
 export function applySize(g, sizeId) {
@@ -26,15 +26,26 @@ export function startGame(opts) {
   g.mode = opts.mode;
   g.running = true;
   g.seed = opts.seed || 1;
-  // cenários são desenhados para o mapa médio
-  applySize(g, opts.mode === 'scenarios' ? 'medium' : opts.size || 'medium');
-  if (opts.mode === 'scenarios') {
-    const sc = SCENARIO_BY_ID[opts.scenarioId || 'supply_chain'];
+  const sc = opts.mode === 'scenarios' ? SCENARIO_BY_ID[opts.scenarioId || 'supply_chain'] : null;
+  // cenários definem o próprio tamanho (o padrão é o médio)
+  applySize(g, sc ? sc.size || 'medium' : opts.size || 'medium');
+  if (sc && sc.startLike === 'career') {
+    // fase que cresce como a carreira, mas com metas
     g.scenarioId = sc.id;
     g.map = sc.map;
-    g.water = generateTerrain(sc.map, 1);
+    g.seed = sc.seed || 1;
+    g.water = generateTerrain(sc.map, g.seed);
     g.inventory = { ...sc.inventory };
     g.goal = { ...sc.goal };
+    g.tools = sc.tools || null;
+    spawnStart(g);
+  } else if (sc) {
+    g.scenarioId = sc.id;
+    g.map = sc.map;
+    g.water = generateTerrain(sc.map, sc.seed || 1);
+    g.inventory = { ...sc.inventory };
+    g.goal = { ...sc.goal };
+    g.tools = sc.tools || null;
     for (const [x, y] of sc.factories) {
       const f = addFactory(x, y);
       if (sc.factoryStock) f.goods = sc.factoryStock;
@@ -65,22 +76,29 @@ export function startGame(opts) {
     g.inventory = opts.mode === 'creative'
       ? /** @type {any} */ (Object.fromEntries(Object.keys(START_INVENTORY).map((k) => [k, Infinity])))
       : { ...START_INVENTORY };
-    // a cidade começa numa área central do tamanho do mapa médio: no mapa grande,
-    // fábrica e mercado em cantos opostos deixam o caminhão longe demais
-    const w = Math.min(COLS, 34), h = Math.min(ROWS, 22);
-    const x0 = Math.floor((COLS - w) / 2), y0 = Math.floor((ROWS - h) / 2);
-    const f = spawnFactory(x0 + Math.floor(w * 0.56), x0 + w - 4, y0 + 3, y0 + h - 3)
-      || spawnFactory(Math.floor(COLS * 0.5), COLS - 4);
-    const s = spawnShop('supermarket', x0 + 3, x0 + Math.floor(w * 0.42), y0 + 3, y0 + h - 3)
-      || spawnShop('supermarket', 3, Math.floor(COLS * 0.5));
-    if (s) {
-      spawnHome(s.x, s.y, 7);
-      spawnHome(s.x, s.y, 8);
-    }
-    if (f) spawnHome(f.x, f.y, 7);
-    for (const b of [...g.homes, ...g.factories, ...g.shops]) b.anim = 1;
+    spawnStart(g);
   }
+  if (opts.tools !== undefined && opts.tools !== null) g.tools = opts.tools;
+  g.campaign = Boolean(opts.campaign);
   return g;
+}
+
+/** Começo da carreira: fábrica, mercado e casas numa área central. @param {import('./state.js').Game} g */
+function spawnStart(g) {
+  // a cidade começa numa área central do tamanho do mapa médio: no mapa grande,
+  // fábrica e mercado em cantos opostos deixam o caminhão longe demais
+  const w = Math.min(COLS, 34), h = Math.min(ROWS, 22);
+  const x0 = Math.floor((COLS - w) / 2), y0 = Math.floor((ROWS - h) / 2);
+  const f = spawnFactory(x0 + Math.floor(w * 0.56), x0 + w - 4, y0 + 3, y0 + h - 3)
+    || spawnFactory(Math.floor(COLS * 0.5), COLS - 4);
+  const s = spawnShop('supermarket', x0 + 3, x0 + Math.floor(w * 0.42), y0 + 3, y0 + h - 3)
+    || spawnShop('supermarket', 3, Math.floor(COLS * 0.5));
+  if (s) {
+    spawnHome(s.x, s.y, 7);
+    spawnHome(s.x, s.y, 8);
+  }
+  if (f) spawnHome(f.x, f.y, 7);
+  for (const b of [...g.homes, ...g.factories, ...g.shops]) b.anim = 1;
 }
 
 /** Dois pacotes sorteados para o fim da semana. */

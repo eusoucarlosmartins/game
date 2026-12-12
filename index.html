@@ -212,6 +212,10 @@
         <span class="section-label">Tamanho do mapa</span>
         <div class="cards-grid" id="sizeGrid"></div>
       </div>
+      <div class="hidden" id="campaignSection">
+        <div class="campaign-total" id="campaignTotal"></div>
+        <div id="campaignActs"></div>
+      </div>
       <div class="hidden" id="scenarioSection">
         <span class="section-label">Desafio</span>
         <div class="scenario-grid" id="scenarioGrid"></div>
@@ -252,7 +256,20 @@
       <p class="win-time" id="winTime"></p>
       <p class="brand-subtitle">Sua rede logística funcionou com eficiência máxima.</p>
       <div class="stats-summary" id="winSummary"></div>
-      <button type="button" class="primary-btn" id="btnWinMenu">Escolher outro desafio</button>
+      <button type="button" class="primary-btn hidden" id="btnNextPhase">Próxima fase ▶</button>
+      <button type="button" class="secondary-btn" id="btnWinMenu">Escolher outro desafio</button>
+    </div>
+  </div>
+
+  <!-- Campanha concluída -->
+  <div class="modal-backdrop hidden" id="campaignEndModal">
+    <div class="modal-card narrow">
+      <div class="modal-icon good">🏆</div>
+      <h2>Campanha concluída!</h2>
+      <p class="brand-subtitle">Da primeira rua à capital: a cidade é sua. Volte às fases para buscar as 3 estrelas.</p>
+      <div class="win-stars" id="campaignEndStars"></div>
+      <p class="win-time" id="campaignEndInfo"></p>
+      <button type="button" class="primary-btn" id="btnCampaignEnd">Voltar ao menu</button>
     </div>
   </div>
 

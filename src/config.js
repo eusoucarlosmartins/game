@@ -88,6 +88,7 @@ export const MAPS = [
 ];
 
 export const MODES = [
+  { id: 'campaign', name: 'Campanha', desc: '15 fases em 3 atos, liberando ferramentas aos poucos. O jeito de zerar!' },
   { id: 'career', name: 'Carreira', desc: 'Ritmo calmo, verba toda semana. Não deixe o comércio colapsar!' },
   { id: 'creative', name: 'Criativo', desc: 'Estoque infinito (∞) para projetar sem pressa nem derrota.' },
   { id: 'scenarios', name: 'Cenários', desc: 'Puzzles logísticos com metas específicas.' },
@@ -99,7 +100,8 @@ export const MODES = [
  *   id: string, name: string, desc: string, map: string, par: number,
  *   goal: { goods: number, sales: number, pop: number, maxCongestion: number, minBusShare: number,
  *     hold?: number, survive?: number, timeLimit?: number, collapse?: boolean, demand?: number },
- *   kind?: 'build' | 'fix', brief?: string,
+ *   kind?: 'build' | 'fix', brief?: string, size?: string, seed?: number, hidden?: boolean,
+ *   tools?: string[], grow?: boolean, events?: boolean, weekly?: boolean, startLike?: 'career',
  *   avenues?: [number, number, number, number, (0 | 1 | -1)?][], lights?: [number, number][], roundabouts?: [number, number][],
  *   busLines?: [number, number, number, number][], motorways?: [number, number, number, number][],
  *   script?: { at: number, event: string, duration?: number, edge?: [number, number, number, number] }[],
@@ -220,6 +222,59 @@ export const SCENARIOS = [
     ],
     script: [{ at: 80, event: 'ponte', duration: 900, edge: [15, 9, 16, 9] }],
   },
+  // ---- fases só da campanha ----
+  {
+    id: 'c_first', hidden: true, name: 'Primeira Rua', map: 'plain', size: 'small', par: 150,
+    desc: 'Ligue as casas à fábrica e ao mercado. Meta: 8 cargas e 12 vendas.',
+    brief: 'Uma vila pequena precisa da primeira rua. Arraste estradas ligando as casas, a entrada da fábrica e a entrada do mercado (a ruazinha embaixo de cada prédio).',
+    goal: { goods: 8, sales: 12, pop: 0, maxCongestion: 100, minBusShare: 0 },
+    inventory: { road: 30, avenue: 0, bridge: 0, roundabout: 0, light: 0, bus: 0, motorway: 0 },
+    tools: ['road'],
+    factories: [[17, 6]], supermarkets: [[6, 6]], malls: [],
+    homes: [[5, 11], [10, 10], [15, 11]],
+    paths: [],
+  },
+  {
+    id: 'c_river', hidden: true, name: 'Do Outro Lado', map: 'valley', size: 'small', par: 240,
+    desc: 'Um rio separa a fábrica do mercado. Meta: 12 cargas e 24 vendas.',
+    brief: 'Agora há um rio no caminho. Arrastar uma estrada sobre a água constrói uma ponte: cada travessia custa 1 ponte.',
+    goal: { goods: 12, sales: 24, pop: 0, maxCongestion: 100, minBusShare: 0 },
+    inventory: { road: 34, avenue: 0, bridge: 2, roundabout: 0, light: 0, bus: 0, motorway: 0 },
+    tools: ['road', 'bridge'],
+    factories: [[19, 6]], supermarkets: [[4, 6]], malls: [],
+    homes: [[4, 11], [8, 12], [17, 11], [20, 11]],
+    paths: [],
+  },
+  {
+    id: 'c_metro', hidden: true, name: 'Metrópole', map: 'random', seed: 31337, size: 'large', par: 540,
+    desc: 'Mapa grande, a cidade cresce sozinha. Meta: população 450 e 120 vendas em 15 minutos.',
+    brief: 'Bem-vindo ao mapa grande. A cidade vai crescer e pedir novas ligações o tempo todo; a verba chega toda semana. Planeje avenidas e uma via expressa para os trajetos longos.',
+    goal: { goods: 0, sales: 120, pop: 450, maxCongestion: 100, minBusShare: 0, timeLimit: 900 },
+    inventory: { road: 50, avenue: 6, bridge: 3, roundabout: 2, light: 2, bus: 2, motorway: 1 },
+    startLike: 'career', grow: true, weekly: true, factories: [], supermarkets: [], malls: [], homes: [], paths: [],
+  },
+  {
+    id: 'c_storm', hidden: true, name: 'Tempestade', map: 'random', seed: 2024, size: 'large', par: 480,
+    desc: 'Chuva, acidentes e uma ponte rachada no mesmo dia. Meta: aguentar até 8:00 com 120 vendas.',
+    brief: 'A previsão é de tempestade: chuva forte, batidas e uma ponte que pode ser interditada. Tenha caminhos alternativos e não deixe nenhuma loja colapsar.',
+    goal: { goods: 0, sales: 120, pop: 0, maxCongestion: 100, minBusShare: 0, survive: 480, collapse: true, demand: 0.85 },
+    inventory: { road: 50, avenue: 6, bridge: 5, roundabout: 2, light: 2, bus: 2, motorway: 1 },
+    startLike: 'career', grow: true, weekly: true, factories: [], supermarkets: [], malls: [], homes: [], paths: [],
+    script: [
+      { at: 150, event: 'chuva', duration: 60 },
+      { at: 240, event: 'acidente', duration: 45 },
+      { at: 320, event: 'ponte', duration: 60 },
+      { at: 420, event: 'chuva', duration: 50 },
+    ],
+  },
+  {
+    id: 'c_final', hidden: true, name: 'Capital', map: 'random', seed: 77777, size: 'large', par: 900,
+    desc: 'O teste final: população 900 e 300 vendas em 25 minutos, com eventos e sem deixar loja colapsar.',
+    brief: 'É a hora da capital. Tudo o que você aprendeu vale aqui: pontes, avenidas, rotatórias, ônibus, via expressa e reparos rápidos. Os eventos estão ligados e nenhuma loja pode colapsar.',
+    goal: { goods: 0, sales: 300, pop: 900, maxCongestion: 100, minBusShare: 0, timeLimit: 1500, collapse: true, demand: 0.85 },
+    inventory: { road: 60, avenue: 8, bridge: 4, roundabout: 3, light: 3, bus: 3, motorway: 2 },
+    startLike: 'career', grow: true, weekly: true, events: true, factories: [], supermarkets: [], malls: [], homes: [], paths: [],
+  },
 ];
 export const SCENARIO_BY_ID = Object.fromEntries(SCENARIOS.map((s) => [s.id, s]));
 
@@ -230,3 +285,40 @@ export const VEHICLE = {
   bus: { maxSpeed: 2.15, accel: 7, decel: 7, turn: 12, headway: 0.66 },
 };
 export const TRUCK_LOAD = 4;
+
+// ---------- campanha: 3 atos, 15 fases ----------
+/** @type {{ id: string, name: string, desc: string, phases: { id: string, tools?: string[] }[] }[]} */
+export const CAMPAIGN = [
+  {
+    id: 'I', name: 'Ato I · Vila', desc: 'O básico: estradas, pontes e avenidas.',
+    phases: [
+      { id: 'c_first' },
+      { id: 'c_river' },
+      { id: 'supply_chain', tools: ['road', 'bridge', 'avenue'] },
+      { id: 'fix_detour', tools: ['road', 'bridge', 'avenue', 'roundabout'] },
+      { id: 'vertical_city', tools: ['road', 'bridge', 'avenue', 'roundabout', 'light'] },
+    ],
+  },
+  {
+    id: 'II', name: 'Ato II · Cidade', desc: 'Consertos, ônibus e rotas mais espertas.',
+    phases: [
+      { id: 'fix_oneway', tools: ['road', 'bridge', 'avenue', 'roundabout', 'light'] },
+      { id: 'transit_corridor', tools: ['road', 'bridge', 'avenue', 'roundabout', 'light', 'bus'] },
+      { id: 'fix_bus', tools: ['road', 'bridge', 'avenue', 'roundabout', 'light', 'bus'] },
+      { id: 'island' },
+      { id: 'fix_isolated' },
+    ],
+  },
+  {
+    id: 'III', name: 'Ato III · Metrópole', desc: 'Mapas grandes, emergências e o final.',
+    phases: [
+      { id: 'rush_hour' },
+      { id: 'fix_bridge' },
+      { id: 'c_metro' },
+      { id: 'c_storm' },
+      { id: 'c_final' },
+    ],
+  },
+];
+/** Fases em ordem, com o ato de cada uma. */
+export const CAMPAIGN_PHASES = CAMPAIGN.flatMap((act) => act.phases.map((p) => ({ ...p, act: act.id })));

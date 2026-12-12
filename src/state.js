@@ -84,6 +84,9 @@ export function newGame() {
     /** @type {import('./config.js').Scenario['goal'] | null} */
     goal: null,
     goalHeld: 0, // segundos seguidos com a meta cumprida
+    /** @type {string[] | null} ferramentas liberadas (campanha); null = todas */
+    tools: null,
+    campaign: false, // partida aberta pela campanha
     scriptIdx: 0, // próximo acontecimento programado do cenário
   };
 }

@@ -128,9 +128,10 @@ export function startEvent(id, duration, edge) {
 
 /** @param {number} dt */
 export function updateEvents(dt) {
-  if (game.mode === 'scenarios') {
+  const scen = game.mode === 'scenarios' ? SCENARIO_BY_ID[game.scenarioId] : null;
+  if (scen && !scen.events) {
     // cenários: só os acontecimentos programados da missão
-    const sc = SCENARIO_BY_ID[game.scenarioId];
+    const sc = scen;
     const next = sc && sc.script && sc.script[game.scriptIdx];
     if (next && game.time >= next.at && !game.event) {
       game.scriptIdx++;

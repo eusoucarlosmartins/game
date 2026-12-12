@@ -13,9 +13,10 @@ import { audio, play, unlockAudio, keepAudioAlive } from './audio.js';
 import {
   $, toast, buildDock, selectTool, updateInventory, updateHud, updateSpeed, pick, openInspector, closeInspector,
   updateInspector, inspected, follow, updateStats, buildMenu, menu, modal, summary, showWeek, insets, bindTech, openTech,
-  renderSlots, menuTab, download, showBrief,
+  renderSlots, menuTab, download, showBrief, refreshMenu,
 } from './ui.js';
 import { SCENARIO_BY_ID } from './config.js';
+import { phaseTools, nextPhase, campaignProgress, phaseUnlocked, phaseIndex } from './campaign.js';
 import { applyTech } from './tech.js';
 import { recordWin, starText } from './stars.js';
 import { tutorial, startTutorial, advanceTutorial } from './tutorial.js';
@@ -128,6 +129,10 @@ on('victory', () => {
   session.active = false;
   const r = recordWin(game.scenarioId, game.time);
   $('winStars').textContent = starText(r.stars);
+  const next = game.campaign ? nextPhase(game.scenarioId) : null;
+  $('btnNextPhase').classList.toggle('hidden', !next);
+  $('btnWinMenu').textContent = game.campaign ? 'Voltar à campanha' : 'Escolher outro desafio';
+  if (game.campaign && !next && campaignProgress().done) setTimeout(showCampaignEnd, 400);
   $('winTime').textContent = `Concluído em ${Math.floor(game.time / 60)} min ${String(Math.round(game.time % 60)).padStart(2, '0')} s${r.best ? ' — novo recorde!' : ''}`;
   summary('winSummary');
   modal('winModal', true);
@@ -193,7 +198,12 @@ function afterStart() {
 
 function newCity() {
   unlockAudio();
-  startGame({ mode: /** @type {any} */ (menu.mode), map: menu.map, scenarioId: menu.scenario, size: menu.size, seed: menu.map === 'random' ? menu.seed : 1 });
+  if (menu.mode === 'campaign') {
+    if (!phaseUnlocked(phaseIndex(menu.phase))) { toast('Vença a fase anterior para liberar esta.'); return; }
+    startGame({ mode: 'scenarios', scenarioId: menu.phase, tools: phaseTools(menu.phase), campaign: true });
+  } else {
+    startGame({ mode: /** @type {any} */ (menu.mode), map: menu.map, scenarioId: menu.scenario, size: menu.size, seed: menu.map === 'random' ? menu.seed : 1 });
+  }
   current.id = null; // cidade nova: o primeiro salvar cria um espaço novo
   session.active = true;
   afterStart();
@@ -290,7 +300,30 @@ $('slotList').addEventListener('click', (e) => {
   }
 });
 $('btnLoseMenu').addEventListener('click', () => { modal('loseModal', false); openMenu('new'); });
-$('btnWinMenu').addEventListener('click', () => { modal('winModal', false); menu.mode = 'scenarios'; openMenu('new'); });
+$('btnWinMenu').addEventListener('click', () => {
+  modal('winModal', false);
+  menu.mode = game.campaign ? 'campaign' : 'scenarios';
+  if (game.campaign) menu.phase = nextPhase(game.scenarioId) || game.scenarioId;
+  refreshMenu();
+  openMenu('new');
+});
+$('btnNextPhase').addEventListener('click', () => {
+  const next = nextPhase(game.scenarioId);
+  if (!next) return;
+  modal('winModal', false);
+  menu.mode = 'campaign';
+  menu.phase = next;
+  newCity();
+});
+$('btnCampaignEnd').addEventListener('click', () => { modal('campaignEndModal', false); modal('winModal', false); menu.mode = 'campaign'; refreshMenu(); openMenu('new'); });
+
+function showCampaignEnd() {
+  const pr = campaignProgress();
+  $('campaignEndStars').textContent = `${pr.stars} / ${pr.total * 3} ★`;
+  $('campaignEndInfo').textContent = `${pr.total} fases vencidas · soma dos recordes: ${Math.floor(pr.time / 60)} min ${pr.time % 60} s`;
+  modal('winModal', false);
+  modal('campaignEndModal', true);
+}
 $('btnMenu').addEventListener('click', () => openMenu());
 document.querySelectorAll('.speed-btn').forEach((b) => b.addEventListener('click', () => {
   game.speed = Number(/** @type {HTMLElement} */ (b).dataset.speed);

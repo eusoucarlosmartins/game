@@ -1,6 +1,6 @@
 // sim.js — o pulso da cidade: produção das fábricas, clientes chegando no
 // comércio, crescimento urbano, semanas, derrota e metas de cenário.
-import { WEEK_DURATION, COLS, ROWS } from './config.js';
+import { WEEK_DURATION, COLS, ROWS, SCENARIO_BY_ID } from './config.js';
 import { game, emit, random } from './state.js';
 import { spawnFactory, spawnHome, spawnShop, population, isConnected } from './zones.js';
 import { updateVehicles } from './vehicles.js';
@@ -97,9 +97,12 @@ function updateCity(dt) {
 
   if (game.mode === 'scenarios') {
     checkGoal(dt);
-    return;
-  }
-  grow(dt);
+    if (!game.running) return;
+    // fases que crescem como a carreira (campanha)
+    const sc = SCENARIO_BY_ID[game.scenarioId];
+    if (sc && sc.grow) grow(dt);
+    if (!sc || !sc.weekly) return;
+  } else grow(dt);
   game.weekTimer += dt;
   if (game.weekTimer >= WEEK_DURATION) {
     game.weekTimer = 0;

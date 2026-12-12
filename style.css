@@ -1174,3 +1174,23 @@ body.heat-on .event-banner { margin-top: 34px; }
 .brief-goals li { font-size: 0.86rem; font-weight: 600; background: var(--ui-hover); border-radius: 10px; padding: 7px 10px; }
 .brief-stock { font-size: 0.78rem; color: var(--ui-muted); margin-bottom: 12px; }
 .scenario-banner { pointer-events: auto; cursor: pointer; }
+
+/* ===== campanha ===== */
+.campaign-total { font-size: 0.85rem; color: var(--ui-muted); margin: 6px 0 4px; text-align: center; }
+.act { margin-top: 10px; text-align: left; }
+.act-head { display: flex; flex-direction: column; margin-bottom: 6px; }
+.act-head b { font-size: 0.9rem; }
+.act-head span { font-size: 0.72rem; color: var(--ui-muted); }
+.phase-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.phase { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-text); border-radius: 12px; padding: 8px 4px; font: inherit; cursor: pointer; min-height: 78px; }
+.phase.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.phase.won .phase-n { background: #10b981; color: #fff; }
+.phase.locked { opacity: 0.45; cursor: not-allowed; }
+.phase-n { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.8rem; background: var(--ui-hover); }
+.phase-name { font-size: 0.68rem; font-weight: 700; text-align: center; line-height: 1.15; }
+.phase-stars { font-size: 0.66rem; color: #d97706; font-weight: 800; }
+.phase-info { font-size: 0.8rem; color: var(--ui-muted); margin-top: 8px; text-align: center; min-height: 1.2em; }
+@media (max-width: 480px) { .phase-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.tool-btn.locked { opacity: 0.35; }
+.tool-btn.locked .tool-badge { display: none; }
+.tool-btn.locked::after { content: '🔒'; position: absolute; top: 2px; right: 4px; font-size: 0.7rem; }

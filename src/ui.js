@@ -12,6 +12,8 @@ import { MILESTONES, progress as milestoneProgress } from './milestones.js';
 import { EVENT_BY_ID } from './events.js';
 import { bestStars, starText } from './stars.js';
 import { tutorial, STEPS } from './tutorial.js';
+import { CAMPAIGN, SCENARIO_BY_ID } from './config.js';
+import { phaseIndex, phaseUnlocked, campaignProgress, currentPhase } from './campaign.js';
 import { nextXp, population } from './zones.js';
 
 /** @param {string} id */
@@ -62,8 +64,15 @@ export function buildDock() {
 }
 
 /** @param {string} id */
+/** A ferramenta está liberada nesta partida? (Demolir e Mover sempre.) @param {string} id */
+export const toolOpen = (id) => !game.tools || id === 'erase' || id === 'pan' || game.tools.includes(id);
+
 export function selectTool(id) {
   if (!TOOL_BY_ID[id]) return;
+  if (!toolOpen(id)) {
+    toast(`🔒 ${TOOL_BY_ID[id].name} é liberada mais adiante na campanha.`);
+    return;
+  }
   ui.tool = id;
   ui.motorwayStart = null;
   cancelPendingStop();
@@ -80,6 +89,9 @@ export function updateInventory() {
     // Avenida sem estoque ainda serve para mudar o sentido das avenidas que já existem
     const usable = hasStock(k) || (k === 'avenue' && [...game.edges.values()].some((e) => e.isAvenue));
     el.closest('.tool-btn')?.classList.toggle('disabled', !usable);
+  }
+  for (const b of document.querySelectorAll('.tool-btn')) {
+    b.classList.toggle('locked', !toolOpen(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.tool)));
   }
 }
 
@@ -224,7 +236,7 @@ export function updateStats(dt) {
 }
 
 // ---------- menu inicial ----------
-export const menu = { mode: 'career', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
+export const menu = { phase: currentPhase(), mode: 'campaign', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
 
 /** @param {string} id @param {{id:string,name:string,desc:string}[]} items @param {string} key */
 function cards(id, items, key) {
@@ -249,7 +261,13 @@ export function buildMenu() {
     input.value = String(menu.seed);
   });
   $('btnReseed').addEventListener('click', () => { menu.seed = newSeed(); input.value = String(menu.seed); });
-  cards('scenarioGrid', SCENARIOS, 'scenario');
+  cards('scenarioGrid', SCENARIOS.filter((s) => !s.hidden), 'scenario');
+  $('campaignActs').addEventListener('click', (e) => {
+    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-phase]'));
+    if (!b || b.classList.contains('locked')) return;
+    menu.phase = /** @type {string} */ (b.dataset.phase);
+    refreshMenu();
+  });
   refreshMenu();
 }
 
@@ -271,7 +289,11 @@ export function refreshMenu() {
     st.classList.toggle('won', Boolean(b));
   });
   const scen = menu.mode === 'scenarios';
-  $('mapSection').classList.toggle('hidden', scen);
+  const camp = menu.mode === 'campaign';
+  $('campaignSection').classList.toggle('hidden', !camp);
+  if (camp) renderCampaign(best);
+  $('btnStart').textContent = camp ? `Jogar fase ${phaseIndex(menu.phase) + 1}` : scen ? 'Jogar desafio' : 'Nova cidade';
+  $('mapSection').classList.toggle('hidden', scen || camp);
   $('seedRow').classList.toggle('hidden', menu.map !== 'random');
   /** @type {HTMLInputElement} */ ($('seedInput')).value = String(menu.seed);
   $('scenarioSection').classList.toggle('hidden', !scen);
@@ -487,4 +509,31 @@ export function showBrief(sc, go) {
   btn.textContent = game.time > 0 ? 'Voltar à missão' : 'Começar';
   btn.onclick = () => { modal('briefModal', false); go(); };
   modal('briefModal', true);
+}
+
+// ---------- campanha ----------
+/** @param {Record<string, { stars: number, time: number }>} best */
+function renderCampaign(best) {
+  const pr = campaignProgress();
+  $('campaignTotal').innerHTML = `<b>${pr.won}/${pr.total}</b> fases · <b>${pr.stars}/${pr.total * 3}</b> ★${pr.done ? ' · 🏆 campanha concluída' : ''}`;
+  let n = 0;
+  $('campaignActs').innerHTML = CAMPAIGN.map((act) => `
+    <div class="act"><div class="act-head"><b>${act.name}</b><span>${act.desc}</span></div>
+      <div class="phase-grid">${act.phases.map((p) => {
+        const i = n++;
+        const sc = SCENARIO_BY_ID[p.id];
+        const open = phaseUnlocked(i, best);
+        const b = best[p.id];
+        const sel = menu.phase === p.id;
+        return `<button type="button" class="phase${open ? '' : ' locked'}${sel ? ' selected' : ''}${b ? ' won' : ''}" data-phase="${p.id}" ${open ? '' : 'aria-disabled="true"'}>
+          <span class="phase-n">${open ? i + 1 : '🔒'}</span>
+          <span class="phase-name">${sc.name.replace(/^\d+\.\s*/, '')}</span>
+          <span class="phase-stars">${b ? starText(b.stars) : open ? 'nova' : ''}</span>
+        </button>`;
+      }).join('')}</div>
+    </div>`).join('');
+  const sc = SCENARIO_BY_ID[menu.phase];
+  const info = document.getElementById('phaseInfo') || Object.assign(document.createElement('p'), { id: 'phaseInfo', className: 'phase-info' });
+  $('campaignSection').appendChild(info);
+  info.textContent = sc ? sc.desc : '';
 }

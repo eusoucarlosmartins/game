@@ -28,6 +28,7 @@ Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores
 - **Tamanho do mapa:** pequeno (24×16), médio (34×22) ou grande (48×32).
 - **Mapa sorteado:** rios e lagos gerados por um código de 5 dígitos. O mesmo código gera sempre o mesmo mapa, então dá para compartilhar.
 - **Modos de jogo:**
+  - **Campanha:** 15 fases em 3 atos (Vila, Cidade e Metrópole), que vão do mapa pequeno ao grande e liberam as ferramentas aos poucos. Cada fase vencida libera a seguinte, e no fim vem a tela de campanha concluída. Dá cerca de 2 horas.
   - **Carreira:** perde se uma loja colapsar.
   - **Criativo:** estoque infinito.
   - **Cenários:** 5 desafios com metas; vencer rende de 1 a 3 estrelas pelo tempo, e o recorde fica salvo.
