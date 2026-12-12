@@ -635,6 +635,8 @@ function drawOverlay(c) {
     c.fillText(icon, s.x, s.y + 1);
   };
   for (const f of game.factories) if (onStrike(f)) badge(f.x + 0.5, f.y - 0.6, '✊', '#ef4444');
+  const wetEdge = [...game.edges.values()].find((e) => e.flooded);
+  if (wetEdge && blink) badge((wetEdge.a.x + wetEdge.b.x) / 2 + 0.5, (wetEdge.a.y + wetEdge.b.y) / 2 + 0.1, '🌊', '#0ea5e9');
   const inc = incidentEdge();
   if (inc && blink) badge((inc.a.x + inc.b.x) / 2 + 0.5, (inc.a.y + inc.b.y) / 2 + 0.1, inc.blocked === 'ponte' ? '🚧' : '💥', '#ef4444');
 
@@ -731,6 +733,22 @@ export function render(c) {
     c.setLineDash([0.15, 0.1]);
     c.beginPath(); c.arc(b.x + 0.5, b.y + 0.5, 'entrance' in b ? 1.25 : 0.55, 0, Math.PI * 2); c.stroke();
     c.setLineDash([]);
+  }
+  // ruas alagadas: lâmina d'água sobre o asfalto, com reflexo que ondula
+  const wave = performance.now() / 600;
+  for (const e of game.edges.values()) {
+    if (!e.flooded) continue;
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(56,189,248,0.75)';
+    c.lineWidth = 0.5;
+    c.beginPath(); c.moveTo(e.a.x + 0.5, e.a.y + 0.5); c.lineTo(e.b.x + 0.5, e.b.y + 0.5); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.55)';
+    c.lineWidth = 0.04;
+    c.setLineDash([0.1, 0.18]);
+    c.lineDashOffset = -wave;
+    c.beginPath(); c.moveTo(e.a.x + 0.5, e.a.y + 0.45); c.lineTo(e.b.x + 0.5, e.b.y + 0.45); c.stroke();
+    c.setLineDash([]);
+    c.lineDashOffset = 0;
   }
   // trecho fechado por incidente: faixa zebrada sobre a rua
   const inc = incidentEdge();

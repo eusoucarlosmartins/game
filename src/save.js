@@ -26,7 +26,7 @@ export function serialize() {
     time: g.time, week: g.week, weekTimer: g.weekTimer, spawnTimer: g.spawnTimer, spawnInterval: g.spawnInterval,
     nextId: g.nextId, tech: g.tech, rp: g.rp, milestones: g.milestones, rpBuys: g.rpBuys, event: g.event, eventTimer: g.eventTimer, eventCount: g.eventCount, goods: g.goods, sales: g.sales, busTrips: g.busTrips, carTrips: g.carTrips, goal: g.goal, tools: g.tools, campaign: g.campaign, endgameDone: g.endgameDone, goalHeld: g.goalHeld, scriptIdx: g.scriptIdx,
     inventory: Object.fromEntries(Object.entries(g.inventory).map(([k, n]) => [k, num(n)])),
-    edges: [...g.edges.values()].map((e) => [e.a.x, e.a.y, e.b.x, e.b.y, e.isBridge ? 1 : 0, e.isAvenue ? 1 : 0, e.oneWay, e.paid || 0]),
+    edges: [...g.edges.values()].map((e) => [e.a.x, e.a.y, e.b.x, e.b.y, e.isBridge ? 1 : 0, e.isAvenue ? 1 : 0, e.oneWay, e.paid || 0, e.flooded ? 1 : 0]),
     nodes: [...g.nodes.values()].filter((n) => n.type !== 'none').map((n) => [n.x, n.y, n.type, n.phase]),
     motorways: g.motorways.map((m) => [m.a.x, m.a.y, m.b.x, m.b.y]),
     stops: g.busStops.map((s) => [s.id, s.x, s.y]),
@@ -52,8 +52,8 @@ export function deserialize(d) {
   g.seed = d.seed || 1;
   applySize(g, d.size || 'medium');
   g.water = generateTerrain(g.map, g.seed);
-  for (const [ax, ay, bx, by, br, av, ow, paid] of d.edges) {
-    insertEdge({ a: { x: ax, y: ay }, b: { x: bx, y: by }, isBridge: !!br, isAvenue: !!av, oneWay: ow, heat: 0, paid: paid || null });
+  for (const [ax, ay, bx, by, br, av, ow, paid, fl] of d.edges) {
+    insertEdge({ a: { x: ax, y: ay }, b: { x: bx, y: by }, isBridge: !!br, isAvenue: !!av, oneWay: ow, heat: 0, paid: paid || null, flooded: Boolean(fl) });
   }
   for (const [x, y, type, phase] of d.nodes) Object.assign(nodeAt(x, y), { type, phase });
   g.motorways = d.motorways.map((/** @type {number[]} */ m, /** @type {number} */ i) => ({ id: `VX-s${i}`, a: { x: m[0], y: m[1] }, b: { x: m[2], y: m[3] }, heat: 0 }));

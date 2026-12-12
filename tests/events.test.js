@@ -95,3 +95,53 @@ describe('eventos', () => {
     expect(incidentEdge()?.blocked).toBe('ponte');
   });
 });
+
+describe('chuva alaga a margem', () => {
+  beforeEach(() => blankGame());
+
+  /** Rua paralela ao rio (na margem) e uma rua longe da água. */
+  function city() {
+    game.water = generateTerrain('valley');
+    const y = 6;
+    const xs = game.water[y].map((w, x) => (w ? x : -1)).filter((x) => x >= 0);
+    const bankX = xs[0] - 1; // célula de terra encostada no rio
+    layPath([[bankX, 4], [bankX, 9]]);
+    layPath([[3, 15], [8, 15]]);
+    return bankX;
+  }
+
+  it('alaga trechos na beira da água, as rotas evitam e a água baixa no fim', () => {
+    const bankX = city();
+    game.eventCount = 1;
+    startEvent('chuva');
+    const wet = [...game.edges.values()].filter((e) => e.flooded);
+    expect(wet.length).toBeGreaterThan(0);
+    expect(wet.every((e) => [e.a, e.b].some((p) => Math.abs(p.x - bankX) <= 1))).toBe(true);
+    expect(edgeBetween(3, 15, 4, 15)?.flooded).toBeFalsy(); // longe da água não alaga
+    const w = /** @type {any} */ (wet[0]);
+    expect(findPath(w.a, w.b)).toBeNull();
+    updateEvents(100);
+    expect([...game.edges.values()].some((e) => e.flooded)).toBe(false);
+    expect(findPath(w.a, w.b)).not.toBeNull();
+  });
+
+  it('não dá para construir rua comum na margem durante a chuva', async () => {
+    const { buildEdge } = await import('../src/roads.js');
+    city();
+    game.eventCount = 1;
+    startEvent('chuva');
+    const b12 = game.water[12].findIndex(Boolean) - 1; // margem na linha 12
+    expect(buildEdge(b12 - 1, 12, b12, 12)).toBe(false);
+    expect(buildEdge(3, 17, 4, 17)).toBe(true); // longe da água, normal
+  });
+
+  it('pontes não alagam', () => {
+    game.water = generateTerrain('valley');
+    const y = 6;
+    const xs = game.water[y].map((w, x) => (w ? x : -1)).filter((x) => x >= 0);
+    layPath([[xs[0] - 1, y], [xs[xs.length - 1] + 1, y]]);
+    game.eventCount = 1;
+    startEvent('chuva');
+    expect([...game.edges.values()].some((e) => e.isBridge && e.flooded)).toBe(false);
+  });
+});

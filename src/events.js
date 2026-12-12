@@ -2,8 +2,8 @@
 // (carreira e criativo): chuva, liquidação, greve numa fábrica e mutirão.
 import { game, emit, random, infinite } from './state.js';
 import { SCENARIO_BY_ID } from './config.js';
-import { setBlocked } from './roads.js';
-import { edgeKey } from './grid.js';
+import { setBlocked, setFlooded } from './roads.js';
+import { edgeKey, isWater } from './grid.js';
 
 /**
  * @typedef {{ id: string, name: string, icon: string, desc: string, duration: number, good: boolean }} EventDef
@@ -12,7 +12,7 @@ import { edgeKey } from './grid.js';
 
 /** @type {EventDef[]} */
 export const EVENTS = [
-  { id: 'chuva', name: 'Chuva forte', icon: '🌧️', desc: 'Veículos 30% mais lentos. Avenidas e via expressa ajudam.', duration: 40, good: false },
+  { id: 'chuva', name: 'Chuva forte', icon: '🌧️', desc: 'Veículos 30% mais lentos e ruas na beira da água alagam até a chuva passar.', duration: 40, good: false },
   { id: 'liquidacao', name: 'Liquidação', icon: '🏷️', desc: 'Clientes chegam 50% mais rápido, ninguém se irrita e cada compra vale +1 venda.', duration: 35, good: true },
   { id: 'greve', name: 'Greve', icon: '✊', desc: 'Uma fábrica parou a produção.', duration: 30, good: false },
   { id: 'mutirao', name: 'Mutirão', icon: '🦺', desc: 'Moradores doaram 12 asfaltos!', duration: 6, good: true },
@@ -38,6 +38,37 @@ function busyEdge() {
   const ranked = edges.map((e) => ({ e, n: (used.get(edgeKey(e.a.x, e.a.y, e.b.x, e.b.y)) || 0) + e.heat * 3 })).filter((r) => r.n > 0).sort((p, q) => q.n - p.n);
   const top = ranked.slice(0, 5);
   return top.length ? top[Math.floor(random() * top.length)].e : null;
+}
+
+/** Célula na beira da água (alguma vizinha é água)? @param {number} x @param {number} y */
+function nearWater(x, y) {
+  if (isWater(x, y)) return false;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (isWater(x + dx, y + dy)) return true;
+  return false;
+}
+
+/**
+ * Chuva forte alaga um trecho de rua na margem: começa num trecho na beira da
+ * água e se espalha pelos vizinhos que também estão na margem (até 6). Pontes
+ * não alagam.
+ */
+export function flood() {
+  const bank = [...game.edges.values()].filter((e) => !e.isBridge && !e.blocked && (nearWater(e.a.x, e.a.y) || nearWater(e.b.x, e.b.y)));
+  if (!bank.length) return [];
+  const start = bank[Math.floor(random() * bank.length)];
+  const wet = new Set([start]);
+  const queue = [start];
+  while (queue.length && wet.size < 6) {
+    const e = /** @type {Edge} */ (queue.shift());
+    for (const o of bank) {
+      if (wet.has(o) || wet.size >= 6) continue;
+      const touches = [o.a, o.b].some((p) => (p.x === e.a.x && p.y === e.a.y) || (p.x === e.b.x && p.y === e.b.y));
+      if (touches) { wet.add(o); queue.push(o); }
+    }
+  }
+  setFlooded([...wet], true);
+  emit('flood', [...wet]);
+  return [...wet];
 }
 
 /** Trecho de ponte para interditar. @returns {Edge | null} */
@@ -72,6 +103,8 @@ export function repairIncident() {
 function endEvent() {
   const e = incidentEdge();
   if (e) setBlocked(e, null);
+  const wet = [...game.edges.values()].filter((x) => x.flooded);
+  if (wet.length) setFlooded(wet, false); // a água baixa
   game.event = null;
   emit('eventEnd');
 }
@@ -120,6 +153,7 @@ export function startEvent(id, duration, edge) {
     setBlocked(e, def.id);
   }
   const dur = duration || def.duration;
+  if (def.id === 'chuva') flood();
   game.event = { id: def.id, left: dur, total: dur, target };
   game.eventCount++;
   emit('event', { def, target });

@@ -108,6 +108,12 @@ export function undo() {
   return true;
 }
 
+/** Alaga ou seca trechos (muda as rotas). @param {Edge[]} edges @param {boolean} on */
+export function setFlooded(edges, on) {
+  for (const e of edges) e.flooded = on;
+  changed();
+}
+
 /** Marca ou libera um trecho por incidente (muda as rotas). @param {Edge} e @param {'acidente' | 'ponte' | null} kind */
 export function setBlocked(e, kind) {
   e.blocked = kind;
@@ -179,7 +185,7 @@ export function neighbors(x, y, respectOneWay = true) {
   if (set) {
     for (const ek of set) {
       const e = /** @type {Edge} */ (game.edges.get(ek));
-      if (respectOneWay && e.blocked) continue; // incidente: ninguém passa até liberar
+      if (respectOneWay && (e.blocked || e.flooded)) continue; // incidente ou alagamento: as rotas desviam
       const fromA = e.a.x === x && e.a.y === y;
       if (fromA) {
         if (!respectOneWay || e.oneWay !== -1) out.push({ x: e.b.x, y: e.b.y, edge: e });
@@ -207,7 +213,10 @@ export function canBuildEdge(x1, y1, x2, y2) {
   if (blocksRoad(x1, y1) || blocksRoad(x2, y2)) return { ok: false, reason: 'predio' };
   // diagonal não corta a quina de um prédio
   if (dx && dy && (blocksRoad(x1, y2) || blocksRoad(x2, y1))) return { ok: false, reason: 'predio' };
-  return { ok: true, isBridge: isWater(x1, y1) || isWater(x2, y2) };
+  const isBridge = isWater(x1, y1) || isWater(x2, y2);
+  // durante a chuva forte a margem está alagada: só dá para fazer ponte
+  if (!isBridge && game.event && game.event.id === 'chuva' && (bank(x1, y1) || bank(x2, y2))) return { ok: false, reason: 'alagado' };
+  return { ok: true, isBridge };
 }
 
 /** Alguma ponte já chega nesta célula de água? @param {number} x @param {number} y */
@@ -229,9 +238,17 @@ export function edgeCost(x1, y1, x2, y2) {
   return bridgeAt(x1, y1) || bridgeAt(x2, y2) ? null : 'bridge';
 }
 
+/** Célula de terra na beira da água. @param {number} x @param {number} y */
+function bank(x, y) {
+  if (isWater(x, y)) return false;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (isWater(x + dx, y + dy)) return true;
+  return false;
+}
+
 /** Constrói uma aresta cobrando asfalto ou ponte. @param {number} x1 @param {number} y1 @param {number} x2 @param {number} y2 */
 export function buildEdge(x1, y1, x2, y2) {
   const check = canBuildEdge(x1, y1, x2, y2);
+  if (check.reason === 'alagado') emit('toast', '🌧️ A margem está alagada: espere a chuva passar para construir aqui.');
   if (!check.ok) return false;
   const stock = edgeCost(x1, y1, x2, y2);
   if (stock && !hasStock(stock)) {

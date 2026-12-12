@@ -13,7 +13,7 @@ Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores
 - **Verba semanal:** toda semana você escolhe um pacote de material.
 - **Desfazer (↶):** volta o último traço de estrada, demolição, avenida, cruzamento ou via expressa, devolvendo o material.
 - **Eventos e incidentes:** de tempos em tempos acontece algo (o primeiro é sempre bom):
-  - 🌧️ **Chuva:** trânsito mais lento.
+  - 🌧️ **Chuva forte:** trânsito mais lento, e ruas na beira de rios e lagos alagam até a chuva passar. Pontes não alagam, e não dá para construir rua comum na margem enquanto chove.
   - 🏷️ **Liquidação:** mais clientes, que não se irritam, e compras que valem mais.
   - ✊ **Greve:** uma fábrica para de produzir.
   - 🦺 **Mutirão:** asfalto de presente.

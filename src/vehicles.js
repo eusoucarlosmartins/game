@@ -118,6 +118,7 @@ function drive(v, dt, goal) {
   else if (edge && edge.isAvenue) target *= 1.5;
 
   if (edge && edge.blocked) target = 0; // rua fechada: espera ou recalcula a rota
+  else if (edge && edge.flooded) target *= 0.3; // quem já estava na rua alagada atravessa devagar
 
   const node = game.nodes.get(cellKey(t.x, t.y));
   if (dist < 0.85) {

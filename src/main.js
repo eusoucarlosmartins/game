@@ -109,6 +109,7 @@ on('event', ({ def }) => {
   updateHud();
 });
 on('eventEnd', () => updateHud());
+on('flood', (edges) => { if (edges.length) toast(`🌊 A chuva alagou ${edges.length} trecho${edges.length > 1 ? 's' : ''} de rua na margem!`); });
 on('rpShop', (it) => { play('click'); toast(`${it.icon} +${it.qty} ${it.name}`); updateHud(); });
 on('repaired', (p) => {
   play('junction');
