@@ -301,13 +301,27 @@ $('btnCloseStats').addEventListener('click', () => { $('statsDrawer').classList.
 $('btnHeatmap').addEventListener('click', () => {
   ui.heatmap = !ui.heatmap;
   $('btnHeatmap').classList.toggle('active', ui.heatmap);
-  toast(ui.heatmap ? 'Mapa de calor ligado: vermelho = rua travada' : 'Mapa de calor desligado');
+  $('heatLegend').classList.toggle('hidden', !ui.heatmap);
+  document.body.classList.toggle('heat-on', ui.heatmap);
+  syncToggles();
+  toast(ui.heatmap ? '🔥 Mapa de calor ligado' : 'Mapa de calor desligado');
 });
-$('btnTheme').addEventListener('click', () => { ui.dark = !ui.dark; applyTheme(); savePrefs(); });
+
+/** Os atalhos de tema, som e calor dentro das estatísticas (celular) mostram o estado. */
+function syncToggles() {
+  const label = { btnHeatmap: `🔥 Mapa de calor: ${ui.heatmap ? 'ligado' : 'desligado'}`, btnTheme: `🌓 Tema ${ui.dark ? 'escuro' : 'claro'}`, btnMute: audio.muted ? '🔇 Som desligado' : '🔊 Som ligado' };
+  document.querySelectorAll('[data-proxy]').forEach((b) => {
+    const id = /** @type {keyof typeof label} */ (/** @type {HTMLElement} */ (b).dataset.proxy);
+    b.textContent = label[id];
+    b.classList.toggle('on', id === 'btnHeatmap' ? ui.heatmap : id === 'btnMute' ? !audio.muted : ui.dark);
+  });
+}
+$('btnTheme').addEventListener('click', () => { ui.dark = !ui.dark; applyTheme(); savePrefs(); syncToggles(); });
 $('btnMute').addEventListener('click', () => {
   audio.muted = !audio.muted;
   applyMute();
   savePrefs();
+  syncToggles();
   if (!audio.muted) { unlockAudio(); play('click'); }
   toast(audio.muted ? '🔇 Som desligado' : '🔊 Som ligado');
 });
@@ -410,6 +424,7 @@ audio.muted = Boolean(prefs.muted);
 applyTheme();
 applyMute();
 keepAudioAlive();
+syncToggles();
 buildDock();
 buildMenu();
 bindTech();

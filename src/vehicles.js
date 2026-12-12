@@ -103,6 +103,7 @@ function drive(v, dt, goal) {
   if (dist < Math.max(0.14, v.speed * dt)) {
     v.x = tx;
     v.y = ty;
+    if (edge) edge.flow = (edge.flow || 0) + 1; // movimento da rua (mapa de calor)
     v.i++;
     return v.i >= v.path.length;
   }

@@ -202,6 +202,16 @@ function block(c, x, y, w, h, height, roof, wall) {
   c.fill();
 }
 
+/** @param {import('./state.js').Edge} e @param {number} maxFlow */
+export function heatColor(e, maxFlow) {
+  if (e.heat > 0.55) return '#ef4444';
+  const r = (e.flow || 0) / maxFlow;
+  if (r < 0.04) return ui.dark ? '#334155' : '#94a3b8'; // quase sem movimento
+  if (r < 0.33) return '#22c55e';
+  if (r < 0.66) return '#eab308';
+  return '#f97316';
+}
+
 /** @param {Ctx} c */
 function drawRoads(c) {
   const t = theme();
@@ -230,9 +240,12 @@ function drawRoads(c) {
     c.lineWidth = (e.isAvenue ? W * 1.45 : W) + 0.08;
     seg(e);
   }
+  // mapa de calor: cor pelo movimento recente da rua; vermelho = travada
+  let maxFlow = 3;
+  if (ui.heatmap) for (const e of edges) maxFlow = Math.max(maxFlow, e.flow || 0);
   for (const e of edges) {
     let col = t.road;
-    if (ui.heatmap && e.heat > 0.08) col = e.heat > 0.55 ? '#ef4444' : '#f59e0b';
+    if (ui.heatmap) col = heatColor(e, maxFlow);
     c.strokeStyle = col;
     c.lineWidth = e.isAvenue ? W * 1.45 : W;
     seg(e);

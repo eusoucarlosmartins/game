@@ -50,7 +50,13 @@ export function buildDock() {
     </button>`).join('');
   $('dock').addEventListener('click', (e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-tool]'));
-    if (b) selectTool(/** @type {string} */ (b.dataset.tool));
+    if (!b) return;
+    const id = /** @type {string} */ (b.dataset.tool);
+    // tocar de novo na ferramenta ativa a desmarca: o arrasto passa a mover o mapa
+    if (id === ui.tool && id !== 'pan') {
+      selectTool('pan');
+      toast('Ferramenta desmarcada: arraste para mover o mapa');
+    } else selectTool(id);
   });
 }
 

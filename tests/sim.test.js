@@ -82,3 +82,29 @@ describe('partida', () => {
     expect(game.week).toBe(2);
   });
 });
+
+describe('mapa de calor', () => {
+  it('ruas usadas acumulam movimento, e ele some sem tráfego', async () => {
+    const { heatColor, ui } = await import('../src/render.js');
+    blankGame();
+    game.mode = 'creative';
+    addFactory(20, 8);
+    addShop('supermarket', 6, 8);
+    addHome(12, 4);
+    layPath([[12, 4], [12, 9], [20, 9]]);
+    layPath([[12, 9], [6, 9]]);
+    run(step, 60);
+    const flows = [...game.edges.values()].map((e) => e.flow || 0);
+    const max = Math.max(...flows);
+    expect(max).toBeGreaterThan(1);
+    ui.dark = false;
+    const busiest = [...game.edges.values()].find((e) => e.flow === max);
+    expect(heatColor(/** @type {any} */ (busiest), max)).toBe('#f97316');
+    expect(heatColor(/** @type {any} */ ({ heat: 0.9, flow: 0 }), max)).toBe('#ef4444');
+    for (const e of game.edges.values()) e.flow = 10;
+    game.cars.length = 0;
+    game.trucks.length = 0;
+    run(step, 60);
+    expect(Math.max(...[...game.edges.values()].map((e) => e.flow || 0))).toBeLessThan(1);
+  });
+});

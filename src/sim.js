@@ -34,6 +34,7 @@ function updateCity(dt) {
   let heat = 0;
   for (const e of game.edges.values()) {
     e.heat = Math.max(0, e.heat - dt * 0.16);
+    if (e.flow) e.flow *= Math.exp(-dt / 20); // movimento recente: some em ~20 s sem tráfego
     heat += e.heat;
   }
   game.congestion = game.edges.size ? Math.min(100, Math.round((heat / game.edges.size) * 140)) : 0;

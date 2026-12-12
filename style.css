@@ -1150,3 +1150,12 @@ body.compact .tutorial { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 10
 .rp-what { font-weight: 800; font-size: 0.8rem; }
 .rp-have { display: none; }
 .rp-cost { font-size: 0.74rem; font-weight: 800; color: #6366f1; }
+
+/* ===== mapa de calor ===== */
+.heat-legend { position: fixed; left: max(14px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 70px); z-index: 20; display: flex; align-items: center; gap: 5px; font-size: 0.72rem; color: var(--ui-muted); background: var(--ui-bg); border: 1px solid var(--ui-border); border-radius: 999px; padding: 5px 10px; box-shadow: var(--shadow-sm); pointer-events: none; }
+.heat-legend b { color: var(--ui-text); margin-right: 3px; }
+.hl { width: 14px; height: 6px; border-radius: 3px; display: inline-block; }
+body.compact .heat-legend { left: 8px; top: calc(max(6px, env(safe-area-inset-top)) + 50px); font-size: 0.66rem; }
+/* com a legenda na tela, a faixa de evento desce um pouco para não encostar */
+body.heat-on .event-banner { margin-top: 34px; }
+.secondary-btn.small.on { border-color: var(--accent); color: var(--accent); }
