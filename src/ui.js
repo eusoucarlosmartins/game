@@ -6,7 +6,7 @@ import { hasStock } from './roads.js';
 import { busShare, tripsPerMinute, expansionProgress, goalStatus } from './sim.js';
 import { cancelPendingStop } from './transit.js';
 import { ui } from './render.js';
-import { BRANCHES, TECHS, techStatus, techCost, research } from './tech.js';
+import { BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp } from './tech.js';
 import { MILESTONES, progress as milestoneProgress } from './milestones.js';
 import { EVENT_BY_ID } from './events.js';
 import { bestStars, starText } from './stars.js';
@@ -75,12 +75,19 @@ export function updateInventory() {
 }
 
 // ---------- placar ----------
+/** Número curto para o placar: 1500 → 1,5k; 12400 → 12k. @param {number} n */
+export function short(n) {
+  if (n < 1000) return String(n);
+  if (n < 10000) return `${(Math.floor(n / 100) / 10).toLocaleString('pt-BR')}k`;
+  if (n < 1e6) return `${Math.floor(n / 1000)}k`;
+  return `${(Math.floor(n / 1e5) / 10).toLocaleString('pt-BR')}M`;
+}
 export function updateHud() {
-  $('popVal').textContent = String(population());
-  $('goodsVal').textContent = String(game.goods);
-  $('salesVal').textContent = String(game.sales);
+  $('popVal').textContent = short(population());
+  $('goodsVal').textContent = short(game.goods);
+  $('salesVal').textContent = short(game.sales);
   $('weekVal').textContent = String(game.week);
-  $('rpVal').textContent = infinite() ? '∞' : String(game.rp);
+  $('rpVal').textContent = infinite() ? '∞' : short(game.rp);
   updateEventBanner();
   updateTutorial();
   const canBuy = TECHS.some((t) => techStatus(t.id) === 'ok');
@@ -290,7 +297,7 @@ export function insets() {
 // ---------- árvore tecnológica ----------
 let techSig = '';
 export function renderTech() {
-  const sig = `${game.rp}|${game.tech.join()}|${infinite()}|${game.milestones.join()}|${Math.floor(game.time / 3)}`;
+  const sig = `${game.rp}|${game.tech.join()}|${infinite()}|${game.milestones.join()}|${Math.floor(game.time / 3)}|${JSON.stringify(game.inventory)}`;
   if (sig === techSig) return;
   techSig = sig;
   $('techRp').textContent = infinite() ? '∞' : String(game.rp);
@@ -306,6 +313,13 @@ export function renderTech() {
         return `<div class="tech-node ${st}"><div class="tech-tier">Nível ${t.tier}</div><div class="tech-name">${t.name}</div><div class="tech-desc">${t.desc}</div>${btn}</div>`;
       }).join('')}
     </div>`).join('');
+  $('rpShopSection').classList.toggle('hidden', infinite());
+  $('rpShop').innerHTML = RP_SHOP.map((it) => {
+    const cost = shopCost(it.k);
+    return `<button type="button" class="rp-item-buy" data-rpbuy="${it.k}" ${game.rp >= cost ? '' : 'disabled'}>
+      <span class="rp-icon">${it.icon}</span><span class="rp-what">+${it.qty} ${it.name}</span>
+      <span class="rp-have">tem ${game.inventory[it.k]}</span><span class="rp-cost">🔬 ${cost}</span></button>`;
+  }).join('');
   const scen = game.mode === 'scenarios';
   $('milestoneGrid').innerHTML = scen ? '<p class="slot-hint">Marcos valem na carreira e no criativo.</p>' : MILESTONES.map((m) => {
     const done = game.milestones.includes(m.id);
@@ -325,6 +339,10 @@ export function bindTech() {
   $('techTree').addEventListener('click', (e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-tech]'));
     if (b && research(/** @type {string} */ (b.dataset.tech))) renderTech();
+  });
+  $('rpShop').addEventListener('click', (e) => {
+    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-rpbuy]'));
+    if (b && buyWithRp(/** @type {import('./config.js').StockKey} */ (b.dataset.rpbuy))) renderTech();
   });
   $('rpItem').addEventListener('click', openTech);
   $('btnTechClose').addEventListener('click', () => modal('techModal', false));

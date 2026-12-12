@@ -58,6 +58,8 @@ export function newGame() {
     rp: 0, // pontos de pesquisa
     /** @type {string[]} marcos atingidos */
     milestones: [],
+    /** @type {Record<string, number>} compras na loja de pesquisa */
+    rpBuys: {},
     milestoneTimer: 0,
     /** @type {import('./events.js').ActiveEvent | null} */
     event: null,

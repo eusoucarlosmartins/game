@@ -1,24 +1,53 @@
 // audio.js — sons sintetizados com Web Audio (nenhum arquivo para baixar).
+//
+// iPhone/iPad: o Safari trata Web Audio como som "ambiente" — com a chave do
+// modo silencioso ligada, fica mudo — e suspende o áudio quando o app vai para
+// segundo plano. Por isso: pedimos a sessão de áudio de "reprodução", tocamos um
+// silêncio no primeiro toque (o desbloqueio) e retomamos o áudio a cada toque se
+// ele tiver sido interrompido.
 
 /** @type {AudioContext | null} */
 let ctx = null;
+/** @type {GainNode | null} */
+let master = null;
 export const audio = { muted: false };
+
+const VOLUME = 1.6; // os tons são baixinhos; no alto-falante do celular precisam de reforço
 
 export function unlockAudio() {
   try {
+    const nav = /** @type {any} */ (navigator);
+    // Safari 16.4+: toca mesmo com o iPhone no silencioso, como um app de música/jogo
+    if (nav.audioSession && nav.audioSession.type !== 'playback') nav.audioSession.type = 'playback';
     if (!ctx) {
       const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
-      if (AC) ctx = new AC();
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = VOLUME;
+      master.connect(ctx.destination);
     }
-    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    // um sample de silêncio dentro do gesto destrava o áudio no iOS
+    const buf = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(0);
   } catch { /* sem áudio */ }
+}
+
+/** Retoma o áudio no próximo toque/tecla sempre que ele não estiver tocando. */
+export function keepAudioAlive() {
+  const wake = () => {
+    if (!ctx || ctx.state !== 'running') unlockAudio();
+  };
+  for (const t of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(t, wake, { capture: true, passive: true });
 }
 
 /** @param {number} freq @param {number} dur @param {number} vol @param {OscillatorType} [type] @param {number} [delay] */
 function tone(freq, dur, vol, type = 'sine', delay = 0) {
-  if (audio.muted) return;
-  unlockAudio();
-  if (!ctx) return;
+  if (audio.muted || !ctx || !master || ctx.state !== 'running') return;
   try {
     const t = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
@@ -28,7 +57,7 @@ function tone(freq, dur, vol, type = 'sine', delay = 0) {
     if (type === 'sine') osc.frequency.exponentialRampToValueAtTime(freq * 1.32, t + dur);
     gain.gain.setValueAtTime(vol, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(master);
     osc.start(t);
     osc.stop(t + dur);
   } catch { /* contexto fechado */ }
@@ -53,8 +82,16 @@ const SOUNDS = {
   alert: () => tone(210, 0.22, 0.07),
 };
 
+// Cidade grande toca venda o tempo todo: no máximo um som do mesmo tipo a cada 90 ms.
+/** @type {Record<string, number>} */
+const lastAt = {};
+
 /** @param {string} name */
 export function play(name) {
   const fn = SOUNDS[name];
-  if (fn) fn();
+  if (!fn) return;
+  const now = performance.now();
+  if (now - (lastAt[name] || 0) < 90) return;
+  lastAt[name] = now;
+  fn();
 }

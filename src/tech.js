@@ -95,3 +95,38 @@ export function applyTech() {
   for (const s of game.shops) s.maxGoods = (s.type === 'mall' ? BASE.mallCap : BASE.supermarketCap) + techMod('shopCap');
   for (const b of game.buses) b.capacity = BASE.busCap + techMod('busCap');
 }
+
+// ---------- loja: trocar pesquisa por material ----------
+// Quando a árvore acaba, os pontos continuam úteis. Cada compra encarece a
+// próxima do mesmo item em 15%.
+/** @type {{ k: import('./config.js').StockKey, qty: number, base: number, icon: string, name: string }[]} */
+export const RP_SHOP = [
+  { k: 'road', qty: 10, base: 25, icon: '🛣️', name: 'Asfaltos' },
+  { k: 'avenue', qty: 3, base: 30, icon: '🛤️', name: 'Avenidas' },
+  { k: 'bridge', qty: 1, base: 45, icon: '🌉', name: 'Ponte' },
+  { k: 'roundabout', qty: 1, base: 35, icon: '⭕', name: 'Rotatória' },
+  { k: 'light', qty: 2, base: 30, icon: '🚦', name: 'Semáforos' },
+  { k: 'bus', qty: 1, base: 50, icon: '🚌', name: 'Linha de ônibus' },
+  { k: 'motorway', qty: 1, base: 80, icon: '🛣', name: 'Via expressa' },
+];
+
+/** Preço atual do item. @param {import('./config.js').StockKey} k */
+export function shopCost(k) {
+  const it = RP_SHOP.find((x) => x.k === k);
+  if (!it) return Infinity;
+  return Math.round(it.base * 1.15 ** (game.rpBuys[k] || 0));
+}
+
+/** @param {import('./config.js').StockKey} k */
+export function buyWithRp(k) {
+  const it = RP_SHOP.find((x) => x.k === k);
+  if (!it || infinite()) return false;
+  const cost = shopCost(k);
+  if (game.rp < cost) return false;
+  game.rp -= cost;
+  game.rpBuys[k] = (game.rpBuys[k] || 0) + 1;
+  game.inventory[k] += it.qty;
+  emit('inventory');
+  emit('rpShop', it);
+  return true;
+}

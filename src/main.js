@@ -9,7 +9,7 @@ import { startGame, weekPackages, choosePackage } from './setup.js';
 import { rerouteAll } from './vehicles.js';
 import { listSlots, saveSlot, loadSlot, deleteSlot, renameSlot, duplicateSlot, exportSlot, importSlot, current, MAX_SLOTS } from './slots.js';
 import { beginAction, endAction, undo, canUndo, clearUndo } from './roads.js';
-import { audio, play, unlockAudio } from './audio.js';
+import { audio, play, unlockAudio, keepAudioAlive } from './audio.js';
 import {
   $, toast, buildDock, selectTool, updateInventory, updateHud, updateSpeed, pick, openInspector, closeInspector,
   updateInspector, inspected, follow, updateStats, buildMenu, menu, modal, summary, showWeek, insets, bindTech, openTech,
@@ -106,6 +106,7 @@ on('event', ({ def }) => {
   updateHud();
 });
 on('eventEnd', () => updateHud());
+on('rpShop', (it) => { play('click'); toast(`${it.icon} +${it.qty} ${it.name}`); updateHud(); });
 on('repaired', (p) => {
   play('junction');
   burst(p.x, p.y, '#10b981', 14);
@@ -303,7 +304,13 @@ $('btnHeatmap').addEventListener('click', () => {
   toast(ui.heatmap ? 'Mapa de calor ligado: vermelho = rua travada' : 'Mapa de calor desligado');
 });
 $('btnTheme').addEventListener('click', () => { ui.dark = !ui.dark; applyTheme(); savePrefs(); });
-$('btnMute').addEventListener('click', () => { audio.muted = !audio.muted; applyMute(); savePrefs(); });
+$('btnMute').addEventListener('click', () => {
+  audio.muted = !audio.muted;
+  applyMute();
+  savePrefs();
+  if (!audio.muted) { unlockAudio(); play('click'); }
+  toast(audio.muted ? '🔇 Som desligado' : '🔊 Som ligado');
+});
 document.querySelectorAll('[data-proxy]').forEach((b) => b.addEventListener('click', () => $(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.proxy)).click()));
 
 // ---------- teclado ----------
@@ -402,6 +409,7 @@ ui.dark = prefs.dark ?? window.matchMedia?.('(prefers-color-scheme: dark)').matc
 audio.muted = Boolean(prefs.muted);
 applyTheme();
 applyMute();
+keepAudioAlive();
 buildDock();
 buildMenu();
 bindTech();

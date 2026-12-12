@@ -1134,3 +1134,19 @@ body.compact .tutorial { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 10
 .card-stars.won { color: #d97706; }
 .win-stars { font-size: 2.4rem; color: #f59e0b; letter-spacing: 0.12em; margin: 4px 0; }
 .win-time { font-size: 0.85rem; color: var(--ui-muted); margin-bottom: 8px; }
+
+/* o placar encolhe; os botões de controle nunca saem da tela */
+.top-hud { flex-wrap: nowrap; }
+.metrics-pill { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+.controls-pill { flex: 0 0 auto; margin-left: auto; }
+.stat-value { white-space: nowrap; }
+
+/* ===== loja de pesquisa ===== */
+.rp-shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0 14px; }
+.rp-item-buy { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 0 8px; align-items: center; text-align: left; border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-text); border-radius: 12px; padding: 8px 10px; font: inherit; cursor: pointer; }
+.rp-item-buy:hover:not(:disabled) { border-color: #6366f1; }
+.rp-item-buy:disabled { opacity: 0.5; cursor: not-allowed; }
+.rp-icon { grid-row: span 2; font-size: 1.3rem; }
+.rp-what { font-weight: 800; font-size: 0.8rem; }
+.rp-have { display: none; }
+.rp-cost { font-size: 0.74rem; font-weight: 800; color: #6366f1; }

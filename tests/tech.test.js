@@ -83,3 +83,20 @@ describe('árvore tecnológica', () => {
     expect(techMod('carSpeed')).toBeCloseTo(0.12);
   });
 });
+
+describe('loja de pesquisa', () => {
+  beforeEach(() => blankGame());
+
+  it('troca pontos por material e encarece a próxima compra', async () => {
+    const { buyWithRp, shopCost } = await import('../src/tech.js');
+    game.rp = 100;
+    const road = game.inventory.road;
+    expect(shopCost('road')).toBe(25);
+    expect(buyWithRp('road')).toBe(true);
+    expect(game.inventory.road).toBe(road + 10);
+    expect(game.rp).toBe(75);
+    expect(shopCost('road')).toBe(29);
+    game.rp = 10;
+    expect(buyWithRp('road')).toBe(false);
+  });
+});
