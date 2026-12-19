@@ -18,9 +18,9 @@ header p { color: #94a3b8; margin-top: 4px; }
 .game:hover, .game:focus-visible { transform: translateY(-4px); }
 .game:active { transform: scale(0.98); }
 .art { height: 170px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 4.2rem; position: relative; overflow: hidden; }
-.bike .art { background: repeating-linear-gradient(90deg, #3f9b4b 0 40px, #46a853 40px 80px); }
-.bike .art .ball { animation: roll 2.4s ease-in-out infinite; }
-.bike .art .spark { position: absolute; right: 18%; top: 18%; font-size: 2.2rem; animation: blink 1.2s infinite; }
+.fut .art { background: repeating-linear-gradient(90deg, #3f9b4b 0 40px, #46a853 40px 80px); }
+.fut .art .ball { animation: roll 2.4s ease-in-out infinite; }
+.fut .art .spark { position: absolute; right: 18%; top: 18%; font-size: 2.2rem; animation: blink 1.2s infinite; }
 .traffic .art { background: linear-gradient(160deg, #e7e2d6, #cbd5e1); }
 .traffic .art .car { animation: drive 3s linear infinite; font-size: 2.4rem; position: absolute; bottom: 18px; }
 .traffic .art .truck { animation: drive 4.4s linear infinite reverse; font-size: 2.4rem; position: absolute; top: 20px; }

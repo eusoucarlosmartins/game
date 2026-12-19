@@ -18,8 +18,8 @@ if (Array.isArray(slots) && slots.length) parts.push(`${slots.length} cidade${sl
 if (starTotal) parts.push(`${starTotal} ★`);
 meta('trafficMeta', parts.length ? parts.join(' · ') : 'Comece pela campanha!');
 
-const bike = read('bikebola-prefs');
-meta('bikeMeta', bike && bike.name ? `Jogando como ${bike.name}` : 'Escolha seu monstrinho e crie uma sala.');
+const fut = read('bikebola-prefs');
+meta('futMeta', fut && fut.name ? `Jogando como ${fut.name}` : 'Escolha seu monstrinho e crie uma sala.');
 
 const env = /** @type {any} */ (import.meta).env || {};
 if ('serviceWorker' in navigator && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {

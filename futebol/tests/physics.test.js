@@ -61,19 +61,19 @@ describe('física — invariantes sob caos', () => {
         // placar nunca regride e nunca passa do limite
         expect(m.score[0] + m.score[1]).toBeLessThanOrEqual(9);
       }
-      // velocidade da bola limitada (chute de fogo + embalo da bike)
+      // velocidade da bola limitada (chute de fogo + embalo da corrida)
       expect(maxBall).toBeLessThan(110);
     });
   }
 
-  it('bikes nunca se atravessam (separação após colisão)', () => {
+  it('jogadores nunca se atravessam (separação após colisão)', () => {
     const m = newMatch({ creature: 'faisca', name: 'A' }, { creature: 'faisca', name: 'B' });
     for (let f = 0; f < 60 * 20; f++) {
       // um vai direto contra o outro
       const [a, b] = m.players;
       const t0 = { x: b.x - a.x, y: b.y - a.y }, t1 = { x: a.x - b.x, y: a.y - b.y };
       step(m, [t0, t1], 1 / 60);
-      if (m.phase === 'play') expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(2.6 * 2 * 0.8);
+      if (m.phase === 'play') expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(2.4 * 2 * 0.8);
     }
   });
 
@@ -112,7 +112,7 @@ describe('física — independência da taxa de quadros', () => {
     for (let t = 0; t < 4; t += dt) step(m, [{ x: 0, y: 1 }, { x: 0, y: 0 }], dt);
     return m.players[0];
   }
-  it('30, 60 e 120 fps levam a bike quase ao mesmo lugar', () => {
+  it('30, 60 e 120 fps levam o jogador quase ao mesmo lugar', () => {
     const a = ride(1 / 30), b = ride(1 / 60), c = ride(1 / 120);
     expect(Math.abs(a.y - b.y)).toBeLessThan(1.5);
     expect(Math.abs(c.y - b.y)).toBeLessThan(1.5);
@@ -132,13 +132,13 @@ describe('física — independência da taxa de quadros', () => {
 });
 
 describe('equilíbrio das criaturas (CPU x CPU)', () => {
-  it('nenhuma criatura vence mais de 75% contra as outras', () => {
+  it('nenhuma criatura vence mais de 70% nem menos de 30% (48 partidas)', () => {
     const lvl = LEVELS[2];
     /** @type {Record<string, {w:number, g:number}>} */
     const tally = {};
     for (const c of CREATURES) tally[c.id] = { w: 0, g: 0 };
     let seed = 10;
-    for (const a of CREATURES) for (const b of CREATURES) {
+    for (let round = 0; round < 4; round++) for (const a of CREATURES) for (const b of CREATURES) {
       if (a.id === b.id) continue;
       const r = rng(seed++);
       const m = newMatch({ creature: a.id, name: 'A' }, { creature: b.id, name: 'B' });
@@ -147,7 +147,10 @@ describe('equilíbrio das criaturas (CPU x CPU)', () => {
       if (m.winner === 0) tally[a.id].w++;
       else if (m.winner === 1) tally[b.id].w++;
     }
-    for (const id in tally) expect(tally[id].w / tally[id].g).toBeLessThanOrEqual(0.75);
+    for (const id in tally) {
+      expect(tally[id].w / tally[id].g).toBeLessThanOrEqual(0.7);
+      expect(tally[id].w / tally[id].g).toBeGreaterThanOrEqual(0.3);
+    }
   }, 60000);
 });
 

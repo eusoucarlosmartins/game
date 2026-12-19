@@ -2,16 +2,24 @@
 
 Site com uma tela inicial para escolher o jogo: https://eusoucarlosmartins.github.io/game/
 
-- **Bike Bola** (`bikebola/`): futebol de bicicleta 1×1, online, cada jogador no seu aparelho.
+- **Monstrinhos FC** (`futebol/`): futebol 1×1 com monstrinhos, online, cada jogador no seu aparelho.
 - **Traffic Architect** (`trafego/`): estratégia de estradas e economia urbana.
 
 Para limpar a versão antiga guardada no aparelho (sem perder progresso): https://eusoucarlosmartins.github.io/game/?limpar=1
 
-# Bike Bola
+# Monstrinhos FC
 
-Futebol de bicicleta com monstrinhos (personagens próprios do jogo). Cada jogador pedala, conduz a bola e chuta no gol do outro. Quem fizer 5 gols primeiro vence; se o tempo de 2:30 acabar empatado, vale o **gol de ouro**.
+Futebol 1×1 com monstrinhos (personagens próprios do jogo). Quem fizer 5 gols primeiro vence; se o tempo de 2:30 acabar empatado, vale o **gol de ouro**.
 
-**Jogar:** https://eusoucarlosmartins.github.io/game/bikebola/
+**Jogar:** https://eusoucarlosmartins.github.io/game/futebol/ (o endereço antigo `/bikebola/` redireciona para cá)
+
+## Como jogar
+
+- **Correr:** o jogador vai para onde o joystick aponta e vira na hora.
+- **Dominar:** encoste na bola solta e ela fica colada no pé. Girando o joystick, a bola gira junto: dá para dar meia-volta (180°) ou uma volta inteira (360°) sem perder.
+- **Chutar:** a bola sai para onde o joystick está apontando (sem joystick, para onde o jogador está virado). Também dá para chutar de primeira uma bola solta perto do pé.
+- **Roubar:** chegue na bola do adversário pela frente. Quem acabou de dominar tem meio segundo de proteção.
+- **Mira assistida:** perto do gol, um chute que passaria raspando a trave é corrigido um pouco para dentro.
 
 ## Jogar online com outra pessoa
 
@@ -23,19 +31,19 @@ A conexão é direta entre os dois aparelhos (WebRTC, via PeerJS). Se um dos doi
 
 ## Controles
 
-- **Celular:** arraste no lado esquerdo para pedalar; botões **Chutar** e **Poder** à direita. Cada um sempre ataca "para frente" (para cima, com o celular em pé; para a direita, deitado).
+- **Celular:** arraste no lado esquerdo para correr; botões **Chutar** e **Poder** à direita. Cada um sempre ataca "para frente" (para cima, com o celular em pé; para a direita, deitado).
 - **Computador:** setas ou WASD; espaço ou J chuta; Shift ou K usa o poder.
 
 ## Monstrinhos
 
 | | Poder | Efeito |
 |---|---|---|
-| ⚡ Faísca | Arrancada | Dobro de velocidade por 0,6 s |
-| 💧 Gotinha | Bolha | Deixa o adversário lento por 2,2 s |
-| 🔥 Brasinha | Chute de fogo | O próximo chute sai 60% mais forte |
-| 🌱 Brotinho | Cipó | Puxa a bola para perto |
+| ⚡ Faísca | Arrancada | Corre quase o dobro por 1,2 s. Com a bola, ninguém rouba; sem ela, toma a bola de quem acabou de dominar |
+| 💧 Gotinha | Bolha | O adversário solta a bola e fica lento por 1,4 s |
+| 🔥 Brasinha | Chute de fogo | O próximo chute sai 60% mais forte, e bola de fogo não dá para dominar |
+| 🌱 Brotinho | Cipó | Puxa a bola para perto, até do pé do adversário |
 
-O poder recarrega em 7 segundos. Perto do gol, o chute que ia passar raspando pela trave é corrigido um pouco para dentro (mira assistida, pensada para crianças).
+O poder recarrega em 7 segundos. Em 48 partidas do computador contra ele mesmo, cada monstrinho vence entre 30% e 70%.
 
 ## Treinar contra o computador
 

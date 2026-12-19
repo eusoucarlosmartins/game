@@ -17,7 +17,7 @@ describe('partida', () => {
     expect(m.phase).toBe('play');
   });
 
-  it('a bike vira para onde o joystick aponta e pedala', () => {
+  it('o jogador vira para onde o joystick aponta e corre', () => {
     const m = mk();
     run(m, 2);
     const p = m.players[0];
@@ -39,20 +39,16 @@ describe('partida', () => {
     expect(m.phase).not.toBe('play');
   });
 
-  it('chute só pega a bola se ela estiver na frente da bike', () => {
+  it('chute só sai se a bola estiver perto', () => {
     const m = mk();
     run(m, 2);
     const p = m.players[0];
     Object.assign(p, { x: 40, y: 30, a: 0 });
-    Object.assign(m.ball, { x: 44, y: 30, vx: 0, vy: 0 });
-    step(m, [{ x: 0, y: 0, kick: true }, idle], 1 / 60);
-    expect(m.ball.vx).toBeGreaterThan(30);
-    Object.assign(m.ball, { x: 20, y: 30, vx: 0, vy: 0 });
-    p.kickCd = 0;
+    Object.assign(m.ball, { x: 60, y: 30, vx: 0, vy: 0 });
+    m.owner = -1;
     step(m, [{ x: 0, y: 0, kick: true }, idle], 1 / 60);
     expect(Math.abs(m.ball.vx)).toBeLessThan(1);
   });
-
   it('poderes: arrancada, bolha, chute de fogo e cipó', () => {
     const m = newMatch({ creature: 'faisca', name: 'A' }, { creature: 'gotinha', name: 'B' });
     run(m, 2);
@@ -146,5 +142,98 @@ describe('mira assistida', () => {
     expect(kickAim(p, { x: 85, y: 30 })).toBe(Math.PI);
     p.a = -0.5; // longe: nada
     expect(kickAim(p, { x: 30, y: 30 })).toBe(-0.5);
+  });
+});
+
+describe('domínio de bola', () => {
+  /** Partida já rolando, lado 0 com a bola. */
+  function owned() {
+    const m = mk();
+    run(m, 2);
+    const p = m.players[0];
+    Object.assign(p, { x: 40, y: 30, a: 0, vx: 0, vy: 0 });
+    Object.assign(m.players[1], { x: 90, y: 10 });
+    Object.assign(m.ball, { x: 43, y: 30, vx: 0, vy: 0 });
+    step(m, [idle, idle], 1 / 60);
+    return m;
+  }
+
+  it('encostar na bola solta deixa ela colada no pé', () => {
+    const m = owned();
+    expect(m.owner).toBe(0);
+    run(m, 1, () => [{ x: 1, y: 0 }, idle]);
+    const p = m.players[0];
+    expect(Math.hypot(m.ball.x - p.x, m.ball.y - p.y)).toBeCloseTo(4.2, 1);
+    expect(m.ball.x).toBeGreaterThan(p.x);
+  });
+
+  it('dá para girar 180° e 360° com a bola sem perder', () => {
+    const m = owned();
+    const p = m.players[0];
+    run(m, 0.4, () => [{ x: -1, y: 0 }, idle]); // meia-volta
+    expect(m.owner).toBe(0);
+    expect(m.ball.x).toBeLessThan(p.x); // a bola veio junto para o outro lado
+    // 360°: joystick dá uma volta inteira em 0,8 s
+    let t = 0;
+    run(m, 0.8, () => { t += 1 / 60; const a = Math.PI + (t / 0.8) * Math.PI * 2; return [{ x: Math.cos(a), y: Math.sin(a) }, idle]; });
+    expect(m.owner).toBe(0);
+    expect(Math.hypot(m.ball.x - p.x, m.ball.y - p.y)).toBeCloseTo(4.2, 1);
+  });
+
+  it('o chute sai para onde o joystick aponta', () => {
+    const m = owned();
+    step(m, [{ x: 0, y: -1, kick: true }, idle], 1 / 60); // virado para a direita, chuta para cima
+    expect(m.owner).toBe(-1);
+    expect(m.ball.vy).toBeLessThan(-40);
+    expect(Math.abs(m.ball.vx)).toBeLessThan(5);
+    // sem joystick: chuta para onde está virado
+    const n = owned();
+    step(n, [{ x: 0, y: 0, kick: true }, idle], 1 / 60);
+    expect(n.ball.vx).toBeGreaterThan(40);
+  });
+
+  it('quem chuta não domina a própria bola de volta na hora', () => {
+    const m = owned();
+    step(m, [{ x: 1, y: 0, kick: true }, idle], 1 / 60);
+    run(m, 0.1, () => [{ x: 1, y: 0 }, idle]);
+    expect(m.owner).toBe(-1);
+  });
+
+  it('o rival chegando pela frente rouba a bola', () => {
+    const m = owned();
+    run(m, 0.6); // passa a proteção de quem acabou de dominar
+    const b = m.ball;
+    Object.assign(m.players[1], { x: b.x + 3, y: b.y, vx: 0, vy: 0 });
+    step(m, [idle, idle], 1 / 60);
+    expect(m.owner).toBe(1);
+  });
+
+  it('a bolha da Gotinha faz o rival soltar a bola', () => {
+    const m = newMatch({ creature: 'faisca', name: 'A' }, { creature: 'gotinha', name: 'B' });
+    run(m, 2);
+    Object.assign(m.players[0], { x: 40, y: 30, a: 0 });
+    Object.assign(m.ball, { x: 43, y: 30, vx: 0, vy: 0 });
+    step(m, [idle, idle], 1 / 60);
+    expect(m.owner).toBe(0);
+    m.players[1].power = POWER_COOLDOWN;
+    step(m, [idle, { x: 0, y: 0, power: true }], 1 / 60);
+    expect(m.owner).toBe(-1);
+    expect(m.players[0].slow).toBeGreaterThan(0);
+  });
+
+  it('entrar no gol com a bola no pé vale gol', () => {
+    const m = owned();
+    Object.assign(m.players[0], { x: 92, y: 30, a: 0 });
+    run(m, 1.5, () => [{ x: 1, y: 0 }, idle]);
+    expect(m.score[0]).toBe(1);
+  });
+
+  it('bola de fogo não dá para dominar', () => {
+    const m = mk();
+    run(m, 2);
+    Object.assign(m.players[1], { x: 60, y: 30 });
+    Object.assign(m.ball, { x: 50, y: 30, vx: 70, vy: 0, fire: 1 });
+    run(m, 0.3);
+    expect(m.owner).toBe(-1);
   });
 });

@@ -4,7 +4,7 @@
 // é direta entre eles.
 import { Peer } from 'peerjs';
 
-const PREFIX = 'bikebola-v1-';
+const PREFIX = 'monstrinhosfc-v2-';
 
 /** Código de 4 dígitos (fácil de digitar), sem começar com 0. */
 export const newCode = () => String(1000 + Math.floor(Math.random() * 9000));

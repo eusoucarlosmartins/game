@@ -1,11 +1,13 @@
 // sync.js — o que viaja pela rede: o anfitrião manda um retrato enxuto da
 // partida; o convidado aproxima suavemente o que mostra desse retrato.
 
+import { FOOT } from './sim.js';
+
 /** Estado enxuto para mandar pela rede. @param {import('./sim.js').Match} m */
 export function snapshot(m) {
   const r = (/** @type {number} */ n) => Math.round(n * 100) / 100;
   return {
-    t: r(m.t), ph: m.phase, pt: r(m.phaseT), c: r(m.clock), s: m.score, w: m.winner, g: m.golden,
+    t: r(m.t), o: m.owner, ph: m.phase, pt: r(m.phaseT), c: r(m.clock), s: m.score, w: m.winner, g: m.golden,
     b: [r(m.ball.x), r(m.ball.y), r(m.ball.vx), r(m.ball.vy), r(m.ball.fire)],
     p: m.players.map((p) => [r(p.x), r(p.y), r(p.a), r(p.v), r(p.power), r(p.dash), r(p.slow), r(p.fire), r(p.vine)]),
   };
@@ -34,4 +36,11 @@ export function smooth(m, s, dt) {
     p.a = far ? q[2] : lerpA(p.a, q[2]);
     [p.v, p.power, p.dash, p.slow, p.fire, p.vine] = q.slice(3);
   });
+  // bola no pé de alguém: desenha colada no pé (sem atraso entre jogador e bola)
+  m.owner = s.o ?? -1;
+  if (m.owner >= 0) {
+    const p = m.players[/** @type {0 | 1} */ (m.owner)];
+    m.ball.x = p.x + Math.cos(p.a) * FOOT;
+    m.ball.y = p.y + Math.sin(p.a) * FOOT;
+  }
 }

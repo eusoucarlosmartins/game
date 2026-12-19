@@ -97,12 +97,12 @@ function drawField(c) {
   }
 }
 
-/** Monstrinho na garupa. @param {Ctx} c @param {string} id @param {number} t */
-function drawCreature(c, id, t) {
+/** Monstrinho (o jogador). @param {Ctx} c @param {string} id @param {number} t @param {number} [dx] */
+function drawCreature(c, id, t, dx = -2.4) {
   const cr = CREATURE_BY_ID[id];
   const bob = Math.sin(t * 8) * 0.12;
   c.save();
-  c.translate(-2.4, bob);
+  c.translate(dx, bob);
   // corpo
   c.fillStyle = cr.color;
   c.strokeStyle = cr.dark;
@@ -137,7 +137,7 @@ function drawPlayer(c, p, t, mine) {
   c.translate(p.x, p.y);
   // sombra
   c.fillStyle = 'rgba(0,0,0,0.22)';
-  c.beginPath(); c.ellipse(0.4, 0.6, 3.2, 1.8, p.a, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(0.4, 0.6, 2.6, 2.3, 0, 0, Math.PI * 2); c.fill();
   // efeitos
   if (p.slow > 0) {
     c.fillStyle = 'rgba(125,211,252,0.35)';
@@ -156,30 +156,23 @@ function drawPlayer(c, p, t, mine) {
   if (p.dash > 0) {
     c.strokeStyle = 'rgba(250,204,21,0.8)';
     c.lineWidth = 0.35;
-    for (const y of [-1.2, 0, 1.2]) { c.beginPath(); c.moveTo(-3, y); c.lineTo(-7 - Math.random() * 2, y); c.stroke(); }
+    for (const y of [-1.2, 0, 1.2]) { c.beginPath(); c.moveTo(-2.6, y); c.lineTo(-6.5 - Math.random() * 2, y); c.stroke(); }
   }
   if (p.fire > 0) {
     c.fillStyle = `rgba(251,146,60,${0.35 + Math.sin(t * 14) * 0.15})`;
-    c.beginPath(); c.arc(1.5, 0, 2.6, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(1.2, 0, 2.8, 0, Math.PI * 2); c.fill();
   }
-  // bicicleta: rodas, quadro e guidão
-  c.fillStyle = '#111827';
-  rr(c, 1.3, -0.35, 2.2, 0.7, 0.35); c.fill();
-  rr(c, -3.3, -0.35, 2.2, 0.7, 0.35); c.fill();
-  c.strokeStyle = team.dark;
-  c.lineWidth = 0.45;
-  c.beginPath(); c.moveTo(-2.2, 0); c.lineTo(2.4, 0); c.stroke();
-  c.strokeStyle = '#374151';
-  c.lineWidth = 0.35;
-  c.beginPath(); c.moveTo(1.6, -1.3); c.lineTo(1.6, 1.3); c.stroke();
-  drawCreature(c, p.creature, t);
-  // ciclista: costas na cor do time e capacete
+  // pezinhos: alternam enquanto corre
+  const stride = Math.sin((p.x + p.y) * 0.9) * Math.min(1, p.v / 8) * 0.9;
+  c.fillStyle = '#1f2937';
+  for (const s of [-1, 1]) { c.beginPath(); c.ellipse(stride * s, s * 1.15, 0.75, 0.45, 0, 0, Math.PI * 2); c.fill(); }
+  // camisa do time (anel) e o monstrinho por cima
   c.fillStyle = team.main;
-  c.beginPath(); c.ellipse(-0.1, 0, 1.3, 1.6, 0, 0, Math.PI * 2); c.fill();
-  c.fillStyle = team.light;
-  c.beginPath(); c.arc(0.4, 0, 0.95, 0, Math.PI * 2); c.fill();
-  c.fillStyle = team.dark;
-  c.beginPath(); c.arc(0.4, 0, 0.95, -Math.PI / 2, Math.PI / 2); c.fill();
+  c.strokeStyle = team.dark;
+  c.lineWidth = 0.3;
+  c.beginPath(); c.arc(0, 0, 2.15, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.scale(1.35, 1.35);
+  drawCreature(c, p.creature, t, 0);
   c.restore();
 }
 
@@ -248,7 +241,7 @@ export const powerCharge = (p) => Math.min(1, p.power / POWER_COOLDOWN);
 export function drawCreatureIcon(cv, id) {
   const c = /** @type {Ctx} */ (cv.getContext('2d'));
   const px = cv.width;
-  c.setTransform(px / 6, 0, 0, px / 6, px / 2 + (2.4 * px) / 6 - px * 0.08, px / 2);
+  c.setTransform(px / 3.4, 0, 0, px / 3.4, px / 2, px / 2);
   c.rotate(-Math.PI / 2);
-  drawCreature(c, id, 0);
+  drawCreature(c, id, 0, 0);
 }

@@ -16,7 +16,7 @@ export default defineConfig({
       input: {
         main: 'index.html',
         trafego: 'trafego/index.html',
-        bikebola: 'bikebola/index.html',
+        futebol: 'futebol/index.html',
       },
     },
   },
@@ -33,7 +33,7 @@ export default defineConfig({
   test: {
     environment: 'happy-dom', // DOM virtual leve pros testes de UI/save
     globals: true,
-    include: ['tests/**/*.{test,spec}.{js,ts}', 'bikebola/tests/**/*.{test,spec}.{js,ts}'],
+    include: ['tests/**/*.{test,spec}.{js,ts}', 'futebol/tests/**/*.{test,spec}.{js,ts}'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],
