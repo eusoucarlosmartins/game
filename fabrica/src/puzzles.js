@@ -255,3 +255,47 @@ export function makeRiddle(r, tier, types) {
   const t = /** @type {keyof typeof MAKERS} */ (pick(r, types));
   return MAKERS[t](r, tier);
 }
+
+// ---------- enigmas rápidos (modo pega-pega): a própria porta traz tudo ----------
+/** @param {() => number} r */
+function conta(r) {
+  const minus = r() < 0.35;
+  const a = 2 + Math.floor(r() * 7), b = 1 + Math.floor(r() * (minus ? a - 1 : 9 - a));
+  const ans = minus ? a - b : a + b;
+  return /** @type {Riddle} */ ({
+    type: 'conta', puzzle: { type: 'codigo', answer: String(ans) },
+    question: `Quanto é ${a} ${minus ? '−' : '+'} ${b}?`, notes: [], extraHint: `${ans}`,
+  });
+}
+/** @param {() => number} r */
+function coresVer(r) {
+  const answer = shuffle(r, Object.keys(COLORS)).slice(0, 3);
+  const icons = answer.map((c) => pick(r, COLORS[/** @type {keyof typeof COLORS} */ (c)].things).split(' ').pop());
+  return /** @type {Riddle} */ ({
+    type: 'coresVer', puzzle: { type: 'cores', options: shuffle(r, Object.keys(COLORS)), answer },
+    question: `Aperte as cores destas coisas, na ordem: ${icons.join('  ')}`, notes: [], extraHint: answer.join(', '),
+  });
+}
+/** @param {() => number} r */
+function alavancasVer(r) {
+  const R = alavancas(r, 2);
+  const arrows = /** @type {boolean[]} */ (R.puzzle.answer).map((v) => (v ? '⬆️' : '⬇️')).join(' ');
+  return /** @type {Riddle} */ ({ ...R, type: 'alavancasVer', question: `Deixe as alavancas assim: ${arrows}`, notes: [] });
+}
+/** @param {() => number} r */
+function saida(r) {
+  const a = conta(r), b = conta(r);
+  const code = String(a.puzzle.answer) + String(b.puzzle.answer);
+  return /** @type {Riddle} */ ({
+    type: 'saida', puzzle: { type: 'codigo', answer: code },
+    question: `Senha da saída: primeiro o resultado de ${a.question.replace('Quanto é ', '').replace('?', '')}, depois o de ${b.question.replace('Quanto é ', '').replace('?', '')}.`,
+    notes: [], extraHint: code,
+  });
+}
+const QUICK = { conta, coresVer, alavancasVer, sequencia: (/** @type {() => number} */ r) => sequencia(r, 2), adivinha: (/** @type {() => number} */ r) => adivinha(r) };
+/** Enigma rápido de porta (sem bilhetes). @param {() => number} r */
+export function quickRiddle(r) {
+  return QUICK[/** @type {keyof typeof QUICK} */ (pick(r, Object.keys(QUICK)))](r);
+}
+/** Enigma da saída do pega-pega. @param {() => number} r */
+export const exitRiddle = (r) => saida(r);

@@ -21,8 +21,12 @@ const sy = (/** @type {number} */ y) => (y - cam.y) * cam.tile + cam.h / 2;
 function follow(g, dt) {
   const W = g.W, t = cam.tile;
   const halfW = cam.w / 2 / t, halfH = cam.h / 2 / t;
-  const clamp = (/** @type {number} */ v, /** @type {number} */ half, /** @type {number} */ size) => (size <= half * 2 ? size / 2 : Math.max(half, Math.min(size - half, v)));
-  const tx = clamp(g.hero.x, halfW, W.w), ty = clamp(g.hero.y, halfH, W.h);
+  // a câmera pode passar um pouco da borda do mapa: em cima fica a barra do
+  // jogo e embaixo os botões, e o Heitor não pode ficar escondido atrás deles
+  const clamp = (/** @type {number} */ v, /** @type {number} */ half, /** @type {number} */ size, /** @type {number} */ lo, /** @type {number} */ hi) =>
+    (size + lo + hi <= half * 2 ? (size + hi - lo) / 2 : Math.max(half - lo, Math.min(size - half + hi, v)));
+  const bottom = (cam.h > cam.w ? 190 : 120) / t, top = 70 / t;
+  const tx = clamp(g.hero.x, halfW, W.w, 0.5, 0.5), ty = clamp(g.hero.y, halfH, W.h, top, bottom);
   const k = dt > 0 ? 1 - Math.exp(-dt * 8) : 1;
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
@@ -93,6 +97,12 @@ function drawTiles(c, g, t) {
         c.fillStyle = '#0f766e'; c.fillRect(px, py, T + 1, T + 1);
         c.fillStyle = `rgba(94,234,212,${glow})`; rr(c, px + T * 0.18, py + T * 0.12, T * 0.64, T * 0.76, T * 0.1); c.fill();
         c.font = `${T * 0.42}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🚪', px + T / 2, py + T / 2);
+      } else if (k === 'P') {
+        c.fillStyle = '#7c3aed'; c.fillRect(px, py, T + 1, T + 1);
+        c.fillStyle = '#a78bfa'; rr(c, px + T * 0.15, py + T * 0.12, T * 0.7, T * 0.76, T * 0.12); c.fill();
+        c.font = `bold ${T * 0.5}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('?', px + T / 2, py + T / 2 + T * 0.03);
+      } else if (k === 'p') {
+        c.strokeStyle = '#4ade80'; c.lineWidth = T * 0.08; c.strokeRect(px + T * 0.06, py + T * 0.06, T * 0.88, T * 0.88);
       } else if (k === 'H') {
         c.fillStyle = '#1d4ed8'; rr(c, px + T * 0.1, py + T * 0.04, T * 0.8, T * 0.92, T * 0.08); c.fill();
         c.fillStyle = '#1e3a8a';
@@ -157,9 +167,13 @@ function cone(c, m, col) {
   c.arc(sx(m.x), sy(m.y), k.sight * T, m.a - half, m.a + half); c.closePath(); c.fill();
 }
 
-/** Heitor (de frente, olhando para onde anda). @param {Ctx} c @param {import('./sim.js').Game} g @param {number} t */
-function drawHero(c, g, t) {
-  const h = g.hero, T = cam.tile;
+/**
+ * Um jogador (de frente, olhando para onde anda). O Heitor tem camisa laranja;
+ * o Caçador do pega-pega, roxa com boné.
+ * @param {Ctx} c @param {any} h @param {number} t @param {string} [shirt]
+ */
+function drawPerson(c, h, t, shirt = '#f97316') {
+  const T = cam.tile;
   const x = sx(h.x), y = sy(h.y);
   if (h.hidden) {
     // espiando pela fresta do armário
@@ -176,12 +190,13 @@ function drawHero(c, g, t) {
   c.fillRect(x - T * 0.13, y + T * 0.08 + step * T * 0.04, T * 0.1, T * 0.2);
   c.fillRect(x + T * 0.03, y + T * 0.08 - step * T * 0.04, T * 0.1, T * 0.2);
   // camiseta (de time de futebol!)
-  c.fillStyle = '#f97316'; rr(c, x - T * 0.2, y - T * 0.12, T * 0.4, T * 0.28, T * 0.08); c.fill();
+  c.fillStyle = shirt; rr(c, x - T * 0.2, y - T * 0.12, T * 0.4, T * 0.28, T * 0.08); c.fill();
   c.fillStyle = '#fff'; c.font = `bold ${T * 0.15}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('10', x, y + T * 0.03);
   // cabeça
   c.fillStyle = '#f2c094'; c.beginPath(); c.arc(x, y - T * 0.3, T * 0.22, 0, 7); c.fill();
   c.fillStyle = '#4a2c17'; c.beginPath(); c.arc(x, y - T * 0.36, T * 0.22, Math.PI * 1.05, Math.PI * 1.95); c.fill();
   c.fillRect(x - T * 0.2, y - T * 0.42, T * 0.4, T * 0.07);
+  if (h.cap) { c.fillStyle = h.cap; c.beginPath(); c.arc(x, y - T * 0.38, T * 0.2, Math.PI, 0); c.fill(); c.fillRect(x - T * 0.05, y - T * 0.4, T * 0.3, T * 0.06); }
   // olhos olhando para onde anda
   c.fillStyle = '#fff';
   for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * T * 0.08, y - T * 0.28, T * 0.055, 0, 7); c.fill(); }
@@ -269,10 +284,19 @@ export function render(c, g, t, dt) {
   drawTiles(c, g, t);
   drawItems(c, g, t);
   for (const m of g.monsters) cone(c, m, m.kind === 'robo' ? 'rgba(253,224,71,0.13)' : 'rgba(0,0,0,0)');
-  const things = [...g.monsters.map((m) => ({ y: m.y, f: () => drawMonster(c, m, g, t, false) })), { y: g.hero.y, f: () => drawHero(c, g, t) }];
+  const things = [...g.monsters.map((m) => ({ y: m.y, f: () => drawMonster(c, m, g, t, false) })), { y: g.hero.y, f: () => drawPerson(c, g.hero, t, g.hero.shirt) }];
+  for (const o of g.others || []) if (o.visible) things.push({ y: o.y, f: () => drawPerson(c, o, t, o.shirt) });
   things.sort((a, b) => a.y - b.y).forEach((o) => o.f());
   drawDark(c, g);
   // olhos dos monstros brilham no escuro
   for (const m of g.monsters) drawMonster(c, m, g, t, true);
-  if (g.hero.hidden) drawHero(c, g, t);
+  if (g.hero.hidden) drawPerson(c, g.hero, t);
+  // barulho de quem corre (o Caçador ouve os passos mesmo no escuro)
+  for (const o of g.others || []) {
+    if (!o.noise || o.visible) continue;
+    const T = cam.tile;
+    c.strokeStyle = `rgba(250,204,21,${Math.min(1, o.noise * 1.6)})`; c.lineWidth = 2;
+    for (const k of [0.4, 0.75]) { c.beginPath(); c.arc(sx(o.x), sy(o.y), T * k * (1.6 - o.noise), 0, 7); c.stroke(); }
+    c.font = `${T * 0.4}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('👣', sx(o.x), sy(o.y));
+  }
 }

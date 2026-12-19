@@ -36,6 +36,7 @@
     </div>
   </div>
   <div class="toast hidden" id="toast"></div>
+  <div class="danger hidden" id="danger"></div>
 
   <!-- Título -->
   <section class="screen" id="scrTitle">
@@ -45,12 +46,53 @@
       <h1 class="logo">Heitor <span>e a Fábrica Misteriosa</span></h1>
       <p class="story">O Heitor chutou a bola longe demais e ela entrou numa fábrica velha. Ele foi buscar… e a porta fechou! Lá dentro moram as <b>Gosmas</b> e os <b>Robôs Lata</b>. Ajude o Heitor a escapar!</p>
       <button type="button" class="big" id="btnPlay">▶ Jogar</button>
+      <button type="button" class="big alt" id="btnMp">👥 Pega-pega online</button>
       <div class="howto">
         <div><b>🕹️ Andar</b>Joystick na esquerda</div>
         <div><b>👟 Correr</b>Segure para fugir</div>
         <div><b>🚪 Armário</b>Esconda-se dos monstros</div>
         <div><b>📜 Bilhetes</b>Têm as pistas do enigma</div>
       </div>
+    </div>
+  </section>
+
+  <!-- Pega-pega online -->
+  <section class="screen hidden" id="scrMp">
+    <div class="card">
+      <button type="button" class="back" id="mpBack">‹ Voltar</button>
+      <h2>👥 Pega-pega na fábrica</h2>
+      <p class="story">Um <b>foge</b> e o outro <b>procura</b>. As portas têm enigmas e <b>cada um</b> precisa resolver para passar. Quem foge vence se abrir a saída; quem procura vence se encostar nele, ou se achar ele escondido num armário!</p>
+      <label class="field">Seu nome<input id="mpName" maxlength="12" autocomplete="off" placeholder="Seu nome" /></label>
+      <div class="tabs">
+        <button type="button" class="tab on" id="tabHost">Criar sala</button>
+        <button type="button" class="tab" id="tabJoin">Entrar na sala</button>
+      </div>
+      <div id="paneHost">
+        <p class="label">Quem cria a sala:</p>
+        <div class="roles">
+          <button type="button" class="role on" data-role="foge">🏃 Foge</button>
+          <button type="button" class="role" data-role="procura">🔦 Procura</button>
+        </div>
+        <label class="field">Senha (opcional)<input id="mpHostPass" maxlength="8" inputmode="numeric" autocomplete="off" placeholder="ex.: 123" /></label>
+        <button type="button" class="big" id="btnMpHost">Criar sala</button>
+      </div>
+      <div id="paneJoin" class="hidden">
+        <label class="field">Código da sala<input id="mpCode" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="4 números" /></label>
+        <label class="field">Senha (se tiver)<input id="mpJoinPass" maxlength="8" inputmode="numeric" autocomplete="off" /></label>
+        <button type="button" class="big" id="btnMpJoin">Entrar</button>
+      </div>
+      <p class="err hidden" id="mpErr"></p>
+    </div>
+  </section>
+
+  <section class="screen hidden" id="scrMpWait">
+    <div class="card">
+      <button type="button" class="back" id="mpWaitBack">‹ Cancelar</button>
+      <h2>Sala criada!</h2>
+      <p>Na outra tela, toque em <b>Entrar na sala</b> e digite:</p>
+      <div class="code" id="mpRoomCode">····</div>
+      <p class="found" id="mpRoomPass"></p>
+      <p class="wait">Esperando o outro jogador…</p>
     </div>
   </section>
 

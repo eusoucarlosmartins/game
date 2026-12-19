@@ -2,7 +2,7 @@
 
 Site com uma tela inicial para escolher o jogo: https://eusoucarlosmartins.github.io/game/
 
-- **Heitor e a Fábrica Misteriosa** (`fabrica/`): aventura de fuga com monstros e enigmas fáceis para crianças.
+- **Heitor e a Fábrica Misteriosa** (`fabrica/`): aventura de fuga com monstros e enigmas fáceis para crianças, e pega-pega online para 2.
 - **Monstrinhos FC** (`futebol/`): futebol 1×1 com monstrinhos, online, cada jogador no seu aparelho.
 - **Traffic Architect** (`trafego/`): estratégia de estradas e economia urbana.
 
@@ -19,6 +19,17 @@ O Heitor entrou numa fábrica velha atrás da bola e a porta fechou. Em 5 fases,
 - **Pego?** Volta para a última bandeirinha 🚩, sem perder o que já pegou. Os monstros cansam de perseguir depois de alguns segundos.
 - **Enigmas sorteados:** a cada partida o jogo sorteia o tipo de enigma (cores na ordem, contar coisas espalhadas, charadas de números, alavancas, o que vem depois na fila, adivinha), as cores, os números e os textos dos bilhetes. Os bilhetes e as coisas para contar mudam de lugar, e o mapa pode vir espelhado. Cada fase tem mais de 100 combinações diferentes. Depois de errar 2 vezes aparece o botão de dica.
 - **Estrelas:** 3 se nenhum monstro te pegar.
+
+## Pega-pega online (2 jogadores)
+
+Um jogador **foge** (camisa laranja) e o outro **procura** (camisa roxa, de boné). Na tela inicial do jogo, toque em **👥 Pega-pega online**: um cria a sala (escolhe se foge ou procura e pode pôr senha) e o outro entra com o código de 4 números.
+
+- A fábrica tem 4 salas ligadas por **portas roxas ❓**. Cada porta tem um enigma rápido sorteado (conta, cores das coisas, alavancas, sequência, adivinha), e **cada um precisa resolver** para passar: a porta abre só para quem acertou. Errar trava por 3 segundos.
+- Quem procura espera **8 segundos** no começo.
+- Cada um só enxerga em volta de si. Quem procura vê pegadas 👣 quando quem foge corre; quem foge vê a tela pulsar em vermelho quando quem procura está perto.
+- Quem foge pode se esconder num armário, mas quem procura pode abrir o armário e achar.
+- **Vence quem foge** se resolver a senha da saída. **Vence quem procura** se encostar em quem foge ou achá-lo no armário. Em 4 minutos sem vencedor, é empate.
+- Na revanche, os papéis trocam.
 
 # Monstrinhos FC
 

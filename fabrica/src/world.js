@@ -7,7 +7,7 @@
  *   lamps: {x:number,y:number}[], spawns: {x:number,y:number,kind:'gosma'|'robo'}[],
  *   points: Record<string, {x:number,y:number}> }} World */
 
-const SOLID = new Set(['#', 'x', 'D', 'E']);
+const SOLID = new Set(['#', 'x', 'D', 'E', 'P']); // P: porta com enigma (pega-pega)
 
 /**
  * Espelha o mapa (para a fase não ficar decorada).
