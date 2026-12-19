@@ -2,18 +2,28 @@
 // e caminhos (para os monstros).
 
 /** @typedef {{ w: number, h: number, tiles: string[][], start: {x:number,y:number},
- *   exit: {x:number,y:number}, notes: {x:number,y:number,i:number}[], gears: {x:number,y:number}[],
+ *   exit: {x:number,y:number}, notes: {x:number,y:number}[], items: {x:number,y:number,kind:number}[],
  *   keys: {x:number,y:number}[], checkpoints: {x:number,y:number}[], lockers: {x:number,y:number}[],
  *   lamps: {x:number,y:number}[], spawns: {x:number,y:number,kind:'gosma'|'robo'}[],
  *   points: Record<string, {x:number,y:number}> }} World */
 
 const SOLID = new Set(['#', 'x', 'D', 'E']);
 
+/**
+ * Espelha o mapa (para a fase não ficar decorada).
+ * @param {string[]} map @param {boolean} fx espelha na horizontal @param {boolean} fy espelha na vertical
+ */
+export function flip(map, fx, fy) {
+  let m = fx ? map.map((row) => [...row].reverse().join('')) : [...map];
+  if (fy) m = m.reverse();
+  return m;
+}
+
 /** @param {string[]} map @returns {World} */
 export function parse(map) {
   const h = map.length, w = map[0].length;
   /** @type {World} */
-  const W = { w, h, tiles: [], start: { x: 1, y: 1 }, exit: { x: 0, y: 0 }, notes: [], gears: [], keys: [], checkpoints: [], lockers: [], lamps: [], spawns: [], points: {} };
+  const W = { w, h, tiles: [], start: { x: 1, y: 1 }, exit: { x: 0, y: 0 }, notes: [], items: [], keys: [], checkpoints: [], lockers: [], lamps: [], spawns: [], points: {} };
   for (let y = 0; y < h; y++) {
     const row = [];
     for (let x = 0; x < w; x++) {
@@ -22,8 +32,7 @@ export function parse(map) {
       let t = c;
       if (c === 'S') { W.start = at; t = '.'; }
       else if (c === 'E') W.exit = { x, y };
-      else if (c === 'N') { W.notes.push({ ...at, i: W.notes.length }); t = '.'; }
-      else if (c === 'G') { W.gears.push(at); t = '.'; }
+      else if (c === 'N' || c === 'G') t = '.'; // sorteados a cada partida
       else if (c === 'K') { W.keys.push(at); t = '.'; }
       else if (c === 'C') { W.checkpoints.push(at); t = 'C'; }
       else if (c === 'H') { W.lockers.push(at); t = 'H'; }

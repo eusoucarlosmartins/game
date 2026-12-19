@@ -1,6 +1,7 @@
 // main.js — telas, laço do jogo, bilhetes, caderno de pistas e enigmas.
 import { LEVELS } from './levels.js';
-import { newGame, step, context, check, solve, stars } from './sim.js';
+import { COLORS } from './puzzles.js';
+import { newGame, step, context, check, solve, stars, itemCounts } from './sim.js';
 import { render, layout, snapCamera } from './render.js';
 import { attachInput, readInput, clearInput } from './input.js';
 import { play, unlock, sound } from './sound.js';
@@ -58,7 +59,7 @@ function renderLevels() {
     const st = progress.stars[L.id] || 0;
     b.innerHTML = `<span class="n">${i + 1}</span><span><b></b><small></small></span><span class="st">${b.disabled ? '🔒' : '★'.repeat(st) + '☆'.repeat(3 - st)}</span>`;
     /** @type {HTMLElement} */ (b.querySelector('b')).textContent = L.name;
-    /** @type {HTMLElement} */ (b.querySelector('small')).textContent = L.goal;
+    /** @type {HTMLElement} */ (b.querySelector('small')).textContent = ['Enigma sorteado a cada partida', 'Conte, combine e descubra', 'Cartão-chave e enigma', 'Poças de gosma', 'A grande fuga'][i] || '';
     b.addEventListener('click', () => { play('click'); openIntro(i); });
     list.appendChild(b);
   });
@@ -71,7 +72,7 @@ function openIntro(i) {
   paused = true;
   $('introNum').textContent = `Fase ${i + 1} de ${LEVELS.length}`;
   $('introName').textContent = game.level.name;
-  $('introGoal').textContent = game.level.goal;
+  $('introGoal').textContent = game.goal;
   $('introTip').textContent = TIPS[i] || '';
   show('scrIntro');
 }
@@ -119,7 +120,7 @@ function notesList(parent) {
   if (!game) return;
   const g = game;
   const ul = el('ul', 'notes-list');
-  g.level.notes.forEach((n, i) => ul.appendChild(el('li', g.notes[i] ? '' : 'missing', g.notes[i] ? `📜 ${n}` : '📜 ??? (ainda não achou)')));
+  g.riddle.notes.forEach((n, i) => ul.appendChild(el('li', g.notes[i] ? '' : 'missing', g.notes[i] ? `📜 ${n}` : '📜 ??? (ainda não achou)')));
   parent.appendChild(ul);
 }
 
@@ -128,8 +129,8 @@ function showNote(i) {
   if (!game) return;
   const g = game;
   openModal((b) => {
-    b.appendChild(el('p', 'kicker', `Bilhete ${g.notes.filter(Boolean).length} de ${g.level.notes.length}`));
-    b.appendChild(el('div', 'paper', g.level.notes[i]));
+    b.appendChild(el('p', 'kicker', `Bilhete ${g.notes.filter(Boolean).length} de ${g.riddle.notes.length}`));
+    b.appendChild(el('div', 'paper', g.riddle.notes[i]));
     const ok = el('button', 'big', 'Guardar no caderno 📒');
     ok.addEventListener('click', () => { closeModal(); resume(); });
     b.appendChild(ok);
@@ -141,7 +142,7 @@ function showNotebook() {
   const g = game;
   openModal((b) => {
     b.appendChild(el('h2', '', '📒 Caderno de pistas'));
-    b.appendChild(el('p', 'found', g.level.goal));
+    b.appendChild(el('p', 'found', g.goal));
     notesList(b);
     const ok = el('button', 'big', 'Voltar ao jogo');
     ok.addEventListener('click', () => { closeModal(); resume(); });
@@ -167,29 +168,29 @@ function showMenu() {
 }
 
 // ---------- enigmas ----------
-const COLORS = { vermelho: '#ef4444', azul: '#3b82f6', amarelo: '#facc15', verde: '#22c55e' };
+const hex = (/** @type {string} */ c) => COLORS[/** @type {keyof typeof COLORS} */ (c)].hex;
 let wrongTries = 0;
 
 function openPuzzle() {
   if (!game) return;
   const g = game;
-  const pz = g.level.puzzle;
+  const pz = g.riddle.puzzle;
   openModal((b) => {
     b.appendChild(el('p', 'kicker', '🚪 Porta trancada'));
-    b.appendChild(el('p', 'q', g.level.question));
+    b.appendChild(el('p', 'q', g.riddle.question));
     const area = el('div');
     b.appendChild(area);
     const found = g.notes.filter(Boolean).length;
     const tail = el('div');
     b.appendChild(tail);
-    if (found < g.level.notes.length) tail.appendChild(el('p', 'found', `Você achou ${found} de ${g.level.notes.length} bilhetes. As pistas ajudam!`));
+    if (found < g.riddle.notes.length) tail.appendChild(el('p', 'found', `Você achou ${found} de ${g.riddle.notes.length} bilhetes. As pistas ajudam!`));
     notesList(tail);
     const hintBox = el('div');
     tail.appendChild(hintBox);
     const showHintBtn = () => {
       if (wrongTries < 2 || hintBox.childElementCount) return;
       const hb = el('button', 'small-btn', '💡 Quero uma dica');
-      hb.addEventListener('click', () => { hintBox.innerHTML = ''; hintBox.appendChild(el('p', 'hint', `💡 ${g.level.extraHint}`)); });
+      hb.addEventListener('click', () => { hintBox.innerHTML = ''; hintBox.appendChild(el('p', 'hint', `💡 ${g.riddle.extraHint}`)); });
       hintBox.appendChild(hb);
     };
     showHintBtn();
@@ -219,7 +220,7 @@ function openPuzzle() {
         slots.innerHTML = '';
         for (let i = 0; i < pz.answer.length; i++) {
           const s = el('div', 'slot');
-          if (seq[i]) { s.style.background = COLORS[/** @type {keyof typeof COLORS} */ (seq[i])]; s.style.borderStyle = 'solid'; }
+          if (seq[i]) { s.style.background = hex(seq[i]); s.style.borderStyle = 'solid'; }
           slots.appendChild(s);
         }
       };
@@ -228,7 +229,7 @@ function openPuzzle() {
       for (const c of pz.options) {
         const btn = el('button', 'color');
         btn.setAttribute('aria-label', c);
-        btn.style.background = COLORS[/** @type {keyof typeof COLORS} */ (c)];
+        btn.style.background = hex(c);
         btn.addEventListener('click', () => {
           play('click');
           seq.push(c);
@@ -318,7 +319,12 @@ let lastAlert = -10, lastLocked = -10, stepT = 0;
 function react(g) {
   for (const ev of g.events) {
     if (ev.e === 'note') { play('note'); showNote(/** @type {number} */ (ev.i)); }
-    else if (ev.e === 'gear') { play('gear'); toast(`⚙️ Engrenagem! (${g.gears.filter(Boolean).length})`, 1400); }
+    else if (ev.e === 'item') {
+      play('gear');
+      const it = g.W.items[/** @type {number} */ (ev.i)];
+      const c = itemCounts(g)[it.kind];
+      toast(`${c.icon} ${c.got}`, 1200);
+    }
     else if (ev.e === 'key') { play('key'); toast('🔑 Você pegou o cartão-chave! Ele abre a porta vermelha.', 3000); }
     else if (ev.e === 'unlock') { play('unlock'); toast('A porta abriu! 🔓'); }
     else if (ev.e === 'locked') { if (g.t - lastLocked > 3) { lastLocked = g.t; play('locked'); toast('Trancada! Precisa do cartão-chave 🔑'); } }
@@ -343,7 +349,7 @@ let hudKey = '';
 function hud(g) {
   const n = g.notes.filter(Boolean).length;
   const parts = [`📜 ${n}/${g.notes.length}`];
-  if (g.gears.length) parts.push(`⚙️ ${g.gears.filter(Boolean).length}`);
+  for (const c of itemCounts(g)) parts.push(`${c.icon} ${c.got}`);
   if (g.W.keys.length) parts.push(g.hasKey ? '🔑 ✔' : '🔑 ✘');
   const c = context(g);
   const key = `${g.level.name}|${parts.join('  ')}|${c}|${n}`;

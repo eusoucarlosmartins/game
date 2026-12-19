@@ -1,8 +1,9 @@
 // sim.js — o jogo em si (sem tela): Heitor anda, corre e se esconde; os
 // monstros fazem ronda, perseguem quando veem o Heitor e desistem quando o
 // perdem de vista. Pega bilhetes, engrenagens e cartão; abre portas.
-import { parse, tileAt, moveCircle, canSee, path } from './world.js';
+import { parse, flip, tileAt, moveCircle, canSee, path, solid } from './world.js';
 import { LEVELS } from './levels.js';
+import { rng, shuffle, makeRiddle } from './puzzles.js';
 
 export const HERO = { r: 0.32, walk: 3.4, run: 5.4, stamina: 3, regen: 0.55, mud: 0.55 };
 /** Monstros: a Gosma é lenta (andando você escapa); o Robô Lata é mais rápido que
@@ -23,21 +24,88 @@ const REST = 3; // depois de cansar de perseguir, demora para perseguir de novo
  *   chaseT: number, rest: number }} Monster
  */
 
-/** @param {number} levelIndex */
-export function newGame(levelIndex) {
+/**
+ * Casas boas para esconder bilhetes e coisas: chão alcançável, longe do começo,
+ * fora das rondas dos monstros e dos armários/bandeirinhas/porta.
+ * @param {import('./world.js').World} W @param {{x:number,y:number}[][]} [routes] pontos da ronda de cada monstro
+ */
+export function freeSpots(W, routes = W.spawns.map(() => [])) {
+  const doorsOpen = W.keys.length > 0; // com cartão na fase, dá para passar pela porta trancada
+  const blk = (/** @type {number} */ tx, /** @type {number} */ ty) => solid(W, tx, ty) && !(doorsOpen && W.tiles[ty][tx] === 'D');
+  const avoid = [W.start, ...W.lockers, ...W.checkpoints, ...W.keys, { x: W.exit.x + 0.5, y: W.exit.y + 0.5 }];
+  // longe de onde os monstros ficam e do caminho da ronda (nada de bilhete na boca do monstro)
+  const guard = [...W.spawns, ...Object.values(W.points)];
+  /** @type {{x:number,y:number}[]} */
+  const lane = [];
+  W.spawns.forEach((sp, i) => {
+    const pts = [sp, ...routes[i]];
+    for (let k = 0; k < pts.length; k++) lane.push(...path(W, pts[k], pts[(k + 1) % pts.length]));
+  });
+  /** @type {{x:number,y:number}[]} */
+  const out = [];
+  for (let y = 1; y < W.h - 1; y++) {
+    for (let x = 1; x < W.w - 1; x++) {
+      if (W.tiles[y][x] !== '.') continue;
+      const p = { x: x + 0.5, y: y + 0.5 };
+      if (Math.hypot(p.x - W.start.x, p.y - W.start.y) < 3.5) continue;
+      if (avoid.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1.4)) continue;
+      if (guard.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 2.6)) continue;
+      if (lane.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1.2)) continue;
+      if (!path(W, W.start, p, blk).length) continue;
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+/** Escolhe n casas espalhadas (o mais longe possível umas das outras). @param {() => number} r @param {{x:number,y:number}[]} spots @param {number} n @param {{x:number,y:number}[]} taken @param {number} minD */
+function spread(r, spots, n, taken, minD) {
+  const pool = shuffle(r, spots);
+  /** @type {{x:number,y:number}[]} */
+  const out = [];
+  for (let d = minD; d >= 1 && out.length < n; d -= 1) {
+    for (const p of pool) {
+      if (out.length >= n) break;
+      if ([...taken, ...out].some((q) => Math.hypot(q.x - p.x, q.y - p.y) < d)) continue;
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+const GOALS = {
+  cores: 'Ache os bilhetes 📜 e descubra a ordem das cores.',
+  contar: 'Conte as coisas espalhadas pela sala e descubra a senha.',
+  charada: 'Junte os 3 números da senha nos bilhetes 📜.',
+  alavancas: 'Ache os bilhetes 📜 e acerte as alavancas.',
+  sequencia: 'Descubra o que vem depois na fila da porta.',
+  adivinha: 'Ache os bilhetes 📜 e responda a adivinha da porta.',
+};
+
+/** @param {number} levelIndex @param {number} [seed] mesma semente = mesma partida */
+export function newGame(levelIndex, seed = Math.floor(Math.random() * 2 ** 31)) {
   const level = LEVELS[levelIndex];
-  const W = parse(level.map);
+  const r = rng(seed);
+  // o mapa pode vir espelhado: a sala muda de lado e os caminhos também
+  const W = parse(flip(level.map, r() < 0.5, r() < 0.5));
+  const riddle = makeRiddle(r, level.tier, level.types);
+  const routes = W.spawns.map((_, i) => [...(level.monsters[i]?.route || '')].map((c) => W.points[c]).filter(Boolean));
+  const spots = freeSpots(W, routes);
+  W.notes = spread(r, spots, riddle.notes.length, [], 6);
+  (riddle.items || []).forEach((it, kind) => {
+    for (const p of spread(r, spots, it.count, [...W.notes, ...W.items], 3)) W.items.push({ ...p, kind });
+  });
   /** @type {Monster[]} */
   const monsters = W.spawns.map((s, i) => {
     const route = [...(level.monsters[i]?.route || '')].map((c) => W.points[c]).filter(Boolean);
     return { kind: s.kind, x: s.x, y: s.y, a: 0, home: { x: s.x, y: s.y }, route, ri: 0, state: 'patrol', path: [], repath: 0, last: { x: s.x, y: s.y }, lost: 0, searchT: 0, chaseT: 0, rest: 0 };
   });
   return {
-    levelIndex, level, W, t: 0,
+    levelIndex, level, W, t: 0, seed, riddle, goal: GOALS[/** @type {keyof typeof GOALS} */ (riddle.type)] || '',
     hero: { x: W.start.x, y: W.start.y, a: 0, moving: false, running: false, stamina: HERO.stamina, tired: false, hidden: false, grace: 1 },
     monsters,
     notes: W.notes.map(() => false),
-    gears: W.gears.map(() => false),
+    items: W.items.map(() => false),
     keysTaken: W.keys.map(() => false),
     hasKey: false,
     checkpoint: { x: W.start.x, y: W.start.y },
@@ -111,7 +179,7 @@ function use(g, inp) {
 function pickups(g) {
   const h = g.hero;
   g.W.notes.forEach((n, i) => { if (!g.notes[i] && near(n, h, 0.65)) { g.notes[i] = true; g.events.push({ e: 'note', i }); } });
-  g.W.gears.forEach((n, i) => { if (!g.gears[i] && near(n, h, 0.65)) { g.gears[i] = true; g.events.push({ e: 'gear', i }); } });
+  g.W.items.forEach((n, i) => { if (!g.items[i] && near(n, h, 0.65)) { g.items[i] = true; g.events.push({ e: 'item', i }); } });
   g.W.keys.forEach((n, i) => { if (!g.keysTaken[i] && near(n, h, 0.65)) { g.keysTaken[i] = true; g.hasKey = true; g.events.push({ e: 'key' }); } });
   g.W.checkpoints.forEach((c, i) => {
     if (!g.checkpointsOn[i] && near(c, h, 0.7)) {
@@ -228,3 +296,8 @@ export function solve(g) {
 
 /** Estrelas da fase: nenhuma pegada = 3, até 2 = 2, mais = 1. @param {Game} g */
 export const stars = (g) => (g.caught === 0 ? 3 : g.caught <= 2 ? 2 : 1);
+
+/** Quantas coisas de cada tipo já pegou (para o alto da tela). @param {Game} g */
+export function itemCounts(g) {
+  return (g.riddle.items || []).map((it, kind) => ({ icon: it.icon, name: it.name, got: g.W.items.filter((q, i) => q.kind === kind && g.items[i]).length, total: it.count }));
+}

@@ -26,9 +26,9 @@ function distMap(W, from, blk) {
   return d;
 }
 
-/** @param {number} li */
-function playLevel(li) {
-  const g = newGame(li);
+/** @param {number} li @param {number} seed */
+function playLevel(li, seed) {
+  const g = newGame(li, seed);
   const W = g.W;
   const exitSide = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: W.exit.x + dx + 0.5, y: W.exit.y + dy + 0.5 }))
     .find((p) => p.x > 0 && p.y > 0 && p.x < W.w && p.y < W.h && !solid(W, Math.floor(p.x), Math.floor(p.y)));
@@ -39,7 +39,7 @@ function playLevel(li) {
   const dt = 1 / 60;
   while (t < 400 && !g.won) {
     t += dt;
-    const todo = [...W.keys.filter((_, i) => !g.keysTaken[i]), ...W.notes.filter((_, i) => !g.notes[i]), ...W.gears.filter((_, i) => !g.gears[i])];
+    const todo = [...W.keys.filter((_, i) => !g.keysTaken[i]), ...W.notes.filter((_, i) => !g.notes[i]), ...W.items.filter((_, i) => !g.items[i])];
     const options = todo.map((p) => ({ p, r: path(W, g.hero, p, blk) })).filter((o) => o.r.length).sort((a, b) => a.r.length - b.r.length);
     let target = options.length ? options[0].p : exitSide;
     const chaser = g.monsters.find((m) => m.state === 'chase');
@@ -51,13 +51,15 @@ function playLevel(li) {
         // de caminho (assim não se enfia num canto sem saída)
         const far = distMap(W, chaser, blk);
         const mine = distMap(W, g.hero, blk);
-        let best = null, bd = -1;
+        const cands = [];
         for (let y = 1; y < W.h - 1; y++) for (let x = 1; x < W.w - 1; x++) {
           const i = y * W.w + x;
           if (mine[i] < 0 || mine[i] > 10 || far[i] < 0) continue;
-          const score = far[i] - mine[i] * 0.3;
-          if (score > bd) { bd = score; best = { x: x + 0.5, y: y + 0.5 }; }
+          cands.push({ x: x + 0.5, y: y + 0.5, score: far[i] - mine[i] * 0.3 });
         }
+        cands.sort((a, b) => b.score - a.score);
+        // o caminho da fuga não pode passar pelo monstro
+        const best = cands.slice(0, 40).find((c) => !path(W, g.hero, c, blk).some((q) => Math.hypot(q.x - chaser.x, q.y - chaser.y) < 1.8)) || null;
         flee = best;
         repath = 0;
       }
@@ -67,7 +69,7 @@ function playLevel(li) {
     repath -= dt;
     if (repath <= 0) { route = path(W, g.hero, target, blk); repath = 0.2; }
     const next = route[0] || target;
-    let dx = next.x - g.hero.x, dy = next.y - g.hero.y;
+    const dx = next.x - g.hero.x, dy = next.y - g.hero.y;
     if (Math.hypot(dx, dy) < 0.15) route.shift();
     const d = Math.hypot(dx, dy) || 1;
     step(g, { x: dx / d, y: dy / d, run: !!chaser }, dt);
@@ -80,11 +82,14 @@ function playLevel(li) {
 
 describe('robô jogador termina todas as fases', () => {
   LEVELS.forEach((L, i) => {
-    it(`${i + 1}. ${L.name}`, () => {
-      const r = playLevel(i);
-      expect(r.won, JSON.stringify(r)).toBe(true);
-      expect(r.time).toBeLessThan(300);
-      expect(r.caught).toBeLessThanOrEqual(5);
+    it(`${i + 1}. ${L.name} (6 sorteios, mapa normal e espelhado)`, () => {
+      // o robô é um jogador simples (não usa armário): basta ele vencer a
+      // maioria dos sorteios para saber que a fase não está impossível
+      const runs = [11, 22, 33, 44, 55, 66].map((seed) => playLevel(i, seed));
+      const wins = runs.filter((r) => r.won);
+      expect(wins.length, JSON.stringify(runs)).toBeGreaterThanOrEqual(5);
+      for (const r of wins) expect(r.time).toBeLessThan(300);
+      expect(wins.reduce((s2, r) => s2 + r.caught, 0) / wins.length).toBeLessThanOrEqual(4);
     });
   });
 });

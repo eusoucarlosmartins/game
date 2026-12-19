@@ -126,8 +126,11 @@ function drawItems(c, g, t) {
     c.fillStyle = 'rgba(253,224,71,0.25)'; c.beginPath(); c.arc(sx(n.x), sy(n.y), T * 0.42, 0, 7); c.fill();
     c.font = `${T * 0.55}px system-ui`; c.fillText('📜', sx(n.x), sy(n.y) + b);
   });
-  g.W.gears.forEach((n, i) => {
-    if (g.gears[i]) return;
+  g.W.items.forEach((n, i) => {
+    if (g.items[i]) return;
+    const icon = g.riddle.items ? g.riddle.items[n.kind].icon : '⚙️';
+    c.fillStyle = 'rgba(253,224,71,0.18)'; c.beginPath(); c.arc(sx(n.x), sy(n.y), T * 0.34, 0, 7); c.fill();
+    if (icon !== '⚙️') { c.font = `${T * 0.48}px system-ui`; c.fillText(icon, sx(n.x), sy(n.y) + Math.sin(t * 3 + i) * T * 0.05); return; }
     c.save(); c.translate(sx(n.x), sy(n.y)); c.rotate(t * 1.5);
     c.fillStyle = '#facc15'; c.strokeStyle = '#a16207'; c.lineWidth = T * 0.04;
     c.beginPath();
