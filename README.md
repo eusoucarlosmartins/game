@@ -1,8 +1,51 @@
+# Jogos
+
+Site com uma tela inicial para escolher o jogo: https://eusoucarlosmartins.github.io/game/
+
+- **Bike Bola** (`bikebola/`): futebol de bicicleta 1×1, online, cada jogador no seu aparelho.
+- **Traffic Architect** (`trafego/`): estratégia de estradas e economia urbana.
+
+Para limpar a versão antiga guardada no aparelho (sem perder progresso): https://eusoucarlosmartins.github.io/game/?limpar=1
+
+# Bike Bola
+
+Futebol de bicicleta com monstrinhos (personagens próprios do jogo). Cada jogador pedala, conduz a bola e chuta no gol do outro. Quem fizer 5 gols primeiro vence; se o tempo de 2:30 acabar empatado, vale o **gol de ouro**.
+
+**Jogar:** https://eusoucarlosmartins.github.io/game/bikebola/
+
+## Jogar online com outra pessoa
+
+1. Um aparelho toca em **Criar sala** (pode pôr uma senha). Aparece um código de 4 números.
+2. O outro toca em **Entrar na sala** e digita o código (e a senha, se tiver).
+3. A partida começa sozinha. No fim, os dois tocam em **Revanche** para jogar de novo.
+
+A conexão é direta entre os dois aparelhos (WebRTC, via PeerJS). Se um dos dois fechar o jogo ou perder a internet, o outro é avisado em até 6 segundos.
+
+## Controles
+
+- **Celular:** arraste no lado esquerdo para pedalar; botões **Chutar** e **Poder** à direita. Cada um sempre ataca "para frente" (para cima, com o celular em pé; para a direita, deitado).
+- **Computador:** setas ou WASD; espaço ou J chuta; Shift ou K usa o poder.
+
+## Monstrinhos
+
+| | Poder | Efeito |
+|---|---|---|
+| ⚡ Faísca | Arrancada | Dobro de velocidade por 0,6 s |
+| 💧 Gotinha | Bolha | Deixa o adversário lento por 2,2 s |
+| 🔥 Brasinha | Chute de fogo | O próximo chute sai 60% mais forte |
+| 🌱 Brotinho | Cipó | Puxa a bola para perto |
+
+O poder recarrega em 7 segundos. Perto do gol, o chute que ia passar raspando pela trave é corrigido um pouco para dentro (mira assistida, pensada para crianças).
+
+## Treinar contra o computador
+
+Três níveis: fácil, médio e difícil.
+
 # Traffic Architect: Economia Urbana
 
 Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores dos bairros vão trabalhar nas fábricas. Os caminhões levam a produção às lojas. Os clientes vão às compras. Cada viagem bem-sucedida faz o bairro crescer, de casa térrea até torre urbana.
 
-**Jogar:** https://eusoucarlosmartins.github.io/game/
+**Jogar:** https://eusoucarlosmartins.github.io/game/trafego/
 
 ## Como jogar
 

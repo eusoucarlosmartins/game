@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <title>Bike Bola</title>
+  <meta name="description" content="Futebol de bicicleta com monstrinhos: jogue online contra quem você quiser, com código de sala." />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <meta name="theme-color" content="#14532d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="../icon-192.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="field"></canvas>
+
+  <!-- Placar -->
+  <div class="hud hidden" id="hud">
+    <div class="sb-side left"><span id="sbIcon0"></span><b id="sbName0"></b></div>
+    <div class="sb-score"><span id="sbScore0">0</span><span class="sb-x">×</span><span id="sbScore1">0</span></div>
+    <div class="sb-side right"><b id="sbName1"></b><span id="sbIcon1"></span></div>
+    <div class="sb-clock" id="sbClock">2:30</div>
+    <button type="button" class="hud-menu" id="btnQuit" aria-label="Sair da partida">✕</button>
+  </div>
+  <div class="banner hidden" id="banner"></div>
+
+  <!-- Controles -->
+  <div class="controls hidden" id="controls">
+    <div class="stick-zone" id="stick"><div class="stick-base" id="stickBase"><div class="stick-knob" id="stickKnob"></div></div><span class="stick-hint">Arraste aqui para pedalar</span></div>
+    <div class="buttons">
+      <button type="button" class="btn-power" id="btnPower" aria-label="Poder"><span id="powerIcon">✨</span><small id="powerName">Poder</small></button>
+      <button type="button" class="btn-kick" id="btnKick" aria-label="Chutar">⚽<small>Chutar</small></button>
+    </div>
+  </div>
+
+  <!-- Início -->
+  <section class="screen" id="scrHome">
+    <div class="card">
+      <a class="back" href="../">← Jogos</a>
+      <h1 class="logo">Bike <span>Bola</span></h1>
+      <p class="sub">Futebol de bicicleta com o seu monstrinho!</p>
+      <label class="field-label" for="nameInput">Seu nome</label>
+      <input id="nameInput" class="text-input" maxlength="12" placeholder="Digite seu nome" autocomplete="off" />
+      <span class="field-label">Escolha seu parceiro</span>
+      <div class="creatures" id="creatures"></div>
+      <div class="menu-buttons">
+        <button type="button" class="big-btn green" id="btnHost">🏠 Criar sala</button>
+        <button type="button" class="big-btn blue" id="btnJoin">🔑 Entrar na sala</button>
+        <button type="button" class="big-btn gray" id="btnCpu">🤖 Treinar contra o computador</button>
+      </div>
+      <p class="how">⚽ Chutar · ✨ Poder do monstrinho · Joystick para pedalar. Quem fizer 5 gols primeiro vence!</p>
+    </div>
+  </section>
+
+  <!-- Contra o computador -->
+  <section class="screen hidden" id="scrCpu">
+    <div class="card">
+      <button type="button" class="back" data-go="scrHome">← Voltar</button>
+      <h2>Contra o computador</h2>
+      <div class="levels" id="levels"></div>
+    </div>
+  </section>
+
+  <!-- Criar sala -->
+  <section class="screen hidden" id="scrHost">
+    <div class="card">
+      <button type="button" class="back" id="btnHostBack">← Voltar</button>
+      <h2>Sua sala</h2>
+      <div id="hostSetup">
+        <label class="field-label" for="hostPass">Senha da sala (opcional)</label>
+        <input id="hostPass" class="text-input" inputmode="numeric" maxlength="6" placeholder="Ex.: 1234" autocomplete="off" />
+        <button type="button" class="big-btn green" id="btnHostGo">Abrir sala</button>
+      </div>
+      <div class="hidden" id="hostWait">
+        <p class="sub">Peça para o outro jogador tocar em <b>Entrar na sala</b> e digitar:</p>
+        <div class="code" id="roomCode">····</div>
+        <p class="sub" id="hostPassInfo"></p>
+        <div class="waiting"><span class="dot"></span><span class="dot"></span><span class="dot"></span> Esperando o adversário…</div>
+      </div>
+      <p class="error hidden" id="hostError"></p>
+    </div>
+  </section>
+
+  <!-- Entrar na sala -->
+  <section class="screen hidden" id="scrJoin">
+    <div class="card">
+      <button type="button" class="back" data-go="scrHome">← Voltar</button>
+      <h2>Entrar na sala</h2>
+      <label class="field-label" for="joinCode">Código da sala</label>
+      <input id="joinCode" class="text-input code-input" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off" />
+      <label class="field-label" for="joinPass">Senha (se tiver)</label>
+      <input id="joinPass" class="text-input" inputmode="numeric" maxlength="6" placeholder="Senha" autocomplete="off" />
+      <button type="button" class="big-btn blue" id="btnJoinGo">Entrar</button>
+      <p class="sub hidden" id="joinStatus">Procurando a sala…</p>
+      <p class="error hidden" id="joinError"></p>
+    </div>
+  </section>
+
+  <!-- Fim de jogo -->
+  <section class="screen hidden" id="scrEnd">
+    <div class="card">
+      <div class="trophy" id="endIcon">🏆</div>
+      <h2 id="endTitle"></h2>
+      <div class="end-score" id="endScore"></div>
+      <div class="menu-buttons">
+        <button type="button" class="big-btn green" id="btnAgain">🔁 Revanche</button>
+        <button type="button" class="big-btn gray" id="btnEndHome">Menu</button>
+      </div>
+      <p class="sub hidden" id="againWait">Esperando o outro jogador aceitar…</p>
+    </div>
+  </section>
+
+  <div class="toast hidden" id="toast"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,11 +1,11 @@
-// sw.js — service worker do Traffic Architect (funciona offline)
+// sw.js — service worker do site de jogos (funciona offline)
 // Estratégia: stale-while-revalidate
 //   - Servir do cache se houver
 //   - Atualizar o cache em background
 //   - Fallback offline retorna o index.html cacheado
 // IMPORTANTE: bumpe a versão sempre que tiver mudança quebra-cache.
-const CACHE = 'traffic-architect-v11';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest'];
+const CACHE = 'jogos-v1';
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './trafego/', './bikebola/'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

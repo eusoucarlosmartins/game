@@ -17,6 +17,6 @@
     "useDefineForClassFields": true,
     "types": ["vitest/globals", "node", "vite/client"]
   },
-  "include": ["src/**/*", "tests/**/*", "vite.config.js"],
+  "include": ["src/**/*", "tests/**/*", "hub/**/*", "bikebola/**/*", "vite.config.js"],
   "exclude": ["node_modules", "dist"]
 }

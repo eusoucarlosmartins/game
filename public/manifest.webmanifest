@@ -1,19 +1,41 @@
 {
-  "name": "Traffic Architect: Economia Urbana",
-  "short_name": "Traffic Architect",
-  "description": "Ligue bairros, fábricas e comércios com estradas e faça a cidade prosperar.",
+  "name": "Jogos — Traffic Architect e Bike Bola",
+  "short_name": "Jogos",
+  "description": "Traffic Architect e Bike Bola: escolha o jogo.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
-  "display_override": ["fullscreen", "standalone"],
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
   "orientation": "any",
-  "background_color": "#f2efe9",
-  "theme_color": "#2563eb",
-  "categories": ["games", "strategy", "simulation"],
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "categories": [
+    "games",
+    "strategy",
+    "simulation"
+  ],
   "icons": [
-    { "src": "./icon-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "./icon-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "./icon-maskable.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "maskable" }
+    {
+      "src": "./icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
   ]
 }

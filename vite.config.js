@@ -11,6 +11,14 @@ export default defineConfig({
     sourcemap: true,
     target: 'es2022',
     minify: 'esbuild',
+    // um site com vários jogos: tela inicial + uma página por jogo
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        trafego: 'trafego/index.html',
+        bikebola: 'bikebola/index.html',
+      },
+    },
   },
   server: {
     port: 5173,
@@ -25,7 +33,7 @@ export default defineConfig({
   test: {
     environment: 'happy-dom', // DOM virtual leve pros testes de UI/save
     globals: true,
-    include: ['tests/**/*.{test,spec}.{js,ts}'],
+    include: ['tests/**/*.{test,spec}.{js,ts}', 'bikebola/tests/**/*.{test,spec}.{js,ts}'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

@@ -3,21 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>Traffic Architect: Economia Urbana</title>
-  <meta name="description" content="Ligue bairros, fábricas e comércios com estradas e faça a cidade prosperar." />
+  <title>Jogos</title>
+  <meta name="description" content="Escolha o jogo: Traffic Architect ou Bike Bola." />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <meta name="theme-color" content="#2563eb" />
+  <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Traffic Architect" />
+  <meta name="apple-mobile-web-app-title" content="Jogos" />
   <link rel="icon" href="./icon-192.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icon-192.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Inter:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./hub/hub.css" />
   <script>
-    // ?limpar=1 — apaga o cache e o service worker deste aparelho (a cidade salva fica)
+    // ?limpar=1 — apaga o cache e o service worker deste aparelho (os saves ficam)
     if (/[?&]limpar=1/.test(location.search)) {
       window.__limpando = true;
       Promise.all([
@@ -28,301 +27,32 @@
   </script>
 </head>
 <body>
-  <canvas id="cityCanvas"></canvas>
-  <div class="toast-msg" id="toastMsg" role="status" aria-live="polite"></div>
-
-  <!-- HUD superior -->
-  <div class="top-hud" id="topHud">
-    <div class="hud-pill metrics-pill">
-      <div class="economy-metrics">
-        <div class="metric-item" title="População (cresce quando os bairros evoluem)">
-          <div class="metric-badge badge-res">🏠</div>
-          <div class="stat-group"><span class="stat-label">População</span><span class="stat-value" id="popVal">0</span></div>
+  <main class="hub">
+    <header>
+      <h1>Escolha o jogo</h1>
+      <p>Toque num cartão para jogar.</p>
+    </header>
+    <div class="games">
+      <a class="game bike" href="./bikebola/">
+        <div class="art" aria-hidden="true"><span class="ball">⚽</span><span class="bike-ico">🚲</span><span class="spark">⚡</span></div>
+        <div class="info">
+          <span class="tag">Novo · online para 2</span>
+          <h2>Bike Bola</h2>
+          <p>Futebol de bicicleta com monstrinhos. Crie uma sala e jogue com quem você quiser, cada um no seu aparelho.</p>
+          <span class="meta" id="bikeMeta"></span>
         </div>
-        <div class="metric-item" title="Cargas entregues pelos caminhões">
-          <div class="metric-badge badge-ind">🚛</div>
-          <div class="stat-group"><span class="stat-label">Cargas</span><span class="stat-value" id="goodsVal">0</span></div>
+      </a>
+      <a class="game traffic" href="./trafego/">
+        <div class="art" aria-hidden="true"><span>🏙️</span><span class="car">🚗</span><span class="truck">🚛</span></div>
+        <div class="info">
+          <span class="tag">Estratégia · campanha de 15 fases</span>
+          <h2>Traffic Architect</h2>
+          <p>Ligue bairros, fábricas e comércios com estradas e faça a cidade crescer até virar metrópole.</p>
+          <span class="meta" id="trafficMeta"></span>
         </div>
-        <div class="metric-item" title="Clientes atendidos no comércio">
-          <div class="metric-badge badge-com">🛍️</div>
-          <div class="stat-group"><span class="stat-label">Vendas</span><span class="stat-value" id="salesVal">0</span></div>
-        </div>
-        <button type="button" class="metric-item rp-item" id="rpItem" title="Pontos de pesquisa — abrir a árvore tecnológica (T)">
-          <div class="metric-badge badge-rp">🔬</div>
-          <div class="stat-group"><span class="stat-label">Pesquisa</span><span class="stat-value" id="rpVal">0</span></div>
-          <span class="rp-dot hidden" id="rpDot"></span>
-        </button>
-        <div class="stat-group week-group"><span class="stat-label">Semana</span><span class="stat-value" id="weekVal">1</span></div>
-        <div class="expansion-widget" id="expansionWidget" title="Tempo até a próxima zona nascer">
-          <span class="stat-label">Expansão</span>
-          <div class="expansion-bar-bg"><div class="expansion-bar-fill" id="expansionFill"></div></div>
-        </div>
-      </div>
+      </a>
     </div>
-
-    <div class="scenario-banner hidden" id="scenarioBanner">
-      <span class="scenario-pill-tag">Meta</span>
-      <div>
-        <div class="scenario-title" id="scenarioTitle"></div>
-        <div class="scenario-progress" id="scenarioProgress"></div>
-      </div>
-    </div>
-
-    <div class="hud-pill controls-pill">
-      <div class="clock-widget">
-        <div class="week-ring-box" title="Semana (75s)">
-          <svg viewBox="0 0 38 38" aria-hidden="true">
-            <circle class="week-ring-bg" cx="19" cy="19" r="15.5"></circle>
-            <circle class="week-ring-progress" id="weekRing" cx="19" cy="19" r="15.5" stroke-dasharray="97.4" stroke-dashoffset="97.4"></circle>
-          </svg>
-          <span class="day-label" id="dayLabel">SEG</span>
-        </div>
-        <div class="speed-controls">
-          <button type="button" class="speed-btn" data-speed="0" title="Pausar (Espaço)" aria-label="Pausar">❚❚</button>
-          <button type="button" class="speed-btn active" data-speed="1" title="Velocidade normal">1x</button>
-          <button type="button" class="speed-btn" data-speed="2" title="Rápido">2x</button>
-          <button type="button" class="speed-btn" data-speed="3" title="Turbo">3x</button>
-        </div>
-      </div>
-      <button type="button" class="icon-action-btn" id="btnSave" title="Salvar a cidade (Ctrl+S)" aria-label="Salvar">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>
-      </button>
-      <button type="button" class="icon-action-btn" id="btnStats" title="Economia e trânsito (S)" aria-label="Estatísticas">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-      </button>
-      <button type="button" class="icon-action-btn hide-compact" id="btnHeatmap" title="Mapa de calor do trânsito (H)" aria-label="Mapa de calor">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/></svg>
-      </button>
-      <button type="button" class="icon-action-btn hide-compact" id="btnTheme" title="Tema claro/escuro" aria-label="Tema">
-        <svg id="iconMoon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-        <svg id="iconSun" style="display:none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-      </button>
-      <button type="button" class="icon-action-btn hide-compact" id="btnMute" title="Som" aria-label="Som">
-        <svg id="iconAudioOn" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-        <svg id="iconAudioOff" style="display:none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-      </button>
-      <button type="button" class="icon-action-btn" id="btnMenu" title="Menu" aria-label="Menu">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
-      </button>
-    </div>
-  </div>
-
-  <!-- Legenda do mapa de calor -->
-  <div class="heat-legend hidden" id="heatLegend">
-    <b>Movimento</b><span class="hl" style="background:#22c55e"></span>pouco<span class="hl" style="background:#eab308"></span><span class="hl" style="background:#f97316"></span>muito<span class="hl" style="background:#ef4444"></span>travado
-  </div>
-
-  <!-- Evento em andamento -->
-  <div class="event-banner hidden" id="eventBanner" role="status">
-    <span class="ev-icon" id="evIcon"></span>
-    <div class="ev-text"><b id="evName"></b><span id="evDesc"></span></div>
-    <div class="ev-bar"><div id="evFill"></div></div>
-  </div>
-
-  <!-- Tutorial -->
-  <div class="tutorial hidden" id="tutorial">
-    <div class="tut-head"><span class="tut-step" id="tutStep"></span><button type="button" class="tut-skip" id="btnTutSkip">Pular tutorial</button></div>
-    <div class="tut-text" id="tutText"></div>
-  </div>
-
-  <!-- Câmera -->
-  <div class="zoom-controls" id="zoomControls">
-    <button type="button" class="zoom-btn undo-btn" id="btnUndo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>↶</button>
-    <button type="button" class="zoom-btn" id="btnZoomIn" title="Aproximar (+)" aria-label="Aproximar">+</button>
-    <button type="button" class="zoom-btn" id="btnZoomOut" title="Afastar (−)" aria-label="Afastar">−</button>
-    <button type="button" class="zoom-btn" id="btnZoomReset" title="Ver o mapa todo (R)" aria-label="Ver o mapa todo">⤢</button>
-  </div>
-
-  <!-- Inspetor -->
-  <div class="inspector-card hidden" id="inspectorCard">
-    <div class="inspector-header">
-      <div class="inspector-title-group"><span class="color-dot" id="inspDot"></span><span id="inspTitle"></span></div>
-      <button type="button" class="inspector-close" id="btnCloseInspector" aria-label="Fechar">✕</button>
-    </div>
-    <div id="inspectorBody"></div>
-    <button type="button" class="follow-btn" id="btnFollow">Seguir veículo</button>
-  </div>
-
-  <!-- Estatísticas -->
-  <div class="stats-drawer hidden" id="statsDrawer">
-    <div class="drawer-head"><span>Economia e mobilidade</span><button type="button" class="inspector-close" id="btnCloseStats" aria-label="Fechar">✕</button></div>
-    <div class="endgame-progress" id="endgameProgress"></div>
-    <div class="stats-grid-2">
-      <div class="kpi-card"><div class="kpi-title">Densidade média</div><div class="kpi-num kpi-green" id="kpiDensity">Nível 1.0</div></div>
-      <div class="kpi-card"><div class="kpi-title">Viagens / min</div><div class="kpi-num" id="kpiTrips">0</div></div>
-      <div class="kpi-card"><div class="kpi-title">Uso de ônibus</div><div class="kpi-num kpi-green" id="kpiBus">0%</div></div>
-      <div class="kpi-card"><div class="kpi-title">Congestionamento</div><div class="kpi-num kpi-amber" id="kpiJam">0%</div></div>
-    </div>
-    <div class="sparkline-box">
-      <div class="spark-head"><span>ATIVIDADE (ÚLTIMOS MINUTOS)</span><span id="sparkMax">Pico: 0/min</span></div>
-      <svg width="100%" height="46" viewBox="0 0 260 46" preserveAspectRatio="none" aria-hidden="true">
-        <polyline id="sparkLine" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="0,44 260,44"/>
-      </svg>
-    </div>
-    <div class="drawer-toggles show-compact">
-      <button type="button" class="secondary-btn small" data-proxy="btnHeatmap">🔥 Mapa de calor</button>
-      <button type="button" class="secondary-btn small" data-proxy="btnTheme">🌓 Tema</button>
-      <button type="button" class="secondary-btn small" data-proxy="btnMute">🔊 Som</button>
-    </div>
-  </div>
-
-  <!-- Ferramentas -->
-  <div class="bottom-dock-wrapper" id="dockWrap">
-    <div class="tool-hint-pill" id="toolHint"></div>
-    <div class="bottom-dock" id="dock" role="toolbar" aria-label="Ferramentas"></div>
-  </div>
-
-  <!-- Menu inicial -->
-  <div class="modal-backdrop" id="startModal">
-    <div class="modal-card">
-      <div class="brand-title">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v6"/><path d="M12 16v6"/><path d="M2 12h6"/><path d="M16 12h6"/></svg>
-        Traffic Architect
-      </div>
-      <p class="brand-subtitle">Ligue <strong>bairros</strong>, <strong>fábricas</strong> e <strong>comércios</strong> com estradas. Moradores vão trabalhar, caminhões levam a produção às lojas e as casas crescem até virar torres.</p>
-      <div class="zone-legend-bar">
-        <div class="legend-chip"><span class="chip-dot" style="background:#10b981"></span>Bairro (evolui 1→4)</div>
-        <div class="legend-chip"><span class="chip-dot" style="background:#f59e0b"></span>Fábrica (produz cargas)</div>
-        <div class="legend-chip"><span class="chip-dot" style="background:#0284c7"></span>Mercado e Shopping</div>
-      </div>
-      <button type="button" class="primary-btn continue-btn hidden" id="btnContinue">Continuar cidade</button>
-      <div class="menu-tabs" role="tablist">
-        <button type="button" class="menu-tab active" data-tab="new" role="tab">Nova cidade</button>
-        <button type="button" class="menu-tab" data-tab="saves" role="tab">Cidades salvas <span id="slotCount"></span></button>
-      </div>
-      <div id="tabSaves" class="hidden">
-        <div class="slot-list" id="slotList"></div>
-        <div class="slot-actions">
-          <button type="button" class="secondary-btn small hidden" id="btnSaveAsNew">💾 Salvar a cidade atual como nova</button>
-          <button type="button" class="secondary-btn small" id="btnImport">📂 Importar arquivo</button>
-          <input type="file" id="importFile" accept=".json,application/json" hidden />
-        </div>
-        <p class="slot-hint">As cidades ficam salvas neste aparelho. Use ⬇️ para guardar uma cópia em arquivo (backup ou outro aparelho).</p>
-      </div>
-      <div id="tabNew">
-      <span class="section-label">Modo de jogo</span>
-      <div class="mode-grid" id="modeGrid"></div>
-      <div id="mapSection">
-        <span class="section-label">Região</span>
-        <div class="cards-grid" id="mapGrid"></div>
-        <div class="seed-row hidden" id="seedRow">
-          <label for="seedInput">Código do mapa</label>
-          <input type="number" id="seedInput" inputmode="numeric" min="1" max="99999" />
-          <button type="button" class="secondary-btn small" id="btnReseed" title="Sortear outro mapa">🎲 Outro</button>
-        </div>
-        <span class="section-label">Tamanho do mapa</span>
-        <div class="cards-grid" id="sizeGrid"></div>
-      </div>
-      <div class="hidden" id="campaignSection">
-        <div class="campaign-total" id="campaignTotal"></div>
-        <div id="campaignActs"></div>
-      </div>
-      <div class="hidden" id="scenarioSection">
-        <span class="section-label">Desafio</span>
-        <div class="scenario-grid" id="scenarioGrid"></div>
-      </div>
-      <button type="button" class="primary-btn" id="btnStart">Nova cidade</button>
-      </div>
-      <button type="button" class="secondary-btn hidden" id="btnResume">Voltar ao jogo</button>
-    </div>
-  </div>
-
-  <!-- Árvore tecnológica -->
-  <div class="modal-backdrop hidden" id="techModal">
-    <div class="modal-card tech-card">
-      <div class="tech-head">
-        <div>
-          <h2>Árvore tecnológica</h2>
-          <p class="brand-subtitle">Viagens, cargas entregues e bairros que evoluem geram pontos de pesquisa. Cada tecnologia libera a próxima do ramo.</p>
-        </div>
-        <div class="tech-rp"><span>🔬</span><b id="techRp">0</b></div>
-      </div>
-      <div class="tech-tree" id="techTree"></div>
-      <div id="rpShopSection">
-        <span class="section-label">Trocar pesquisa por material</span>
-        <div class="rp-shop" id="rpShop"></div>
-      </div>
-      <span class="section-label">Marcos da cidade</span>
-      <div class="milestone-grid" id="milestoneGrid"></div>
-      <button type="button" class="primary-btn" id="btnTechClose">Voltar à cidade</button>
-    </div>
-  </div>
-
-  <!-- Vitória de cenário -->
-  <div class="modal-backdrop hidden" id="winModal">
-    <div class="modal-card narrow">
-      <div class="modal-icon good">✓</div>
-      <h2>Meta alcançada!</h2>
-      <div class="win-stars" id="winStars"></div>
-      <p class="win-time" id="winTime"></p>
-      <p class="brand-subtitle">Sua rede logística funcionou com eficiência máxima.</p>
-      <div class="stats-summary" id="winSummary"></div>
-      <button type="button" class="primary-btn hidden" id="btnNextPhase">Próxima fase ▶</button>
-      <button type="button" class="secondary-btn" id="btnWinMenu">Escolher outro desafio</button>
-    </div>
-  </div>
-
-  <!-- Final da carreira -->
-  <div class="modal-backdrop hidden" id="endgameModal">
-    <div class="modal-card narrow">
-      <div class="modal-icon good" id="endRankIcon">🏙️</div>
-      <h2>Cidade lendária!</h2>
-      <p class="brand-subtitle" id="endText"></p>
-      <div class="end-rank" id="endRank"></div>
-      <div class="stats-summary" id="endSummary"></div>
-      <p class="win-time" id="endRecord"></p>
-      <button type="button" class="primary-btn" id="btnEndContinue">Continuar jogando</button>
-      <button type="button" class="secondary-btn" id="btnEndMenu">Voltar ao menu</button>
-    </div>
-  </div>
-
-  <!-- Campanha concluída -->
-  <div class="modal-backdrop hidden" id="campaignEndModal">
-    <div class="modal-card narrow">
-      <div class="modal-icon good">🏆</div>
-      <h2>Campanha concluída!</h2>
-      <p class="brand-subtitle">Da primeira rua à capital: a cidade é sua. Volte às fases para buscar as 3 estrelas.</p>
-      <div class="win-stars" id="campaignEndStars"></div>
-      <p class="win-time" id="campaignEndInfo"></p>
-      <button type="button" class="primary-btn" id="btnCampaignEnd">Voltar ao menu</button>
-    </div>
-  </div>
-
-  <!-- Briefing da missão -->
-  <div class="modal-backdrop hidden" id="briefModal">
-    <div class="modal-card narrow brief-card">
-      <span class="stat-label accent" id="briefKind">Missão</span>
-      <h2 id="briefTitle"></h2>
-      <p class="brand-subtitle" id="briefText"></p>
-      <ul class="brief-goals" id="briefGoals"></ul>
-      <div class="brief-stock" id="briefStock"></div>
-      <button type="button" class="primary-btn" id="btnBriefGo">Começar</button>
-    </div>
-  </div>
-
-  <!-- Verba semanal -->
-  <div class="modal-backdrop hidden" id="weekModal">
-    <div class="modal-card narrow">
-      <span class="stat-label accent">Fim da semana <span id="weekDone">1</span></span>
-      <h2>Verba de infraestrutura</h2>
-      <p class="brand-subtitle">Escolha um pacote para expandir a cidade:</p>
-      <div class="upgrade-choices" id="weekChoices"></div>
-    </div>
-  </div>
-
-  <!-- Derrota -->
-  <div class="modal-backdrop hidden" id="loseModal">
-    <div class="modal-card narrow">
-      <div class="modal-icon bad">!</div>
-      <h2>Colapso logístico</h2>
-      <p class="brand-subtitle" id="loseReason"></p>
-      <div class="stats-summary" id="loseSummary"></div>
-      <button type="button" class="primary-btn hidden" id="btnLoadLast">Voltar ao último save</button>
-      <button type="button" class="primary-btn" id="btnRetry">Jogar de novo</button>
-      <button type="button" class="secondary-btn" id="btnLoseMenu">Trocar região ou modo</button>
-    </div>
-  </div>
-
-  <script type="module" src="./src/main.js"></script>
+  </main>
+  <script type="module" src="./hub/hub.js"></script>
 </body>
 </html>

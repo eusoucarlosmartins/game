@@ -1,0 +1,35 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { min-height: 100%; }
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  color: #fff;
+  background: radial-gradient(circle at 20% 0%, #1e3a8a 0, transparent 45%), radial-gradient(circle at 100% 100%, #14532d 0, transparent 50%), #0f172a;
+  min-height: 100dvh;
+}
+.hub { width: min(920px, 100%); margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom)); }
+header { text-align: center; margin-bottom: 22px; }
+h1 { font-family: 'Baloo 2', system-ui, sans-serif; font-size: clamp(2rem, 7vw, 3rem); line-height: 1.05; }
+header p { color: #94a3b8; margin-top: 4px; }
+.games { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.game {
+  display: flex; flex-direction: column; border-radius: 26px; overflow: hidden; text-decoration: none; color: inherit;
+  background: #1e293b; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); transition: transform 0.15s;
+}
+.game:hover, .game:focus-visible { transform: translateY(-4px); }
+.game:active { transform: scale(0.98); }
+.art { height: 170px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 4.2rem; position: relative; overflow: hidden; }
+.bike .art { background: repeating-linear-gradient(90deg, #3f9b4b 0 40px, #46a853 40px 80px); }
+.bike .art .ball { animation: roll 2.4s ease-in-out infinite; }
+.bike .art .spark { position: absolute; right: 18%; top: 18%; font-size: 2.2rem; animation: blink 1.2s infinite; }
+.traffic .art { background: linear-gradient(160deg, #e7e2d6, #cbd5e1); }
+.traffic .art .car { animation: drive 3s linear infinite; font-size: 2.4rem; position: absolute; bottom: 18px; }
+.traffic .art .truck { animation: drive 4.4s linear infinite reverse; font-size: 2.4rem; position: absolute; top: 20px; }
+@keyframes roll { 50% { transform: translateX(26px) rotate(200deg); } }
+@keyframes blink { 50% { opacity: 0.3; transform: scale(0.8); } }
+@keyframes drive { from { left: -15%; } to { left: 110%; } }
+.info { padding: 16px 18px 20px; }
+.tag { display: inline-block; font-size: 0.75rem; font-weight: 700; background: rgba(250, 204, 21, 0.16); color: #fde047; padding: 3px 9px; border-radius: 999px; }
+.traffic .tag { background: rgba(96, 165, 250, 0.16); color: #93c5fd; }
+h2 { font-family: 'Baloo 2', system-ui, sans-serif; font-size: 2rem; margin-top: 6px; }
+.info p { color: #cbd5e1; font-size: 0.95rem; line-height: 1.45; margin-top: 2px; }
+.meta { display: block; margin-top: 10px; font-size: 0.82rem; color: #94a3b8; font-weight: 700; }

@@ -1,0 +1,27 @@
+// hub.js — tela inicial: mostra um resumo de cada jogo e registra o service worker.
+
+if (/** @type {any} */ (window).__limpando) throw new Error('limpando o cache');
+
+/** @param {string} k */
+function read(k) {
+  try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; }
+}
+
+/** @param {string} id @param {string} text */
+const meta = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+
+const slots = read('traffic-architect-slots');
+const stars = read('traffic-architect-stars') || {};
+const starTotal = Object.values(stars).reduce((s, v) => s + (/** @type {any} */ (v).stars || 0), 0);
+const parts = [];
+if (Array.isArray(slots) && slots.length) parts.push(`${slots.length} cidade${slots.length > 1 ? 's' : ''} salva${slots.length > 1 ? 's' : ''}`);
+if (starTotal) parts.push(`${starTotal} ★`);
+meta('trafficMeta', parts.length ? parts.join(' · ') : 'Comece pela campanha!');
+
+const bike = read('bikebola-prefs');
+meta('bikeMeta', bike && bike.name ? `Jogando como ${bike.name}` : 'Escolha seu monstrinho e crie uma sala.');
+
+const env = /** @type {any} */ (import.meta).env || {};
+if ('serviceWorker' in navigator && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}

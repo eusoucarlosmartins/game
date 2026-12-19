@@ -3,7 +3,7 @@ import globals from 'globals';
 
 export default [
   {
-    files: ['src/**/*.js', 'tests/**/*.js'],
+    files: ['src/**/*.js', 'tests/**/*.js', 'hub/**/*.js', 'bikebola/**/*.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -24,7 +24,7 @@ export default [
     },
   },
   {
-    files: ['tests/**/*.js'],
+    files: ['tests/**/*.js', 'bikebola/tests/**/*.js'],
     languageOptions: {
       globals: {
         ...globals.node,
