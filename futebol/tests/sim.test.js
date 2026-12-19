@@ -110,10 +110,17 @@ describe('partida', () => {
 });
 
 describe('computador', () => {
-  it('o robô difícil faz gols num adversário parado', () => {
-    const m = mk();
-    run(m, 90, (mm) => [aiInput(mm, 0, LEVELS[2]), idle]);
-    expect(m.score[0]).toBeGreaterThanOrEqual(2);
+  it('o robô difícil faz gols num adversário parado (3 sorteios)', () => {
+    let goals = 0;
+    for (const start of [7, 77, 777]) {
+      let seed = start;
+      const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const m = mk();
+      run(m, 90, (mm) => [aiInput(mm, 0, LEVELS[2], r), idle]);
+      goals += m.score[0];
+      expect(m.score[1]).toBe(0);
+    }
+    expect(goals).toBeGreaterThanOrEqual(5);
   });
 
   it('difícil ganha do fácil na maioria das partidas (trocando de lado)', () => {
