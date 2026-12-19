@@ -21,6 +21,10 @@ meta('trafficMeta', parts.length ? parts.join(' · ') : 'Comece pela campanha!')
 const fut = read('bikebola-prefs');
 meta('futMeta', fut && fut.name ? `Jogando como ${fut.name}` : 'Escolha seu monstrinho e crie uma sala.');
 
+const fab = read('fabrica-heitor');
+const fabStars = fab ? Object.values(fab.stars || {}).reduce((s, v) => s + (/** @type {number} */ (v) || 0), 0) : 0;
+meta('fabMeta', fab && fab.unlocked > 1 ? `Fase ${Math.min(5, fab.unlocked)} de 5 · ${fabStars} ★` : '5 fases. Comece pela primeira!');
+
 const env = /** @type {any} */ (import.meta).env || {};
 if ('serviceWorker' in navigator && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

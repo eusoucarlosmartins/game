@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <title>Heitor e a Fábrica Misteriosa</title>
+  <meta name="description" content="Ajude o Heitor a escapar de uma fábrica cheia de monstros, resolvendo enigmas com as pistas do caminho." />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="../icon-192.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Barra de cima -->
+  <div class="hud hidden" id="hud">
+    <button type="button" class="hud-btn" id="btnMenu" aria-label="Menu">☰</button>
+    <div class="hud-info">
+      <b id="hudLevel"></b>
+      <span id="hudItems"></span>
+    </div>
+    <button type="button" class="hud-btn notes" id="btnNotes" aria-label="Caderno de pistas">📒<i id="notesCount">0</i></button>
+  </div>
+
+  <!-- Controles -->
+  <div class="controls hidden" id="controls">
+    <div class="stick-zone" id="stick"><div class="stick-base" id="stickBase"><div class="stick-knob" id="stickKnob"></div></div><span class="stick-hint">Arraste aqui para andar</span></div>
+    <div class="buttons">
+      <button type="button" class="btn btn-run" id="btnRun"><span>👟</span><small>Correr</small><i class="stamina"><i id="stamina"></i></i></button>
+      <button type="button" class="btn btn-use" id="btnUse"><span id="useIcon">✋</span><small id="useLabel">Usar</small></button>
+    </div>
+  </div>
+  <div class="toast hidden" id="toast"></div>
+
+  <!-- Título -->
+  <section class="screen" id="scrTitle">
+    <div class="card">
+      <a class="back" href="../">‹ Jogos</a>
+      <div class="title-art" aria-hidden="true">🏭</div>
+      <h1 class="logo">Heitor <span>e a Fábrica Misteriosa</span></h1>
+      <p class="story">O Heitor chutou a bola longe demais e ela entrou numa fábrica velha. Ele foi buscar… e a porta fechou! Lá dentro moram as <b>Gosmas</b> e os <b>Robôs Lata</b>. Ajude o Heitor a escapar!</p>
+      <button type="button" class="big" id="btnPlay">▶ Jogar</button>
+      <div class="howto">
+        <div><b>🕹️ Andar</b>Joystick na esquerda</div>
+        <div><b>👟 Correr</b>Segure para fugir</div>
+        <div><b>🚪 Armário</b>Esconda-se dos monstros</div>
+        <div><b>📜 Bilhetes</b>Têm as pistas do enigma</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Fases -->
+  <section class="screen hidden" id="scrLevels">
+    <div class="card">
+      <button type="button" class="back" id="levelsBack">‹ Voltar</button>
+      <h2>Escolha a fase</h2>
+      <div class="levels" id="levelList"></div>
+    </div>
+  </section>
+
+  <!-- Começo da fase -->
+  <section class="screen hidden" id="scrIntro">
+    <div class="card">
+      <p class="kicker" id="introNum"></p>
+      <h2 id="introName"></h2>
+      <p class="goal" id="introGoal"></p>
+      <p class="tip" id="introTip"></p>
+      <button type="button" class="big" id="btnStart">Começar</button>
+    </div>
+  </section>
+
+  <!-- Fim da fase -->
+  <section class="screen hidden" id="scrWin">
+    <div class="card">
+      <div class="title-art" id="winArt">🎉</div>
+      <h2 id="winTitle">Porta aberta!</h2>
+      <p class="stars" id="winStars"></p>
+      <p id="winText"></p>
+      <button type="button" class="big" id="btnNext">Próxima fase ▶</button>
+      <button type="button" class="link" id="btnWinLevels">Escolher fase</button>
+    </div>
+  </section>
+
+  <!-- Janelas por cima do jogo -->
+  <div class="modal hidden" id="modal">
+    <div class="sheet">
+      <button type="button" class="close" id="modalClose" aria-label="Fechar">✕</button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

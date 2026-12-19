@@ -2,10 +2,23 @@
 
 Site com uma tela inicial para escolher o jogo: https://eusoucarlosmartins.github.io/game/
 
+- **Heitor e a Fábrica Misteriosa** (`fabrica/`): aventura de fuga com monstros e enigmas fáceis para crianças.
 - **Monstrinhos FC** (`futebol/`): futebol 1×1 com monstrinhos, online, cada jogador no seu aparelho.
 - **Traffic Architect** (`trafego/`): estratégia de estradas e economia urbana.
 
 Para limpar a versão antiga guardada no aparelho (sem perder progresso): https://eusoucarlosmartins.github.io/game/?limpar=1
+
+# Heitor e a Fábrica Misteriosa
+
+O Heitor entrou numa fábrica velha atrás da bola e a porta fechou. Em 5 fases, ele foge das **Gosmas** (lentas: andando você escapa) e dos **Robôs Lata** (mais rápidos que andar, mais lentos que correr; a lanterna amarela mostra para onde olham), acha os bilhetes 📜 com as pistas e resolve o enigma da porta.
+
+**Jogar:** https://eusoucarlosmartins.github.io/game/fabrica/
+
+- **Andar:** joystick na esquerda. **Correr:** segure 👟 (o fôlego acaba e volta).
+- **Usar:** esconder no armário, sair dele e abrir a porta do enigma.
+- **Pego?** Volta para a última bandeirinha 🚩, sem perder o que já pegou. Os monstros cansam de perseguir depois de alguns segundos.
+- **Enigmas:** cores na ordem, senha de números, alavancas e sequência. Depois de errar 2 vezes aparece o botão de dica.
+- **Estrelas:** 3 se nenhum monstro te pegar.
 
 # Monstrinhos FC
 
