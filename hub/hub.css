@@ -38,3 +38,7 @@ h2 { font-family: 'Baloo 2', system-ui, sans-serif; font-size: 2rem; margin-top:
 .fab .art .eyes { position: absolute; left: 16%; bottom: 20%; font-size: 1.8rem; animation: blink 2.4s infinite; }
 .fab .art .gear { position: absolute; right: 16%; top: 18%; font-size: 2rem; animation: spin 4s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.tam .art { background: repeating-linear-gradient(90deg, rgba(0,0,0,0.06) 0 2px, transparent 2px 60px), #9ca3af; }
+.tam .art .cap1 { animation: roll 2.2s ease-in-out infinite; }
+.tam .art .cap2 { animation: roll 2.8s ease-in-out infinite reverse; }

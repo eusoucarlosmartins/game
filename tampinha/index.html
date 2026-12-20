@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <title>Corrida de Tampinhas</title>
+  <meta name="description" content="O clássico jogo de rua: peteleco na tampinha, pista de giz no chão. Asfalto, barro, lama e grama." />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <meta name="theme-color" content="#1f2937" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="../icon-192.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Barra de cima -->
+  <div class="hud hidden" id="hud">
+    <button type="button" class="hud-btn" id="btnMenu" aria-label="Menu">☰</button>
+    <div class="hud-info">
+      <b id="hudTurn"></b>
+      <div class="race-bars" id="raceBars"></div>
+    </div>
+    <button type="button" class="hud-btn" id="btnView" aria-label="Ver a pista toda">🗺️</button>
+  </div>
+
+  <!-- Peteleco -->
+  <div class="shoot hidden" id="shoot">
+    <p class="hint" id="shootHint">Arraste na tela para mirar ↻ e toque em Peteleco</p>
+    <div class="meter" id="meter">
+      <div class="zone-green" id="zoneGreen"></div>
+      <div class="lock" id="meterLock"></div>
+      <div class="needle" id="meterNeedle"></div>
+      <span class="lbl l0">mira</span><span class="lbl l1">força</span>
+    </div>
+    <button type="button" class="flick" id="btnFlick">👆 Peteleco!</button>
+  </div>
+  <div class="toast hidden" id="toast"></div>
+
+  <!-- Começo -->
+  <section class="screen" id="scrTitle">
+    <div class="card">
+      <a class="back" href="../">‹ Jogos</a>
+      <div class="title-caps" aria-hidden="true"><i style="--c:#ef4444">🏎️</i><i style="--c:#2563eb">⭐</i><i style="--c:#16a34a">⚽</i></div>
+      <h1 class="logo">Corrida de <span>Tampinhas</span></h1>
+      <p class="story">O clássico das calçadas: risca a pista no chão, um peteleco por vez, e quem sair da pista volta para onde estava!</p>
+
+      <h3>Jogadores</h3>
+      <div class="players" id="players"></div>
+
+      <h3>Pista</h3>
+      <div class="tracks" id="trackList"></div>
+
+      <label class="check"><input type="checkbox" id="easyMeter" /> Verde maior (mais fácil de acertar a mira)</label>
+      <button type="button" class="big" id="btnGo">🏁 Correr!</button>
+      <details class="how">
+        <summary>Como jogar</summary>
+        <ol>
+          <li><b>Mire:</b> arraste o dedo na tela; a seta mostra para onde a tampinha vai.</li>
+          <li><b>1º toque</b> em Peteleco: a barra começa a subir e descer.</li>
+          <li><b>2º toque:</b> escolhe a FORÇA.</li>
+          <li><b>3º toque:</b> a agulha volta; toque quando ela passar no <b style="color:#16a34a">VERDE</b> para sair reto. Fora do verde, sai torto!</li>
+        </ol>
+        <p>Muita força deixa a agulha mais rápida e a tampinha pode sair da pista. No <b>asfalto</b> ela escorrega longe; no <b>barro</b> menos; na <b>grama</b> freia e treme; na <b>lama</b> atola.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- Fim -->
+  <section class="screen hidden" id="scrEnd">
+    <div class="card">
+      <div class="trophy">🏆</div>
+      <h2 id="endTitle"></h2>
+      <ol class="podium" id="podium"></ol>
+      <button type="button" class="big" id="btnAgain">🔁 Correr de novo</button>
+      <button type="button" class="link" id="btnSetup">Trocar pista ou jogadores</button>
+    </div>
+  </section>
+
+  <div class="modal hidden" id="modal"><div class="sheet" id="modalBody"></div></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

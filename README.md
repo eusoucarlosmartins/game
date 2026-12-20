@@ -2,11 +2,23 @@
 
 Site com uma tela inicial para escolher o jogo: https://eusoucarlosmartins.github.io/game/
 
+- **Corrida de Tampinhas** (`tampinha/`): o clássico jogo de rua, com peteleco e pista de giz.
 - **Heitor e a Fábrica Misteriosa** (`fabrica/`): aventura de fuga com monstros e enigmas fáceis para crianças, e pega-pega online para 2.
 - **Monstrinhos FC** (`futebol/`): futebol 1×1 com monstrinhos, online, cada jogador no seu aparelho.
 - **Traffic Architect** (`trafego/`): estratégia de estradas e economia urbana.
 
 Para limpar a versão antiga guardada no aparelho (sem perder progresso): https://eusoucarlosmartins.github.io/game/?limpar=1
+
+# Corrida de Tampinhas
+
+O clássico das calçadas: a pista é riscada a giz no chão, cada um dá um peteleco por vez, e quem sai da pista volta para onde estava. Quem completa a volta primeiro vence.
+
+**Jogar:** https://eusoucarlosmartins.github.io/game/tampinha/
+
+- **Até 4 jogadores** no mesmo aparelho, passando a vez, ou contra o computador (fácil, médio e difícil). Toque na tampinha para trocar o desenho e a cor.
+- **Peteleco em 3 toques:** arraste na tela para mirar; 1º toque começa a barra; 2º toque escolhe a **força**; 3º toque precisa cair no **verde** para sair reto. Força alta deixa a agulha mais rápida. Há a opção de verde maior para os pequenos.
+- **Pistas e pisos:** Calçada (asfalto: escorrega longe), Terrão (barro, com pedrinhas que fazem quicar), Lamaçal (barro com poças de lama que atolam e desviam) e Campinho (grama: freia e treme).
+- **Batidas:** dá para empurrar a tampinha dos outros. Quem for empurrado para fora também volta para onde estava.
 
 # Heitor e a Fábrica Misteriosa
 

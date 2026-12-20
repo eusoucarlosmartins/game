@@ -1,0 +1,196 @@
+// race.js — a corrida (sem tela): tampinhas, peteleco, atrito de cada piso,
+// batidas entre tampinhas e pedrinhas, quem saiu da pista volta, e quem
+// completa a volta primeiro vence.
+import { buildTrack, nearest, surfaceAt, pointAt, deltaS } from './track.js';
+
+export const CAP = { r: 0.5, vmax: 10, stop: 0.06, bounce: 0.85, stoneBounce: 0.6 };
+
+/** Números aleatórios com semente. @param {number} seed */
+export function rng(seed) {
+  let a = seed >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * @typedef {{ name: string, color: string, emblem: string, cpu?: number }} Racer
+ * @typedef {{ name: string, color: string, emblem: string, cpu: number, x: number, y: number, vx: number, vy: number,
+ *   s: number, progress: number, out: boolean, done: boolean, from: {x:number,y:number,s:number,progress:number}, shots: number }} Cap
+ */
+
+/** @param {import('./tracks.js').TrackDef} def @param {Racer[]} racers @param {number} [seed] */
+export function newRace(def, racers, seed = 1) {
+  const T = buildTrack(def);
+  const start = pointAt(T, 0.6);
+  const nx = -Math.sin(start.a), ny = Math.cos(start.a); // atravessado na pista
+  const n = racers.length;
+  /** @type {Cap[]} */
+  const caps = racers.map((r, i) => {
+    const off = (i - (n - 1) / 2) * Math.min(1.25, (T.def.width - 1.2) / Math.max(1, n - 1));
+    const back = -0.3 - (i % 2) * 0.0;
+    const x = start.x + nx * off + Math.cos(start.a) * back, y = start.y + ny * off + Math.sin(start.a) * back;
+    const s = nearest(T, x, y).s;
+    return { name: r.name, color: r.color, emblem: r.emblem, cpu: r.cpu || 0, x, y, vx: 0, vy: 0, s, progress: 0, out: false, done: false, from: { x, y, s, progress: 0 }, shots: 0 };
+  });
+  return {
+    T, caps, turn: 0, phase: /** @type {'aim' | 'moving' | 'end'} */ ('aim'), t: 0, rnd: rng(seed),
+    winner: -1, round: 1,
+    /** @type {{ e: string, i?: number, x?: number, y?: number, v?: number }[]} */
+    events: [],
+  };
+}
+/** @typedef {ReturnType<typeof newRace>} Race */
+
+/** Distância total para vencer. @param {Race} R */
+export const goal = (R) => R.T.length * R.T.def.laps;
+
+/**
+ * Peteleco na tampinha da vez. power de 0 a 1; dev = desvio (radianos) da mira.
+ * @param {Race} R @param {number} angle @param {number} power @param {number} [dev]
+ */
+export function flick(R, angle, power, dev = 0) {
+  if (R.phase !== 'aim') return;
+  for (const c of R.caps) c.from = { x: c.x, y: c.y, s: c.s, progress: c.progress };
+  const c = R.caps[R.turn];
+  const a = angle + dev;
+  const v = Math.max(0, Math.min(1, power)) * CAP.vmax;
+  c.vx = Math.cos(a) * v;
+  c.vy = Math.sin(a) * v;
+  c.shots++;
+  R.phase = 'moving';
+  R.events.push({ e: 'flick', i: R.turn, v: power });
+}
+
+/** @param {Race} R @param {Cap} c @param {number} dt */
+function slide(R, c, dt) {
+  const sp = Math.hypot(c.vx, c.vy);
+  if (sp < 1e-6) return;
+  const surf = surfaceAt(R.T, c.x, c.y);
+  // atrito de deslizar: freia sempre o mesmo tanto por segundo
+  const ns = Math.max(0, sp - surf.friction * dt);
+  // piso irregular: a tampinha desvia um pouquinho para os lados
+  const turn = surf.wobble ? (R.rnd() - 0.5) * surf.wobble * dt * 6 * Math.min(1, sp / 3) : 0;
+  const ang = Math.atan2(c.vy, c.vx) + turn;
+  c.vx = Math.cos(ang) * ns;
+  c.vy = Math.sin(ang) * ns;
+  c.x += c.vx * dt;
+  c.y += c.vy * dt;
+  if (ns < CAP.stop) { c.vx = 0; c.vy = 0; }
+}
+
+/** Batida entre duas tampinhas (iguais): troca de velocidade na direção do choque. @param {Race} R @param {Cap} a @param {Cap} b */
+function collide(R, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const d = Math.hypot(dx, dy);
+  const min = CAP.r * 2;
+  if (d >= min || d < 1e-6) return;
+  const nx = dx / d, ny = dy / d;
+  const push = (min - d) / 2;
+  a.x -= nx * push; a.y -= ny * push;
+  b.x += nx * push; b.y += ny * push;
+  const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+  if (rel <= 0) return;
+  const j = (rel * (1 + CAP.bounce)) / 2;
+  a.vx -= j * nx; a.vy -= j * ny;
+  b.vx += j * nx; b.vy += j * ny;
+  R.events.push({ e: 'hit', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, v: rel });
+}
+
+/** Pedrinha no caminho: a tampinha quica. @param {Race} R @param {Cap} c */
+function stones(R, c) {
+  for (const s of R.T.def.stones || []) {
+    const dx = c.x - s.x, dy = c.y - s.y;
+    const d = Math.hypot(dx, dy), min = s.r + CAP.r;
+    if (d >= min || d < 1e-6) continue;
+    const nx = dx / d, ny = dy / d;
+    c.x = s.x + nx * min; c.y = s.y + ny * min;
+    const vn = c.vx * nx + c.vy * ny;
+    if (vn < 0) {
+      c.vx -= (1 + CAP.stoneBounce) * vn * nx; c.vy -= (1 + CAP.stoneBounce) * vn * ny;
+      R.events.push({ e: 'stone', x: c.x, y: c.y, v: -vn });
+    }
+  }
+}
+
+/** Andou: atualiza a posição na volta (sem deixar atalho). @param {Race} R @param {Cap} c */
+function track(R, c) {
+  const n = nearest(R.T, c.x, c.y);
+  if (n.dist > R.T.half) {
+    if (!c.out) { c.out = true; R.events.push({ e: 'out', i: R.caps.indexOf(c), x: c.x, y: c.y }); }
+    c.vx = 0; c.vy = 0; // parou fora da pista
+    return;
+  }
+  c.progress += deltaS(R.T, c.s, n.s);
+  c.s = n.s;
+}
+
+/** @param {Race} R @param {number} dt */
+export function step(R, dt) {
+  if (R.phase !== 'moving') return;
+  R.t += dt;
+  const N = 4;
+  for (let k = 0; k < N; k++) {
+    const h = dt / N;
+    for (const c of R.caps) if (!c.out) slide(R, c, h);
+    for (let i = 0; i < R.caps.length; i++) for (let j = i + 1; j < R.caps.length; j++) {
+      const a = R.caps[i], b = R.caps[j];
+      if (!a.out && !b.out && !a.done && !b.done) collide(R, a, b);
+    }
+    for (const c of R.caps) { if (!c.out) { stones(R, c); track(R, c); } }
+  }
+  if (R.caps.every((c) => c.out || (c.vx === 0 && c.vy === 0))) settle(R);
+}
+
+/** Todas pararam: quem saiu volta, confere a chegada e passa a vez. @param {Race} R */
+function settle(R) {
+  for (const c of R.caps) {
+    if (c.out) {
+      Object.assign(c, { x: c.from.x, y: c.from.y, s: c.from.s, progress: c.from.progress, out: false, vx: 0, vy: 0 });
+      R.events.push({ e: 'back', i: R.caps.indexOf(c) });
+    }
+  }
+  const g = goal(R);
+  for (const c of R.caps) {
+    if (!c.done && c.progress >= g) {
+      c.done = true;
+      if (R.winner < 0) R.winner = R.caps.indexOf(c);
+      R.events.push({ e: 'finish', i: R.caps.indexOf(c) });
+    }
+  }
+  if (R.winner >= 0) { R.phase = 'end'; R.events.push({ e: 'end', i: R.winner }); return; }
+  const prev = R.turn;
+  R.turn = (R.turn + 1) % R.caps.length;
+  if (R.turn <= prev) R.round++;
+  R.phase = 'aim';
+  R.events.push({ e: 'turn', i: R.turn });
+}
+
+/** Classificação: quem chegou, depois quem andou mais. @param {Race} R */
+export function standings(R) {
+  return R.caps.map((c, i) => ({ i, c, p: c.progress })).sort((a, b) => (a.i === R.winner ? -1 : b.i === R.winner ? 1 : b.p - a.p));
+}
+
+/** Copia a corrida para testar um peteleco sem mexer na de verdade. @param {Race} R @param {number} seed */
+export function clone(R, seed) {
+  return { ...R, caps: R.caps.map((c) => ({ ...c, from: { ...c.from } })), events: [], rnd: rng(seed) };
+}
+
+/**
+ * Simula um peteleco até tudo parar. Devolve onde a tampinha da vez parou,
+ * quanto andou e se saiu da pista.
+ * @param {Race} R @param {number} angle @param {number} power @param {number} [seed]
+ */
+export function simulate(R, angle, power, seed = 7) {
+  const S = clone(R, seed);
+  const i = S.turn;
+  flick(S, angle, power);
+  for (let k = 0; k < 900 && S.phase === 'moving'; k++) step(S, 1 / 60);
+  const out = S.events.some((e) => e.e === 'out' && e.i === i);
+  const c = S.caps[i];
+  return { out, gain: c.progress - R.caps[i].progress, x: c.x, y: c.y, finished: S.winner === i, edge: out ? 0 : R.T.half - nearest(R.T, c.x, c.y).dist, race: S };
+}

@@ -1,0 +1,186 @@
+import { describe, it, expect } from 'vitest';
+import { TRACKS, SURFACES } from '../src/tracks.js';
+import { buildTrack, nearest, onTrack, pointAt, surfaceAt } from '../src/track.js';
+import { newRace, flick, step, simulate, goal, CAP } from '../src/race.js';
+import { newMeter, updateMeter, tapMeter, METER } from '../src/meter.js';
+import { bestShot, cpuShot, LEVELS } from '../src/ai.js';
+import { rng } from '../src/race.js';
+
+const racers = (n) => Array.from({ length: n }, (_, i) => ({ name: `J${i}`, color: '#f00', emblem: '⭐' }));
+/** @param {any} R */
+const settle = (R) => { for (let k = 0; k < 1200 && R.phase === 'moving'; k++) step(R, 1 / 60); };
+
+describe('pistas', () => {
+  for (const def of TRACKS) {
+    it(`${def.name}: pista fechada, larga o bastante e sem se encostar`, () => {
+      const T = buildTrack(def);
+      expect(T.length).toBeGreaterThan(60);
+      // a pista não pode passar perto dela mesma (senão vira atalho)
+      const step = 0.7;
+      for (let s = 0; s < T.length; s += step) {
+        const p = pointAt(T, s);
+        for (let s2 = 0; s2 < T.length; s2 += step) {
+          const gap = Math.min(Math.abs(s2 - s), T.length - Math.abs(s2 - s));
+          if (gap < def.width * 3) continue;
+          const q = pointAt(T, s2);
+          expect(Math.hypot(p.x - q.x, p.y - q.y), `${def.id} em ${s.toFixed(0)} e ${s2.toFixed(0)}`).toBeGreaterThan(def.width + 1.2);
+        }
+      }
+    });
+    it(`${def.name}: largada dentro da pista e todas as tampinhas cabem`, () => {
+      const R = newRace(def, racers(4));
+      for (const c of R.caps) expect(onTrack(R.T, c.x, c.y, CAP.r)).toBe(true);
+      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) expect(Math.hypot(R.caps[i].x - R.caps[j].x, R.caps[i].y - R.caps[j].y)).toBeGreaterThanOrEqual(CAP.r * 2);
+    });
+    it(`${def.name}: pedrinhas e poças ficam na pista`, () => {
+      const T = buildTrack(def);
+      for (const s of def.stones || []) expect(nearest(T, s.x, s.y).dist).toBeLessThan(T.half);
+      for (const p of def.patches || []) expect(nearest(T, p.x, p.y).dist).toBeLessThan(T.half + 0.5);
+    });
+  }
+});
+
+describe('física', () => {
+  it('quanto mais atrito, menos a tampinha anda (mesma força)', () => {
+    const d = {};
+    for (const surface of ['asfalto', 'barro', 'grama', 'lama']) {
+      const def = /** @type {any} */ ({ ...TRACKS[0], surface, patches: [], stones: [], width: 400 });
+      const R = newRace(def, racers(1));
+      const x0 = R.caps[0].x, y0 = R.caps[0].y;
+      flick(R, 0, 0.6);
+      settle(R);
+      d[surface] = Math.hypot(R.caps[0].x - x0, R.caps[0].y - y0);
+    }
+    expect(d.asfalto).toBeGreaterThan(d.barro);
+    expect(d.barro).toBeGreaterThan(d.grama);
+    expect(d.grama).toBeGreaterThan(d.lama);
+    // fórmula do atrito constante: d = v²/(2a)
+    expect(d.asfalto).toBeCloseTo((0.6 * CAP.vmax) ** 2 / (2 * SURFACES.asfalto.friction), 0);
+  });
+  it('força máxima no asfalto sai da pista na primeira curva; força certa não sai', () => {
+    const R = newRace(TRACKS[0], racers(1));
+    const c = R.caps[0];
+    const ahead = pointAt(R.T, c.s + 8);
+    const ang = Math.atan2(ahead.y - c.y, ahead.x - c.x);
+    expect(simulate(R, ang, 1).out).toBe(true);
+    const b = bestShot(R);
+    const r = simulate(R, b.angle, b.power);
+    expect(r.out).toBe(false);
+    expect(r.gain).toBeGreaterThan(4);
+  });
+  it('quem sai da pista volta para onde estava', () => {
+    const R = newRace(TRACKS[0], racers(2));
+    const c = R.caps[0];
+    const from = { x: c.x, y: c.y };
+    flick(R, R.T.startDir - Math.PI / 2, 1); // atravessado, para fora (longe da outra tampinha)
+    settle(R);
+    expect(R.events.some((e) => e.e === 'out')).toBe(true);
+    expect(c.x).toBeCloseTo(from.x);
+    expect(c.y).toBeCloseTo(from.y);
+    expect(R.turn).toBe(1);
+  });
+  it('batida: a tampinha parada é empurrada e quem bateu perde velocidade', () => {
+    const def = { ...TRACKS[0], width: 400, patches: [], stones: [] };
+    const R = newRace(def, racers(2));
+    const [a, b] = R.caps;
+    Object.assign(a, { x: 0, y: 0 }); Object.assign(b, { x: 3, y: 0 });
+    flick(R, 0, 0.5);
+    settle(R);
+    expect(b.x).toBeGreaterThan(4);
+    expect(a.x).toBeLessThan(b.x);
+    expect(R.events.some((e) => e.e === 'hit')).toBe(true);
+  });
+  it('pedrinha faz quicar', () => {
+    const def = { ...TRACKS[1], width: 400, patches: [] };
+    const R = newRace(def, racers(1));
+    const s = def.stones[0];
+    Object.assign(R.caps[0], { x: s.x - 4, y: s.y });
+    flick(R, 0, 0.6);
+    settle(R);
+    expect(R.events.some((e) => e.e === 'stone')).toBe(true);
+    expect(R.caps[0].x).toBeLessThan(s.x);
+  });
+  it('na lama a tampinha atola rápido', () => {
+    const T = buildTrack(TRACKS[2]);
+    const p = TRACKS[2].patches[0];
+    expect(surfaceAt(T, p.x, p.y).friction).toBe(SURFACES.lama.friction);
+  });
+  it('nunca atravessa a lateral em alta velocidade sem ser pega (sem atalho)', () => {
+    for (const def of TRACKS) {
+      const R0 = newRace(def, racers(1));
+      for (let k = 0; k < 24; k++) {
+        const r = simulate(R0, (k / 24) * Math.PI * 2, 1, k);
+        if (!r.out) expect(r.gain).toBeLessThan(25);
+      }
+    }
+  });
+});
+
+describe('barra de força (acertar no verde)', () => {
+  it('3 toques: começa, escolhe a força, para a agulha', () => {
+    const m = newMeter();
+    tapMeter(m);
+    for (let i = 0; i < 45; i++) updateMeter(m, 1 / 60);
+    tapMeter(m);
+    expect(m.power).toBeGreaterThan(0.4);
+    expect(m.phase).toBe('accuracy');
+    while (m.needle > 0.01) updateMeter(m, 1 / 240);
+    expect(tapMeter(m)).toBe(true);
+    expect(m.hit).toBe('perfeito');
+    expect(m.dev).toBe(0);
+  });
+  it('fora do verde sai torto, para o lado certo; esquecer de tocar sai bem torto', () => {
+    const m = newMeter();
+    tapMeter(m); updateMeter(m, 0.5); tapMeter(m);
+    m.needle = 0.3; tapMeter(m);
+    expect(m.dev).toBeGreaterThan(0.3);
+    const n = newMeter();
+    tapMeter(n); updateMeter(n, 0.5); tapMeter(n);
+    for (let i = 0; i < 300 && n.phase !== 'done'; i++) updateMeter(n, 1 / 60);
+    expect(n.phase).toBe('done');
+    expect(n.dev).toBeLessThan(-0.3);
+  });
+  it('força alta deixa a agulha mais rápida', () => {
+    const speed = (p) => { const m = newMeter(); m.phase = 'accuracy'; m.power = p; m.needle = p; updateMeter(m, 0.1); return p - m.needle; };
+    expect(speed(0.95)).toBeGreaterThan(speed(0.3));
+  });
+  it('modo fácil tem o verde maior', () => {
+    expect(newMeter(true).green).toBeGreaterThan(newMeter().green);
+    expect(METER.green).toBeGreaterThan(0);
+  });
+});
+
+describe('computador', () => {
+  for (const def of TRACKS) {
+    it(`${def.name}: o computador difícil termina a corrida em poucas jogadas`, () => {
+      const R = newRace(def, [{ name: 'cpu', color: '#000', emblem: '⭐', cpu: 3 }]);
+      const r = rng(5);
+      let outs = 0;
+      for (let shot = 0; shot < 60 && R.phase !== 'end'; shot++) {
+        const s = cpuShot(R, LEVELS[2], r);
+        flick(R, s.angle, s.power, s.dev);
+        settle(R);
+        if (R.events.some((e) => e.e === 'back')) outs++;
+        R.events.length = 0;
+      }
+      expect(R.phase).toBe('end');
+      expect(R.caps[0].progress).toBeGreaterThanOrEqual(goal(R));
+      expect(R.caps[0].shots).toBeLessThan(30);
+      expect(outs).toBeLessThan(R.caps[0].shots / 2);
+    }, 60000);
+  }
+  it('vários jogadores revezam a vez e o primeiro a completar a volta vence', () => {
+    const R = newRace(TRACKS[3], racers(3));
+    const r = rng(9);
+    const order = [];
+    for (let k = 0; k < 200 && R.phase !== 'end'; k++) {
+      order.push(R.turn);
+      const s = cpuShot(R, LEVELS[1], r);
+      flick(R, s.angle, s.power, s.dev);
+      settle(R);
+    }
+    expect(order.slice(0, 6)).toEqual([0, 1, 2, 0, 1, 2]);
+    expect(R.phase).toBe('end');
+    expect(R.caps[R.winner].progress).toBeGreaterThanOrEqual(goal(R));
+  }, 60000);
+});

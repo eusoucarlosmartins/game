@@ -1,0 +1,40 @@
+// meter.js — a "tacada" em 3 toques, como nos jogos de golfe:
+// 1º toque começa, a barra sobe e desce; 2º toque escolhe a FORÇA;
+// a agulha volta rápido e o 3º toque tem que cair no VERDE para sair reto.
+// Força alta deixa a agulha mais rápida (mais difícil acertar o verde).
+
+export const METER = { period: 1.3, back: 1.25, green: 0.06, easyGreen: 0.11, miss: -0.25, maxDev: 0.6 };
+
+export function newMeter(easy = false) {
+  return { phase: /** @type {'idle' | 'power' | 'accuracy' | 'done'} */ ('idle'), t: 0, power: 0, needle: 0, green: easy ? METER.easyGreen : METER.green, dev: 0, hit: '' };
+}
+/** @typedef {ReturnType<typeof newMeter>} Meter */
+
+/** @param {Meter} m @param {number} dt */
+export function updateMeter(m, dt) {
+  if (m.phase === 'power') {
+    m.t += dt;
+    // sobe de 0 a 1 e desce, sem parar, até o toque
+    const u = (m.t / METER.period) % 2;
+    m.needle = u <= 1 ? u : 2 - u;
+  } else if (m.phase === 'accuracy') {
+    m.needle -= dt * METER.back * (0.7 + m.power * 0.9);
+    if (m.needle <= METER.miss) finish(m, METER.miss); // passou do ponto: sai torto
+  }
+}
+
+/** @param {Meter} m @param {number} at */
+function finish(m, at) {
+  m.phase = 'done';
+  const miss = Math.abs(at) <= m.green ? 0 : Math.sign(at) * (Math.abs(at) - m.green);
+  m.dev = Math.max(-METER.maxDev, Math.min(METER.maxDev, miss * 2.6));
+  m.hit = miss === 0 ? 'perfeito' : Math.abs(miss) < 0.07 ? 'quase' : 'torto';
+}
+
+/** Um toque no botão. Devolve true quando o peteleco está pronto. @param {Meter} m */
+export function tapMeter(m) {
+  if (m.phase === 'idle') { m.phase = 'power'; m.t = 0; m.needle = 0; return false; }
+  if (m.phase === 'power') { m.power = Math.max(0.05, m.needle); m.phase = 'accuracy'; return false; }
+  if (m.phase === 'accuracy') { finish(m, m.needle); return true; }
+  return m.phase === 'done';
+}
