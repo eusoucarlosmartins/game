@@ -1,5 +1,6 @@
 // race.js — a corrida (sem tela): tampinhas, peteleco, atrito de cada piso,
-// batidas entre tampinhas e pedrinhas, quem saiu da pista volta, e quem
+// batidas entre tampinhas e pedrinhas, bandeirinhas (pontos de controle) pela
+// pista, quem sai da pista volta para a última bandeirinha que passou, e quem
 // completa a volta primeiro vence.
 import { buildTrack, nearest, surfaceAt, pointAt, deltaS } from './track.js';
 
@@ -20,7 +21,8 @@ export function rng(seed) {
 /**
  * @typedef {{ name: string, color: string, emblem: string, cpu?: number }} Racer
  * @typedef {{ name: string, color: string, emblem: string, cpu: number, x: number, y: number, vx: number, vy: number,
- *   s: number, progress: number, out: boolean, done: boolean, from: {x:number,y:number,s:number,progress:number}, shots: number }} Cap
+ *   s: number, progress: number, out: boolean, done: boolean, from: {x:number,y:number,s:number,progress:number},
+ *   cp: {x:number,y:number,s:number,progress:number}, cpN: number, shots: number }} Cap
  */
 
 /** @param {import('./tracks.js').TrackDef} def @param {Racer[]} racers @param {number} [seed] */
@@ -35,16 +37,40 @@ export function newRace(def, racers, seed = 1) {
     const back = -0.3 - (i % 2) * 0.0;
     const x = start.x + nx * off + Math.cos(start.a) * back, y = start.y + ny * off + Math.sin(start.a) * back;
     const s = nearest(T, x, y).s;
-    return { name: r.name, color: r.color, emblem: r.emblem, cpu: r.cpu || 0, x, y, vx: 0, vy: 0, s, progress: 0, out: false, done: false, from: { x, y, s, progress: 0 }, shots: 0 };
+    return { name: r.name, color: r.color, emblem: r.emblem, cpu: r.cpu || 0, x, y, vx: 0, vy: 0, s, progress: 0, out: false, done: false, from: { x, y, s, progress: 0 }, cp: { x, y, s, progress: 0 }, cpN: 0, shots: 0 };
   });
   return {
-    T, caps, turn: 0, phase: /** @type {'aim' | 'moving' | 'end'} */ ('aim'), t: 0, rnd: rng(seed),
+    T, caps, checkpoints: checkpointsFor(T), turn: 0, phase: /** @type {'aim' | 'moving' | 'end'} */ ('aim'), t: 0, rnd: rng(seed),
     winner: -1, round: 1,
     /** @type {{ e: string, i?: number, x?: number, y?: number, v?: number }[]} */
     events: [],
   };
 }
 /** @typedef {ReturnType<typeof newRace>} Race */
+
+/**
+ * Bandeirinhas pela pista, mais ou menos a cada 20 tampinhas de distância
+ * (pelo menos 3). Cada uma tem a posição na volta e o ponto no meio da pista.
+ * @param {import('./track.js').Track} T
+ */
+export function checkpointsFor(T) {
+  const n = Math.max(3, Math.round(T.length / 20));
+  return Array.from({ length: n - 1 }, (_, k) => {
+    const s = ((k + 1) * T.length) / n;
+    return { s, ...pointAt(T, s) };
+  });
+}
+
+/** Lugar livre numa bandeirinha (se tiver tampinha lá, vai para o lado). @param {Race} R @param {Cap} me @param {{x:number,y:number,a:number}} p */
+function freeSpot(R, me, p) {
+  const nx = -Math.sin(p.a), ny = Math.cos(p.a);
+  for (const off of [0, 1.1, -1.1, 2.2, -2.2, 0.55, -0.55, 1.65, -1.65]) {
+    if (Math.abs(off) > R.T.half - CAP.r) continue;
+    const x = p.x + nx * off, y = p.y + ny * off;
+    if (R.caps.every((o) => o === me || o.out || Math.hypot(o.x - x, o.y - y) >= CAP.r * 2.05)) return { x, y };
+  }
+  return { x: p.x, y: p.y };
+}
 
 /** Distância total para vencer. @param {Race} R */
 export const goal = (R) => R.T.length * R.T.def.laps;
@@ -148,9 +174,25 @@ export function step(R, dt) {
 
 /** Todas pararam: quem saiu volta, confere a chegada e passa a vez. @param {Race} R */
 function settle(R) {
+  // quem parou dentro da pista e passou de uma bandeirinha guarda ela
+  R.caps.forEach((c, i) => {
+    if (c.out) return;
+    const L = R.T.length, K = R.checkpoints.length + 1; // a largada conta como bandeirinha 0
+    const reached = Math.floor((c.progress + 1e-6) / L) * K + R.checkpoints.filter((q) => (c.progress % L) >= q.s).length;
+    if (reached > c.cpN && c.progress < goal(R)) {
+      c.cpN = reached;
+      const k = reached % K, lap = Math.floor(reached / K);
+      const q = k === 0 ? pointAt(R.T, 0.6) : R.checkpoints[k - 1];
+      const s = k === 0 ? 0.6 : q.s;
+      c.cp = { x: q.x, y: q.y, s, progress: lap * L + s };
+      R.events.push({ e: 'checkpoint', i, x: q.x, y: q.y });
+    }
+  });
+  // quem saiu volta para a última bandeirinha que passou
   for (const c of R.caps) {
     if (c.out) {
-      Object.assign(c, { x: c.from.x, y: c.from.y, s: c.from.s, progress: c.from.progress, out: false, vx: 0, vy: 0 });
+      const p = freeSpot(R, c, { ...pointAt(R.T, c.cp.s), x: c.cp.x, y: c.cp.y });
+      Object.assign(c, { x: p.x, y: p.y, s: c.cp.s, progress: c.cp.progress, out: false, vx: 0, vy: 0 });
       R.events.push({ e: 'back', i: R.caps.indexOf(c) });
     }
   }
@@ -177,7 +219,7 @@ export function standings(R) {
 
 /** Copia a corrida para testar um peteleco sem mexer na de verdade. @param {Race} R @param {number} seed */
 export function clone(R, seed) {
-  return { ...R, caps: R.caps.map((c) => ({ ...c, from: { ...c.from } })), events: [], rnd: rng(seed) };
+  return { ...R, caps: R.caps.map((c) => ({ ...c, from: { ...c.from }, cp: { ...c.cp } })), events: [], rnd: rng(seed) };
 }
 
 /**

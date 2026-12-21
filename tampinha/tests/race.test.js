@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { TRACKS, SURFACES } from '../src/tracks.js';
 import { buildTrack, nearest, onTrack, pointAt, surfaceAt } from '../src/track.js';
-import { newRace, flick, step, simulate, goal, CAP } from '../src/race.js';
+import { newRace, flick, step, simulate, goal, CAP, checkpointsFor } from '../src/race.js';
 import { newMeter, updateMeter, tapMeter, METER } from '../src/meter.js';
 import { bestShot, cpuShot, LEVELS } from '../src/ai.js';
 import { rng } from '../src/race.js';
@@ -68,7 +68,7 @@ describe('física', () => {
     expect(r.out).toBe(false);
     expect(r.gain).toBeGreaterThan(4);
   });
-  it('quem sai da pista volta para onde estava', () => {
+  it('antes da 1ª bandeirinha, quem sai da pista volta para a largada', () => {
     const R = newRace(TRACKS[0], racers(2));
     const c = R.caps[0];
     const from = { x: c.x, y: c.y };
@@ -78,6 +78,41 @@ describe('física', () => {
     expect(c.x).toBeCloseTo(from.x);
     expect(c.y).toBeCloseTo(from.y);
     expect(R.turn).toBe(1);
+  });
+  it('cada pista tem bandeirinhas espalhadas (pelo menos 2)', () => {
+    for (const def of TRACKS) {
+      const T = buildTrack(def);
+      const cps = checkpointsFor(T);
+      expect(cps.length).toBeGreaterThanOrEqual(2);
+      for (let k = 1; k < cps.length; k++) expect(cps[k].s - cps[k - 1].s).toBeGreaterThan(10);
+    }
+  });
+  it('quem passou de uma bandeirinha e depois sai da pista volta para ela, não para a largada', () => {
+    const R = newRace(TRACKS[3], racers(1));
+    const c = R.caps[0];
+    const cp1 = R.checkpoints[0];
+    // coloca a tampinha logo depois da 1ª bandeirinha, parada, e encerra a jogada
+    const p = pointAt(R.T, cp1.s + 1.5);
+    Object.assign(c, { x: p.x, y: p.y, s: cp1.s + 1.5, progress: cp1.s + 1.5 });
+    flick(R, 0, 0.0001);
+    settle(R);
+    expect(c.cpN).toBe(1);
+    expect(R.events.some((e) => e.e === 'checkpoint')).toBe(true);
+    // agora anda mais um pouco e sai da pista pela lateral
+    const q = pointAt(R.T, cp1.s + 6);
+    Object.assign(c, { x: q.x, y: q.y, s: cp1.s + 6, progress: cp1.s + 6 });
+    flick(R, q.a + Math.PI / 2, 1);
+    settle(R);
+    expect(R.events.some((e) => e.e === 'out')).toBe(true);
+    expect(Math.hypot(c.x - cp1.x, c.y - cp1.y)).toBeLessThan(2.3);
+    expect(c.progress).toBeCloseTo(cp1.s, 0);
+  });
+  it('duas tampinhas voltando para a mesma bandeirinha não ficam uma em cima da outra', () => {
+    const R = newRace(TRACKS[0], racers(2));
+    const [a, b] = R.caps;
+    flick(R, R.T.startDir + Math.PI / 2, 1); // a 1ª bate na 2ª e as duas podem sair
+    settle(R);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(CAP.r * 2 - 0.01);
   });
   it('batida: a tampinha parada é empurrada e quem bateu perde velocidade', () => {
     const def = { ...TRACKS[0], width: 400, patches: [], stones: [] };

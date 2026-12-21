@@ -3,6 +3,7 @@
 // entram as tampinhas, a mira e os efeitos.
 import { SURFACES } from './tracks.js';
 import { pointAt } from './track.js';
+import { checkpointsFor } from './race.js';
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
 export const cam = { x: 0, y: 0, z: 30, w: 0, h: 0, dpr: 1 };
@@ -90,6 +91,23 @@ function bake(T) {
     c.restore();
   }
   c.globalAlpha = 1;
+  // bandeirinhas (pontos de controle): linha tracejada de giz e bandeira
+  checkpointsFor(T).forEach((q, k) => {
+    c.save(); c.translate(q.x, q.y); c.rotate(q.a);
+    c.strokeStyle = S.chalk; c.lineWidth = 0.12; c.setLineDash([0.35, 0.3]); c.globalAlpha = 0.8;
+    c.beginPath(); c.moveTo(0, -T.def.width / 2); c.lineTo(0, T.def.width / 2); c.stroke();
+    c.setLineDash([]); c.globalAlpha = 1;
+    const fy = -T.def.width / 2 - 0.2;
+    c.strokeStyle = '#1f2937'; c.lineWidth = 0.1;
+    c.beginPath(); c.moveTo(0, fy); c.lineTo(0, fy - 1.3); c.stroke();
+    c.fillStyle = '#ef4444'; c.beginPath(); c.moveTo(0, fy - 1.3); c.lineTo(0.9, fy - 1.05); c.lineTo(0, fy - 0.8); c.fill();
+    c.rotate(-q.a);
+    c.fillStyle = '#fff'; c.font = 'bold 0.7px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 0.15; c.strokeStyle = '#111';
+    const tx = Math.cos(q.a) * 0 - Math.sin(q.a) * (fy - 1.9), ty = Math.sin(q.a) * 0 + Math.cos(q.a) * (fy - 1.9);
+    c.strokeText(String(k + 1), tx, ty); c.fillText(String(k + 1), tx, ty);
+    c.restore();
+  });
   // largada/chegada quadriculada
   const p0 = pointAt(T, 0);
   c.save(); c.translate(p0.x, p0.y); c.rotate(p0.a);

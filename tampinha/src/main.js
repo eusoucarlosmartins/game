@@ -209,7 +209,8 @@ function react(R) {
     if (e.e === 'hit') { play('hit'); fx.push({ kind: 'dust', x: /** @type {number} */ (e.x), y: /** @type {number} */ (e.y), age: 0, life: 0.5 }); }
     else if (e.e === 'stone') { play('stone'); fx.push({ kind: 'dust', x: /** @type {number} */ (e.x), y: /** @type {number} */ (e.y), age: 0, life: 0.5 }); }
     else if (e.e === 'out' && cap) { play('out'); fx.push({ kind: 'text', x: /** @type {number} */ (e.x), y: /** @type {number} */ (e.y), age: 0, life: 1.4, text: 'Saiu! 😱', color: '#f87171' }); if (navigator.vibrate) navigator.vibrate(100); }
-    else if (e.e === 'back' && cap) { play('back'); toast(`${cap.emblem} ${cap.name} saiu da pista e voltou para onde estava.`); }
+    else if (e.e === 'back' && cap) { play('back'); toast(cap.cpN ? `${cap.emblem} ${cap.name} saiu da pista e voltou para a bandeirinha ${cap.cpN % (R.checkpoints.length + 1) || 'da largada'} 🚩` : `${cap.emblem} ${cap.name} saiu da pista e voltou para a largada.`, 2400); }
+    else if (e.e === 'checkpoint' && cap) { play('perfect'); toast(`🚩 ${cap.emblem} ${cap.name} passou a bandeirinha ${cap.cpN % (R.checkpoints.length + 1) || 'da largada'}!`); }
     else if (e.e === 'turn') { play('turn'); newTurn(); }
     else if (e.e === 'end') { play('finish'); setTimeout(endScreen, 1200); }
   }
@@ -297,7 +298,8 @@ window.addEventListener('resize', resize);
 resize();
 // se a página ficar com zoom durante a corrida, desfaz
 window.visualViewport?.addEventListener('resize', () => {
-  if (race && (window.visualViewport?.scale || 1) > 1.01) resetZoom();
+  const typing = /** @type {HTMLElement | null} */ (document.activeElement)?.closest?.('input, select');
+  if (!typing && (window.visualViewport?.scale || 1) > 1.01) resetZoom();
 });
 
 let last = performance.now();
@@ -354,7 +356,7 @@ document.addEventListener('touchend', (e) => {
 }, { passive: false });
 $('btnGo').addEventListener('click', () => { play('click'); startRace(); });
 $('btnAgain').addEventListener('click', () => { play('click'); startRace(); });
-$('btnSetup').addEventListener('click', () => { renderSetup(); show('scrTitle'); });
+$('btnSetup').addEventListener('click', () => { resetZoom(); renderSetup(); show('scrTitle'); });
 $('btnMenu').addEventListener('click', () => {
   const m = $('modal');
   $('modalBody').innerHTML = '<h2>Pausa</h2><button type="button" class="big" id="mGo">▶ Continuar</button><button type="button" class="big" id="mRe" style="background:#2563eb;box-shadow:0 6px 0 #1e40af">↺ Recomeçar</button><button type="button" class="link" id="mOut">Trocar pista ou jogadores</button><br><button type="button" class="link" id="mSnd"></button>';
