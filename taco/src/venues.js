@@ -33,7 +33,7 @@ export const GROUNDS = {
 /** @type {Venue[]} */
 export const VENUES = [
   {
-    id: 'quintal', name: 'Quintal', emoji: '🏡', ground: 'grama', L: 9, W: 16, D: 7, hit: 0.72,
+    id: 'quintal', name: 'Quintal', emoji: '🏡', ground: 'grama', L: 9, W: 22, D: 12, hit: 0.8,
     desc: 'Grama, muro alto e o varal da mãe. Cuidado com o vaso!',
     sides: {
       left: { kind: 'wall', h: 3.2 }, right: { kind: 'wall', h: 3.2 },
@@ -41,10 +41,10 @@ export const VENUES = [
       bottom: { kind: 'wall', h: 1.2 },
     },
     obstacles: [
-      { id: 'vaso', name: 'Vaso', emoji: '🪴', x: -6, y: 13, r: 0.45, z: 0.8, effect: 'penalty', pts: 2, say: 'Quebrou o vaso da mãe! −2' },
-      { id: 'varal', name: 'Varal', emoji: '👕', x: 2, y: 13.5, w: 9, h: 0.25, z: 2.3, zMin: 1.5, effect: 'stuck', say: 'Ficou presa no varal!' },
-      { id: 'casinha', name: 'Casinha do cachorro', emoji: '🐶', x: 6, y: -4, w: 1.6, h: 1.3, z: 1.1, effect: 'bounce' },
-      { id: 'balde', name: 'Balde', emoji: '🪣', x: -5, y: 4.5, r: 0.3, z: 0.4, effect: 'bonus', pts: 2, say: 'Acertou o balde! +2' },
+      { id: 'vaso', name: 'Vaso', emoji: '🪴', x: -8, y: 17, r: 0.45, z: 0.8, effect: 'penalty', pts: 2, say: 'Quebrou o vaso da mãe! −2' },
+      { id: 'varal', name: 'Varal', emoji: '👕', x: 3, y: 16, w: 10, h: 0.25, z: 2.3, zMin: 1.5, effect: 'stuck', say: 'Ficou presa no varal!' },
+      { id: 'casinha', name: 'Casinha do cachorro', emoji: '🐶', x: 8, y: -7, w: 1.6, h: 1.3, z: 1.1, effect: 'bounce' },
+      { id: 'balde', name: 'Balde', emoji: '🪣', x: -7, y: 5, r: 0.3, z: 0.4, effect: 'bonus', pts: 2, say: 'Acertou o balde! +2' },
     ],
   },
   {

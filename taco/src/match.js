@@ -56,7 +56,7 @@ export function newMatch(venueId, teams, rules = {}, seed = 1) {
     pitch: { tIdeal: 0, t: 0, swingT: /** @type {number | null} */ (null), effect: 'reta', contact: { x: 0, y: 0, z: 0 }, done: false, quality: '', hard: 1, fire: false },
     run: { crossing: false, ct: 0, crossings: 0, side: 0 },
     fielders: [{ x: 0, y: 0, home: 0 }, { x: 0, y: 0, home: 1 }],
-    owner: -1, pickT: 0, used: /** @type {Set<string>} */ (new Set()), thrown: /** @type {null | { base: 0 | 1, t: number, T: number, x0: number, y0: number }} */ (null),
+    owner: -1, pickT: 0, used: /** @type {Set<string>} */ (new Set()), thrown: /** @type {null | { base: 0 | 1, t: number, T: number, x0: number, y0: number, miss?: boolean }} */ (null),
     stats: [{ hits: 0, crosses: 0, outs: 0 }, { hits: 0, crosses: 0, outs: 0 }],
     /** @type {{ e: string, team?: number, pts?: number, say?: string, x?: number, y?: number, q?: string }[]} */
     events: [],
@@ -139,7 +139,7 @@ export function cross(m) {
 }
 
 /** Tempo de uma cruzada. @param {Match} m */
-export const crossTime = (m) => m.V.L / (4.6 * m.teams[m.bat].gear.run) + 0.4;
+export const crossTime = (m) => m.V.L / (5.2 * m.teams[m.bat].gear.run) + 0.3;
 
 /** Física da bola no ar (com curva no arremesso). @param {Match} m @param {any} b @param {number} dt @param {boolean} pitching */
 function flyStep(m, b, dt, pitching) {
@@ -325,7 +325,7 @@ export function predict(m, T) {
 /** Quem pega a bola corre até ela; o outro fica na base esperando. @param {Match} m @param {number} dt */
 function fielding(m, dt) {
   const team = m.teams[bowlTeam(m)];
-  const speed = 6.4 * team.gear.glove ** 0.3 * (m.fieldMul || 1);
+  const speed = 5.7 * team.gear.glove ** 0.3 * (m.fieldMul || 1);
   const b = m.ball;
   if (m.owner < 0 && !m.thrown) {
     // escolhe quem chega primeiro na bola (olhando para onde ela vai)
@@ -359,7 +359,7 @@ function fielding(m, dt) {
       b.bounced = true; // escapou da mão
       b.vx *= 0.3; b.vy *= 0.3;
     }
-    if ((b.z < 0.35 && Math.hypot(b.vx, b.vy) < 10 && d < 0.7) || (b.still && d < 0.7)) { m.owner = best; m.pickT = 0.25; }
+    if ((b.z < 0.35 && Math.hypot(b.vx, b.vy) < 10 && d < 0.7) || (b.still && d < 0.7)) { m.owner = best; m.pickT = 0.35; }
     return;
   }
   if (m.owner >= 0) {
@@ -370,7 +370,9 @@ function fielding(m, dt) {
     if (m.pickT <= 0) {
       const base = /** @type {0 | 1} */ (Math.abs(f.y - baseY(m, 0)) < Math.abs(f.y - baseY(m, 1)) ? 0 : 1);
       const dist = Math.hypot(f.x, f.y - baseY(m, base));
-      m.thrown = { base, t: 0, T: 0.15 + dist / (19 * team.gear.arm), x0: f.x, y0: f.y };
+      // de longe, às vezes erra a casinha (a bola passa e a jogada continua)
+      const miss = dist > 6 && m.rnd() < Math.min(0.45, (dist - 6) / 30) / team.gear.arm;
+      m.thrown = { base, t: 0, T: 0.2 + dist / (17 * team.gear.arm), x0: f.x, y0: f.y, miss };
       m.owner = -1;
       m.events.push({ e: 'return', team: bowlTeam(m) });
     }
@@ -381,6 +383,14 @@ function fielding(m, dt) {
     th.t += dt;
     const k = Math.min(1, th.t / th.T);
     b.x = th.x0 * (1 - k); b.y = th.y0 + (baseY(m, th.base) - th.y0) * k; b.z = 1 + Math.sin(k * Math.PI) * 1.5;
+    if (k >= 1 && th.miss) {
+      // errou a casinha: a bola passa direto e rola; a jogada continua
+      const dx = -th.x0, dy = baseY(m, th.base) - th.y0, d = Math.hypot(dx, dy) || 1;
+      Object.assign(b, { x: 0.6 * Math.sign(m.rnd() - 0.5), y: baseY(m, th.base), z: 0.3, vx: (dx / d) * 7, vy: (dy / d) * 7, vz: 0, bounced: true, rolling: true, still: false });
+      m.thrown = null;
+      m.events.push({ e: 'overthrow', x: b.x, y: b.y });
+      return;
+    }
     if (k >= 1) {
       // a bola chegou na casinha: se alguém está no meio da cruzada, derrubou!
       if (m.run.crossing) { m.events.push({ e: 'runout', team: bowlTeam(m) }); endPlay(m, 'Derrubou a casinha na corrida! Troca!', true); }
@@ -486,7 +496,7 @@ function nextPitch(m) {
 export function crossIsSafe(m, mul = 1.1) {
   const c = /** @type {Match} */ ({
     ...m, ball: { ...m.ball }, fielders: m.fielders.map((f) => ({ ...f })), run: { ...m.run },
-    thrown: m.thrown && { ...m.thrown }, score: /** @type {[number, number]} */ ([...m.score]), events: [], rnd: () => 0.99,
+    thrown: m.thrown && { ...m.thrown, miss: false }, score: /** @type {[number, number]} */ ([...m.score]), events: [], rnd: () => 0.99,
     used: new Set(m.used), fieldMul: mul, stats: m.stats.map((q) => ({ ...q })),
   });
   const before = c.run.crossings;

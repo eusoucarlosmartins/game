@@ -1,6 +1,6 @@
 // main.js — telas, controles (arremesso, rebatida, corrida), computador e modos.
 import { VENUES, VENUE_BY_ID, GROUNDS } from './venues.js';
-import { newMatch, throwBall, swing, cross, step, rng, crossTime, baseY } from './match.js';
+import { newMatch, throwBall, swing, cross, step, rng, crossTime, baseY, crossIsSafe } from './match.js';
 import { cpuThrow, cpuSwingTime, cpuShouldCross, LEVELS } from './cpu.js';
 import { GEAR, MAX_LEVEL, gearCost, gearOf, game, GAMES, reward, stars as starCount, newCup, myPair, closeRound, ROUND_NAMES } from './career.js';
 import { render, layout, toWorld } from './render.js';
@@ -105,10 +105,12 @@ function controls() {
     else { btn.textContent = '…'; btn.disabled = true; $('hint').textContent = 'Lá vai!'; }
   } else if (m.phase === 'play') {
     if (batHuman) {
-      btn.className = 'act run';
-      btn.textContent = m.run.crossing ? '🏃 Cruzando…' : '🏃 CRUZAR! (+2)';
+      // mostra se dá tempo (testa a cruzada numa cópia da jogada)
+      const safe = !m.run.crossing && !m.thrown && m.owner < 0 && crossIsSafe(m, 1);
+      btn.className = `act run${safe || m.run.crossing ? '' : ' risky'}`;
+      btn.textContent = m.run.crossing ? '🏃 Cruzando…' : safe ? '🏃 CRUZAR! ✅ dá tempo' : '🏃 CRUZAR? ⚠️ arriscado';
       btn.disabled = m.run.crossing || !!m.thrown;
-      $('hint').textContent = m.run.crossing ? 'Corre, corre!' : m.owner >= 0 || m.thrown ? 'Pegaram a bola! Melhor parar.' : 'Dá tempo de cruzar? Cada cruzada vale 2.';
+      $('hint').textContent = m.run.crossing ? 'Corre, corre!' : m.owner >= 0 || m.thrown ? 'Pegaram a bola! Melhor parar.' : 'Cada cruzada vale 2. Se a bola voltar na casinha no meio da corrida, troca!';
     } else { btn.textContent = '🧤 Pega!'; btn.disabled = true; $('hint').textContent = 'Seus jogadores correm atrás da bola…'; }
   } else { btn.textContent = '…'; btn.disabled = true; }
 }

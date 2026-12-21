@@ -134,9 +134,15 @@ export function render(c, m, o) {
   const tY = baseY(m, m.toward), dir = m.toward === 0 ? 1 : -1;
   let fx = 0, fy = tY + dir * (V.L * 0.42), s = Math.min(cam.w / 9, (cam.h - 230) / (V.L + 4.5));
   if (o.follow && (m.phase === 'play' || m.phase === 'dead')) {
-    fx = m.ball.x * 0.7; fy = m.ball.y * 0.7 + (V.L / 2) * 0.3;
-    const d = Math.hypot(m.ball.x, m.ball.y - V.L / 2);
-    s = Math.max(cam.w / 40, Math.min(s, (Math.min(cam.w, cam.h - 200) / 2) / (d + 6)));
+    // enquadra a bola, as duas casinhas e quem corre atrás dela
+    const pts = [{ x: m.ball.x, y: m.ball.y }, { x: 0, y: 0 }, { x: 0, y: V.L }, ...m.fielders];
+    const x0 = Math.min(...pts.map((p) => p.x)) - 2.5, x1 = Math.max(...pts.map((p) => p.x)) + 2.5;
+    const y0 = Math.min(...pts.map((p) => p.y)) - 2.5, y1 = Math.max(...pts.map((p) => p.y)) + 2.5;
+    fx = (x0 + x1) / 2; fy = (y0 + y1) / 2;
+    const availH = cam.h - 230, availW = cam.w - 16;
+    s = Math.max(6, Math.min(s, availW / (x1 - x0), availH / (y1 - y0)));
+    // a área livre fica entre a barra de cima (~80px) e os botões (~150px): desloca um pouco
+    fy += (cam.flip * (150 - 80) / 2) / s * 0;
   }
   const k = o.dt > 0 ? 1 - Math.exp(-o.dt * 4) : 1;
   cam.x += (fx - cam.x) * k; cam.y += (fy - cam.y) * k; cam.s += (s - cam.s) * k;
