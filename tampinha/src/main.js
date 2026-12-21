@@ -260,9 +260,21 @@ function react(R) {
       if (camp.stage && camp.st && camp.st.kind === 'relogio' && R.caps[0].shots >= camp.st.maxShots) { R.phase = 'end'; play('out'); setTimeout(endScreen, 900); continue; }
       play('turn'); newTurn();
     }
+    else if (e.e === 'finish' && cap) {
+      const left = R.caps.filter((q, k) => !q.done && k > /** @type {number} */ (e.i)).length;
+      toast(left ? `🏁 ${cap.emblem} ${cap.name} cruzou a chegada! Quem ainda não jogou nesta rodada joga: se também cruzar, vence quem passar MAIS da linha.` : `🏁 ${cap.emblem} ${cap.name} cruzou a chegada!`, 4200);
+    }
     else if (e.e === 'end') { play('finish'); setTimeout(endScreen, 1200); }
   }
   R.events.length = 0;
+}
+
+/** Quando mais de um cruzou na mesma rodada, explica quem passou mais da linha. @param {import('./race.js').Race} R */
+function finishNote(R) {
+  const g = goal(R);
+  const done = R.caps.filter((c) => c.done).sort((a, b) => b.progress - a.progress);
+  if (done.length < 2) return '';
+  return `Mais de um cruzou na mesma rodada; vence quem passou mais da linha: ${done.map((c) => `${c.emblem} ${c.name} +${(c.progress - g).toFixed(1)}`).join(' · ')}`;
 }
 
 function endScreen() {
@@ -271,7 +283,9 @@ function endScreen() {
   if (champ.active) { champEnd(R); return; }
   if (camp.stage) { campEnd(R); return; }
   $('btnEndShop').classList.add('hidden');
-  $('earn').classList.add('hidden');
+  const note = finishNote(R);
+  $('earn').classList.toggle('hidden', !note);
+  $('earn').textContent = note;
   $('btnNextStage').classList.add('hidden');
   $('btnAgain').textContent = '🔁 Correr de novo';
   $('btnSetup').textContent = 'Trocar pista ou jogadores';
@@ -472,6 +486,8 @@ function campEnd(R) {
   const line = (/** @type {string} */ t) => { const d = document.createElement('div'); d.textContent = t; earn.appendChild(d); };
   line(`${'★'.repeat(res.stars)}${'☆'.repeat(3 - res.stars)}  ·  ${me.shots} petelecos (meta: ${st.par})${me.outs ? ` · saiu ${me.outs}x` : ' · sem sair!'}`);
   line(`🪙 +${res.coins}${old ? ' (fase repetida: metade)' : ''}${res.bonus ? `  ·  bônus de estrelas +${res.bonus}` : ''}`);
+  const fnote = finishNote(R);
+  if (fnote) line(fnote);
   const tot = document.createElement('b'); tot.textContent = `Total: 🪙 ${camp.save.coins}`; earn.appendChild(tot);
   $('btnNextStage').classList.toggle('hidden', !won || st.n >= STAGES);
   $('btnEndShop').classList.remove('hidden');
@@ -570,7 +586,7 @@ function champEnd(R) {
   const end = finished(C);
   const T = table(C);
   $('tblTitle').textContent = end ? `🏆 ${C.drivers[T[0].i].emblem} ${C.drivers[T[0].i].name} é o campeão!` : `Corrida ${C.done} de ${C.races.length}`;
-  $('tblSub').textContent = end ? `Fim do campeonato · ${T[0].d.points} pontos` : trackName;
+  $('tblSub').textContent = (end ? `Fim do campeonato · ${T[0].d.points} pontos` : trackName) + (finishNote(R) ? ` · ${finishNote(R)}` : '');
   const list = $('tblRace');
   list.innerHTML = '';
   order.forEach((d, k) => {
@@ -701,6 +717,8 @@ function endReplay(R) {
   replay = null;
   $('replay').classList.add('hidden');
   finishReview(R);
+  // já passa a vez e zera a barra (o toque que pulou o replay não conta como peteleco)
+  react(R);
 }
 /** A corrida como estava no instante do replay. @param {import('./race.js').Race} R */
 function replayView(R) {
@@ -789,8 +807,10 @@ function frame(/** @type {number} */ now) {
   if (race && !$('hud').classList.contains('hidden') && $('modal').classList.contains('hidden')) {
     const R = race;
     if (R.phase === 'aim') {
+      // só lança sozinho se a agulha passou do ponto AGORA (não reaproveita a barra da jogada anterior)
+      const before = meter.phase;
       updateMeter(meter, dt);
-      if (meter.phase === 'done') fire(); // a agulha passou do ponto
+      if (before === 'accuracy' && meter.phase === 'done') fire();
       cpuThink(dt);
     } else if (R.phase === 'review') {
       replayFrame(R, dt);
