@@ -469,7 +469,7 @@ function mpMessage(msg) {
     else if (msg.t === 'ans' && mp.match) answer(mp.match, guestSide(), msg.door | 0, !!msg.ok);
     else if (msg.t === 'again') { mp.again.them = true; if (!mp.again.me) toast('O outro jogador quer revanche!'); mpRematch(); }
   } else {
-    if (msg.t === 'welcome' || msg.t === 'new') { mp.names = [msg.hostName, myName()]; mpStart(msg.seed, msg.hostRole); }
+    if (msg.t === 'welcome' || msg.t === 'new') { mp.names = [String(msg.hostName || 'Jogador').slice(0, 12), myName()]; mpStart(msg.seed, msg.hostRole); }
     else if (msg.t === 's' && mp.match) {
       mp.snap = msg.s;
       if (msg.s.ph === 'end') { mp.match.phase = 'end'; mp.match.winner = msg.s.w; mp.match.why = msg.s.y; }

@@ -422,11 +422,11 @@ const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>'
 export function renderSlots(list, currentId, max) {
   $('slotCount').textContent = list.length ? `(${list.length}/${max})` : '';
   $('slotList').innerHTML = list.length ? list.map((s) => `
-    <div class="slot-card${s.id === currentId ? ' current' : ''}" data-slot="${s.id}">
-      <div class="slot-thumb">${s.thumb ? `<img src="${s.thumb}" alt="">` : '🏙️'}</div>
+    <div class="slot-card${s.id === currentId ? ' current' : ''}" data-slot="${esc(String(s.id))}">
+      <div class="slot-thumb">${s.thumb && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s.thumb) ? `<img src="${s.thumb}" alt="">` : '🏙️'}</div>
       <div class="slot-info">
         <div class="slot-name">${esc(s.name)}${s.id === currentId ? ' <span class="slot-tag">aberta</span>' : ''}</div>
-        <div class="slot-meta">${MODE_NAME[s.mode] || ''}${s.size && s.size !== 'medium' ? ` · ${SIZE_BY_ID[s.size]?.name.toLowerCase()}` : ''} · semana ${s.week} · ${s.pop} hab · ${s.sales} vendas</div>
+        <div class="slot-meta">${MODE_NAME[s.mode] || ''}${s.size && s.size !== 'medium' ? ` · ${SIZE_BY_ID[s.size]?.name.toLowerCase()}` : ''} · semana ${Number(s.week) || 0} · ${Number(s.pop) || 0} hab · ${Number(s.sales) || 0} vendas</div>
         <div class="slot-meta">salva ${ago(s.savedAt)}</div>
       </div>
       <div class="slot-btns">

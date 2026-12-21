@@ -131,6 +131,22 @@ export function exportSlot(id) {
   return JSON.stringify({ app: 'traffic-architect', meta: { ...s, thumb: s.thumb }, data: d });
 }
 
+/**
+ * Arquivo vindo de fora pode ter qualquer coisa: só aceita os campos que o
+ * jogo conhece, com o tipo certo (texto curto, números, miniatura PNG).
+ * Evita que um arquivo malicioso injete código na lista de cidades.
+ * @param {any} m @returns {Omit<SlotMeta, 'id' | 'savedAt'>}
+ */
+export function cleanMeta(m) {
+  const word = (/** @type {any} */ v) => (typeof v === 'string' && /^[a-z0-9-]{0,40}$/i.test(v) ? v : '');
+  const num = (/** @type {any} */ v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
+  const thumb = typeof m.thumb === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(m.thumb) && m.thumb.length < 200000 ? m.thumb : '';
+  return /** @type {any} */ ({
+    name: String(m.name || 'Cidade importada').slice(0, 40), mode: word(m.mode), map: word(m.map), scenarioId: word(m.scenarioId),
+    size: word(m.size) || undefined, week: num(m.week), pop: num(m.pop), sales: num(m.sales), thumb,
+  });
+}
+
 /** @param {string} text @returns {{ ok: true, id: string } | { ok: false, reason: 'invalid' | 'full' | 'storage' }} */
 export function importSlot(text) {
   let f;
@@ -140,7 +156,7 @@ export function importSlot(text) {
   if (list.length >= MAX_SLOTS) return { ok: false, reason: 'full' };
   const id = newId();
   if (!write(DATA_PREFIX + id, f.data)) return { ok: false, reason: 'storage' };
-  writeIndex([...list, { ...f.meta, id, name: String(f.meta.name || 'Cidade importada').slice(0, 40), savedAt: Date.now() }]);
+  writeIndex([...list, { ...cleanMeta(f.meta), id, savedAt: Date.now() }]);
   return { ok: true, id };
 }
 

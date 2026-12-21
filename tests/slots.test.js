@@ -83,3 +83,23 @@ describe('vários saves', () => {
     expect(saveSlot().ok).toBe(false);
   });
 });
+
+describe('segurança: arquivo importado malicioso', () => {
+  it('campos estranhos não entram na lista (sem código injetado)', async () => {
+    const { cleanMeta } = await import('../src/slots.js');
+    const bad = cleanMeta({
+      name: '<img src=x onerror=alert(1)>', mode: '"><script>alert(1)</script>', map: 'rio',
+      week: '1<b>', pop: 'x', sales: 5, thumb: '"><img src=x onerror=alert(1)>', size: 'medium', extra: 'javascript:alert(1)',
+    });
+    expect(bad.thumb).toBe('');
+    expect(bad.mode).toBe('');
+    expect(bad.week).toBe(0);
+    expect(bad.pop).toBe(0);
+    expect(bad.sales).toBe(5);
+    expect(/** @type {any} */ (bad).extra).toBeUndefined();
+    expect(bad.name.length).toBeLessThanOrEqual(40); // o nome é mostrado escapado
+    const ok = cleanMeta({ name: 'Minha', mode: 'career', map: 'rio', thumb: 'data:image/png;base64,iVBORw0KGgo=', week: 3 });
+    expect(ok.thumb).toContain('data:image/png;base64,');
+    expect(ok.week).toBe(3);
+  });
+});
