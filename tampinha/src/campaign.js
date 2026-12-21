@@ -119,7 +119,8 @@ const cache = new Map();
 /** Tacadas esperadas para uma boa volta (para as estrelas). @param {import('./tracks.js').TrackDef} def */
 export function parShots(def) {
   const T = buildTrack(def);
-  const per = { asfalto: 14, barro: 10.5, grama: 8, lama: 5 }[def.surface];
+  // distância de um peteleco BOM de uma pessoa (não do computador perfeito)
+  const per = { asfalto: 9, barro: 7, grama: 5.5, lama: 3.5, areia: 4.5, cascalho: 6, neve: 10 }[def.surface] || 7;
   const mud = (def.patches || []).filter((p) => p.surface === 'lama').length * 0.6;
   const mix = (def.segments || []).reduce((t, g) => t + ((g.to - g.from + 1) % 1) * 3, 0);
   const up = (def.slopes || []).filter((g) => g.grade > 0).length * 0.8;

@@ -51,7 +51,7 @@ describe('oficina', () => {
     const def = { ...stage(1).def, width: 400, patches: [], stones: [] };
     const push = (heavy) => {
       const R = newRace(def, [{ name: 'a', color: '#f00', emblem: '⭐', mass: heavy ? 1.75 : 1 }, { name: 'b', color: '#00f', emblem: '⭐' }]);
-      Object.assign(R.caps[0], { x: 0, y: 0 }); Object.assign(R.caps[1], { x: 3, y: 0 });
+      Object.assign(R.caps[0], { x: 0, y: 0, progress: 10 }); Object.assign(R.caps[1], { x: 3, y: 0, progress: 13 });
       flick(R, 0, 0.5);
       for (let k = 0; k < 900 && R.phase === 'moving'; k++) step(R, 1 / 60);
       return R.caps[1].x - 3;

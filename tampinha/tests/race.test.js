@@ -118,7 +118,7 @@ describe('física', () => {
     const def = { ...TRACKS[0], width: 400, patches: [], stones: [] };
     const R = newRace(def, racers(2));
     const [a, b] = R.caps;
-    Object.assign(a, { x: 0, y: 0 }); Object.assign(b, { x: 3, y: 0 });
+    Object.assign(a, { x: 0, y: 0, progress: 10 }); Object.assign(b, { x: 3, y: 0, progress: 13 });
     flick(R, 0, 0.5);
     settle(R);
     expect(b.x).toBeGreaterThan(4);
@@ -293,5 +293,23 @@ describe('efeito (curva) pela posição no verde', () => {
     expect(left.side).toBeLessThan(-1); // y para cima = esquerda de quem vai para a direita
     expect(right.side).toBeGreaterThan(1);
     expect(left.fwd).toBeGreaterThan(straight.fwd * 0.8);
+  });
+});
+
+describe('largada', () => {
+  it('6 tampinhas largam sem se encostar, em todas as pistas', () => {
+    for (const def of TRACKS) {
+      const R = newRace(def, racers(6));
+      for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {
+        const a = R.caps[i], b = R.caps[j];
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1.2);
+      }
+    }
+  });
+  it('na área da largada a tampinha passa pela outra sem bater', () => {
+    const R = newRace({ ...TRACKS[0], patches: [], stones: [] }, racers(2));
+    flick(R, R.caps[0].from ? Math.atan2(R.caps[1].y - R.caps[0].y, R.caps[1].x - R.caps[0].x) : 0, 0.4);
+    settle(R);
+    expect(R.events.some((e) => e.e === 'hit')).toBe(false);
   });
 });

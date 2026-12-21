@@ -5,6 +5,8 @@
 import { buildTrack, nearest, nearestNear, surfaceAt, gradeAt, pointAt, deltaS } from './track.js';
 
 export const CAP = { r: 0.5, vmax: 10, stop: 0.06, bounce: 0.85, stoneBounce: 0.6 };
+/** Até onde (desde a largada) as tampinhas não batem umas nas outras. */
+export const START_ZONE = 4;
 
 /** Números aleatórios com semente. @param {number} seed */
 export function rng(seed) {
@@ -33,21 +35,21 @@ export function newRace(def, racers, seed = 1) {
   const n = racers.length;
   // grid de largada: fileiras atravessadas na pista; quem larga atrás tem um
   // pouquinho mais de caminho (como numa corrida de verdade)
-  const perRow = Math.max(1, Math.min(n, Math.floor((T.def.width - 0.5) / 1.15)));
+  const perRow = Math.max(1, Math.min(n, Math.floor((T.def.width - 0.5) / 1.45)));
   const s0 = nearest(T, start.x, start.y).s;
   /** @type {{x:number,y:number}[]} */
   const placed = [];
   /** @type {Cap[]} */
   const caps = racers.map((r, i) => {
     const row = Math.floor(i / perRow), inRow = Math.min(perRow, n - row * perRow), col = i % perRow;
-    const off = (col - (inRow - 1) / 2) * 1.15 + (row % 2 ? 0.3 : 0);
+    const off = (col - (inRow - 1) / 2) * 1.45 + (row % 2 ? 0.35 : 0);
     // fileiras de trás seguem a curva da pista (não saem dela na largada);
     // se encostar em alguém (curva fechada), recua mais um pouco
-    let back = 0.3 + row * 1.45, x = 0, y = 0;
+    let back = 0.3 + row * 1.9, x = 0, y = 0;
     for (let k = 0; k < 20; k++, back += 0.25) {
       const P = pointAt(T, s0 - back);
       x = P.x - Math.sin(P.a) * off; y = P.y + Math.cos(P.a) * off;
-      if (placed.every((q) => Math.hypot(q.x - x, q.y - y) >= CAP.r * 2.1)) break;
+      if (placed.every((q) => Math.hypot(q.x - x, q.y - y) >= CAP.r * 2.6)) break;
     }
     placed.push({ x, y });
     const s = nearest(T, x, y).s;
@@ -226,7 +228,8 @@ export function step(R, dt) {
     for (const c of R.caps) if (!c.out) slide(R, c, h);
     for (let i = 0; i < R.caps.length; i++) for (let j = i + 1; j < R.caps.length; j++) {
       const a = R.caps[i], b = R.caps[j];
-      if (!a.out && !b.out && !a.done && !b.done && !a.air && !b.air) collide(R, a, b);
+      // na área da largada ninguém bate (todo mundo sai junto, sem se atrapalhar)
+      if (!a.out && !b.out && !a.done && !b.done && !a.air && !b.air && !(a.progress < START_ZONE && b.progress < START_ZONE)) collide(R, a, b);
     }
     for (const c of R.caps) { if (!c.out) { if (!c.air) stones(R, c); track(R, c); } }
   }
