@@ -10,7 +10,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)); overflow-y: auto; touch-action: pan-y;
   background: repeating-linear-gradient(90deg, rgba(0,0,0,0.05) 0 2px, transparent 2px 90px), repeating-linear-gradient(0deg, rgba(0,0,0,0.05) 0 2px, transparent 2px 90px), #9ca3af;
 }
-.card { width: min(500px, 100%); background: var(--card); border-radius: 24px; padding: 22px 18px; box-shadow: 0 16px 40px rgba(0,0,0,0.35); text-align: center; position: relative; margin: auto; }
+.card { width: min(500px, 100%); overflow: hidden; background: var(--card); border-radius: 24px; padding: 22px 18px; box-shadow: 0 16px 40px rgba(0,0,0,0.35); text-align: center; position: relative; margin: auto; }
 .back { position: absolute; left: 14px; top: 12px; color: var(--muted); font-weight: 700; text-decoration: none; }
 .title-caps { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
 .title-caps i { font-style: normal; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 1.6rem; background: radial-gradient(circle, #fff 0 60%, var(--c) 61%); border: 3px dashed rgba(0,0,0,0.2); animation: spin 6s linear infinite; }
@@ -22,11 +22,12 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 h3 { text-align: left; margin: 16px 0 6px; font-size: 1.15rem; }
 h2 { font-size: 1.8rem; }
 .players { display: grid; gap: 8px; }
-.pl { display: flex; align-items: center; gap: 8px; background: #fef3c7; border-radius: 14px; padding: 6px 8px; }
+.pl { display: grid; grid-template-columns: 46px minmax(0, 1fr) minmax(0, 118px); align-items: center; gap: 8px; background: #fef3c7; border-radius: 14px; padding: 6px 8px; }
 .pl.off { opacity: 0.55; }
 .pl .cap { width: 46px; height: 46px; border-radius: 50%; border: 0; font-size: 1.4rem; background: radial-gradient(circle, #fff 0 58%, var(--c) 60%); cursor: pointer; flex: none; box-shadow: 0 3px 0 rgba(0,0,0,0.2); }
-.pl input { flex: 1; min-width: 0; border: 2px solid #e7e5e4; border-radius: 10px; padding: 6px 8px; font: inherit; font-weight: 700; user-select: text; -webkit-user-select: text; }
-.pl select { border: 0; border-radius: 10px; padding: 6px; font: inherit; font-weight: 700; background: #fff; }
+/* 16px: no iPhone, campo com letra menor faz a página dar zoom ao tocar */
+.pl input { width: 100%; min-width: 0; border: 2px solid #e7e5e4; border-radius: 10px; padding: 6px 8px; font: inherit; font-size: 16px; font-weight: 700; user-select: text; -webkit-user-select: text; }
+.pl select { width: 100%; min-width: 0; border: 0; border-radius: 10px; padding: 8px 6px; font: inherit; font-size: 16px; font-weight: 700; background: #fff; color: var(--ink); -webkit-appearance: none; appearance: none; text-overflow: ellipsis; }
 .tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .trk { border: 3px solid transparent; border-radius: 16px; padding: 10px 8px; font: inherit; text-align: left; cursor: pointer; color: #fff; min-height: 96px; box-shadow: 0 4px 0 rgba(0,0,0,0.2); }
 .trk b { display: block; font-size: 1.05rem; line-height: 1.1; }

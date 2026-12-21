@@ -14,7 +14,7 @@ const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
 // ---------- jogadores e pista ----------
 const COLORS = ['#ef4444', '#2563eb', '#16a34a', '#f59e0b', '#a855f7', '#0ea5e9', '#ec4899', '#111827'];
 const EMBLEMS = ['🏎️', '⭐', '⚽', '🚀', '🐯', '🦈', '⚡', '🔥', '🐸', '👑'];
-const TYPES = [['human', '🙂 Pessoa'], ['cpu0', '🤖 Fácil'], ['cpu1', '🤖 Médio'], ['cpu2', '🤖 Difícil'], ['off', '— ninguém']];
+const TYPES = [['human', '🙂 Pessoa'], ['cpu0', '🤖 Fácil'], ['cpu1', '🤖 Médio'], ['cpu2', '🤖 Difícil'], ['off', '✖ Ninguém']];
 const PREFS = 'tampinha-prefs';
 const prefs = (() => {
   const def = {
