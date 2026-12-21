@@ -5,8 +5,12 @@
 
 export const METER = { period: 1.3, back: 1.25, green: 0.06, easyGreen: 0.11, miss: -0.25, maxDev: 0.6 };
 
-export function newMeter(easy = false) {
-  return { phase: /** @type {'idle' | 'power' | 'accuracy' | 'done'} */ ('idle'), t: 0, power: 0, needle: 0, green: easy ? METER.easyGreen : METER.green, dev: 0, hit: '' };
+/**
+ * @param {boolean} [easy] verde maior @param {{ green?: number, needle?: number }} [up] melhorias da oficina
+ */
+export function newMeter(easy = false, up = {}) {
+  const green = Math.max(easy ? METER.easyGreen : METER.green, up.green || 0);
+  return { phase: /** @type {'idle' | 'power' | 'accuracy' | 'done'} */ ('idle'), t: 0, power: 0, needle: 0, green, slow: up.needle || 1, dev: 0, hit: '' };
 }
 /** @typedef {ReturnType<typeof newMeter>} Meter */
 
@@ -18,7 +22,7 @@ export function updateMeter(m, dt) {
     const u = (m.t / METER.period) % 2;
     m.needle = u <= 1 ? u : 2 - u;
   } else if (m.phase === 'accuracy') {
-    m.needle -= dt * METER.back * (0.7 + m.power * 0.9);
+    m.needle -= dt * METER.back * (0.7 + m.power * 0.9) * m.slow;
     if (m.needle <= METER.miss) finish(m, METER.miss); // passou do ponto: sai torto
   }
 }

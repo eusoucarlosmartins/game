@@ -19,10 +19,11 @@ export function rng(seed) {
 }
 
 /**
- * @typedef {{ name: string, color: string, emblem: string, cpu?: number }} Racer
+ * @typedef {{ name: string, color: string, emblem: string, cpu?: number, mass?: number, grip?: number, vmul?: number, skill?: { power: number, aim: number } }} Racer
  * @typedef {{ name: string, color: string, emblem: string, cpu: number, x: number, y: number, vx: number, vy: number,
  *   s: number, progress: number, out: boolean, done: boolean, from: {x:number,y:number,s:number,progress:number},
- *   cp: {x:number,y:number,s:number,progress:number}, cpN: number, shots: number }} Cap
+ *   cp: {x:number,y:number,s:number,progress:number}, cpN: number, shots: number, outs: number,
+ *   mass: number, grip: number, vmul: number, skill?: { power: number, aim: number } }} Cap
  */
 
 /** @param {import('./tracks.js').TrackDef} def @param {Racer[]} racers @param {number} [seed] */
@@ -37,7 +38,9 @@ export function newRace(def, racers, seed = 1) {
     const back = -0.3 - (i % 2) * 0.0;
     const x = start.x + nx * off + Math.cos(start.a) * back, y = start.y + ny * off + Math.sin(start.a) * back;
     const s = nearest(T, x, y).s;
-    return { name: r.name, color: r.color, emblem: r.emblem, cpu: r.cpu || 0, x, y, vx: 0, vy: 0, s, progress: 0, out: false, done: false, from: { x, y, s, progress: 0 }, cp: { x, y, s, progress: 0 }, cpN: 0, shots: 0 };
+    return { name: r.name, color: r.color, emblem: r.emblem, cpu: r.cpu || 0, x, y, vx: 0, vy: 0, s, progress: 0, out: false, done: false, from: { x, y, s, progress: 0 }, cp: { x, y, s, progress: 0 }, cpN: 0, shots: 0, outs: 0,
+      // tampinha melhorada na oficina: mais pesada, com mais aderência, mais forte
+      mass: r.mass || 1, grip: r.grip ?? 1, vmul: r.vmul || 1, skill: r.skill };
   });
   return {
     T, caps, checkpoints: checkpointsFor(T), turn: 0, phase: /** @type {'aim' | 'moving' | 'end'} */ ('aim'), t: 0, rnd: rng(seed),
@@ -84,7 +87,7 @@ export function flick(R, angle, power, dev = 0) {
   for (const c of R.caps) c.from = { x: c.x, y: c.y, s: c.s, progress: c.progress };
   const c = R.caps[R.turn];
   const a = angle + dev;
-  const v = Math.max(0, Math.min(1, power)) * CAP.vmax;
+  const v = Math.max(0, Math.min(1, power)) * CAP.vmax * c.vmul;
   c.vx = Math.cos(a) * v;
   c.vy = Math.sin(a) * v;
   c.shots++;
@@ -100,7 +103,7 @@ function slide(R, c, dt) {
   // atrito de deslizar: freia sempre o mesmo tanto por segundo
   const ns = Math.max(0, sp - surf.friction * dt);
   // piso irregular: a tampinha desvia um pouquinho para os lados
-  const turn = surf.wobble ? (R.rnd() - 0.5) * surf.wobble * dt * 6 * Math.min(1, sp / 3) : 0;
+  const turn = surf.wobble ? (R.rnd() - 0.5) * surf.wobble * c.grip * dt * 6 * Math.min(1, sp / 3) : 0;
   const ang = Math.atan2(c.vy, c.vx) + turn;
   c.vx = Math.cos(ang) * ns;
   c.vy = Math.sin(ang) * ns;
@@ -116,14 +119,16 @@ function collide(R, a, b) {
   const min = CAP.r * 2;
   if (d >= min || d < 1e-6) return;
   const nx = dx / d, ny = dy / d;
-  const push = (min - d) / 2;
-  a.x -= nx * push; a.y -= ny * push;
-  b.x += nx * push; b.y += ny * push;
+  // a mais pesada se mexe menos
+  const ia = 1 / a.mass, ib = 1 / b.mass;
+  const push = (min - d) / (ia + ib);
+  a.x -= nx * push * ia; a.y -= ny * push * ia;
+  b.x += nx * push * ib; b.y += ny * push * ib;
   const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
   if (rel <= 0) return;
-  const j = (rel * (1 + CAP.bounce)) / 2;
-  a.vx -= j * nx; a.vy -= j * ny;
-  b.vx += j * nx; b.vy += j * ny;
+  const j = (rel * (1 + CAP.bounce)) / (ia + ib);
+  a.vx -= j * nx * ia; a.vy -= j * ny * ia;
+  b.vx += j * nx * ib; b.vy += j * ny * ib;
   R.events.push({ e: 'hit', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, v: rel });
 }
 
@@ -191,6 +196,7 @@ function settle(R) {
   // quem saiu volta para a última bandeirinha que passou
   for (const c of R.caps) {
     if (c.out) {
+      c.outs++;
       const p = freeSpot(R, c, { ...pointAt(R.T, c.cp.s), x: c.cp.x, y: c.cp.y });
       Object.assign(c, { x: p.x, y: p.y, s: c.cp.s, progress: c.cp.progress, out: false, vx: 0, vy: 0 });
       R.events.push({ e: 'back', i: R.caps.indexOf(c) });

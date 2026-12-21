@@ -4,6 +4,7 @@ import { newRace, flick, step, standings, goal, rng } from './race.js';
 import { pointAt } from './track.js';
 import { newMeter, updateMeter, tapMeter, METER } from './meter.js';
 import { cpuShot, LEVELS } from './ai.js';
+import { stage, STAGES, WORLD_LIST, UPGRADES, MAX_LEVEL, upgradeCost, upgradeEffects, reward } from './campaign.js';
 import { render, layout, toWorld, cam } from './render.js';
 import { play, unlock, sound } from './sound.js';
 
@@ -91,7 +92,7 @@ let overview = false;
 const rnd = rng(Date.now() % 1e9);
 
 const show = (/** @type {string | null} */ id) => {
-  for (const s of ['scrTitle', 'scrEnd']) $(s).classList.toggle('hidden', s !== id);
+  for (const s of ['scrTitle', 'scrFree', 'scrCamp', 'scrShop', 'scrEnd']) $(s).classList.toggle('hidden', s !== id);
   $('hud').classList.toggle('hidden', id !== null);
   $('shoot').classList.toggle('hidden', id !== null);
 };
@@ -117,6 +118,7 @@ function resetZoom() {
 
 function startRace() {
   resetZoom();
+  camp.stage = 0;
   const active = prefs.players.filter((p) => p.type !== 'off');
   if (!active.length) { toast('Escolha pelo menos um jogador!'); return; }
   const def = TRACKS.find((t) => t.id === prefs.track) || TRACKS[0];
@@ -131,7 +133,8 @@ function startRace() {
 
 function newTurn() {
   if (!race) return;
-  meter = newMeter(!!prefs.easy);
+  const cap0 = race.caps[race.turn];
+  meter = camp.stage && !cap0.cpu ? newMeter(false, upgradeEffects(camp.save.up)) : newMeter(!!prefs.easy);
   const c = race.caps[race.turn];
   const p = pointAt(race.T, c.s + 6);
   aim = Math.atan2(p.y - c.y, p.x - c.x);
@@ -211,7 +214,11 @@ function react(R) {
     else if (e.e === 'out' && cap) { play('out'); fx.push({ kind: 'text', x: /** @type {number} */ (e.x), y: /** @type {number} */ (e.y), age: 0, life: 1.4, text: 'Saiu! 😱', color: '#f87171' }); if (navigator.vibrate) navigator.vibrate(100); }
     else if (e.e === 'back' && cap) { play('back'); toast(cap.cpN ? `${cap.emblem} ${cap.name} saiu da pista e voltou para a bandeirinha ${cap.cpN % (R.checkpoints.length + 1) || 'da largada'} 🚩` : `${cap.emblem} ${cap.name} saiu da pista e voltou para a largada.`, 2400); }
     else if (e.e === 'checkpoint' && cap) { play('perfect'); toast(`🚩 ${cap.emblem} ${cap.name} passou a bandeirinha ${cap.cpN % (R.checkpoints.length + 1) || 'da largada'}!`); }
-    else if (e.e === 'turn') { play('turn'); newTurn(); }
+    else if (e.e === 'turn') {
+      // contra o relógio: acabaram os petelecos
+      if (camp.stage && camp.st && camp.st.kind === 'relogio' && R.caps[0].shots >= camp.st.maxShots) { R.phase = 'end'; play('out'); setTimeout(endScreen, 900); continue; }
+      play('turn'); newTurn();
+    }
     else if (e.e === 'end') { play('finish'); setTimeout(endScreen, 1200); }
   }
   R.events.length = 0;
@@ -220,6 +227,11 @@ function react(R) {
 function endScreen() {
   if (!race) return;
   const R = race;
+  if (camp.stage) { campEnd(R); return; }
+  $('earn').classList.add('hidden');
+  $('btnNextStage').classList.add('hidden');
+  $('btnAgain').textContent = '🔁 Correr de novo';
+  $('btnSetup').textContent = 'Trocar pista ou jogadores';
   const st = standings(R);
   $('endTitle').textContent = `${R.caps[R.winner].emblem} ${R.caps[R.winner].name} venceu!`;
   const list = $('podium');
@@ -235,6 +247,185 @@ function endScreen() {
     /** @type {HTMLElement} */ (li.querySelector('small')).textContent = k === 0 ? `${o.c.shots} petelecos` : `${Math.round(Math.min(1, o.p / g) * 100)}% da pista`;
     list.appendChild(li);
   });
+  show('scrEnd');
+}
+
+// ---------- campanha ----------
+const CAMP = 'tampinha-campanha';
+const camp = {
+  stage: 0,
+  /** @type {import('./campaign.js').Stage | null} */
+  st: null,
+  save: (() => {
+    const def = { coins: 0, stars: /** @type {Record<string, number>} */ ({}), up: /** @type {Record<string, number>} */ ({}), name: 'Eu', color: 0, emblem: 0 };
+    try { return { ...def, ...JSON.parse(localStorage.getItem(CAMP) || '{}') }; } catch { return def; }
+  })(),
+};
+const saveCamp = () => { try { localStorage.setItem(CAMP, JSON.stringify(camp.save)); } catch { /* */ } };
+const starsOf = (/** @type {number} */ n) => camp.save.stars[n] || 0;
+const unlocked = (/** @type {number} */ n) => n === 1 || starsOf(n - 1) > 0;
+const totalStars = () => Object.values(camp.save.stars).reduce((a, b) => a + b, 0);
+const KIND_ICON = { corrida: '🏁', relogio: '⏱️', chefe: '👑' };
+
+function renderTitle() {
+  const done = Object.keys(camp.save.stars).length;
+  $('campInfo').textContent = done ? `${done} de ${STAGES} fases · ${totalStars()} ★ · 🪙 ${camp.save.coins}` : '40 fases, moedas e oficina';
+}
+
+function renderCamp() {
+  $('campCoins').textContent = `🪙 ${camp.save.coins}`;
+  const box = $('worlds');
+  box.innerHTML = '';
+  let next = 1;
+  while (next < STAGES && starsOf(next) > 0) next++;
+  WORLD_LIST.forEach((W, w) => {
+    const sec = document.createElement('div');
+    sec.className = 'world';
+    const got = Array.from({ length: 10 }, (_, k) => starsOf(w * 10 + k + 1)).reduce((a, b) => a + b, 0);
+    sec.innerHTML = '<h3><span></span><small></small></h3><div class="stages"></div>';
+    /** @type {HTMLElement} */ (sec.querySelector('h3 span')).textContent = `${W.emoji} ${W.name}`;
+    /** @type {HTMLElement} */ (sec.querySelector('h3 small')).textContent = `${got}/30 ★`;
+    const grid = /** @type {HTMLElement} */ (sec.querySelector('.stages'));
+    const S = SURFACES[W.surface];
+    for (let k = 1; k <= 10; k++) {
+      const n = w * 10 + k;
+      const st = stage(n);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `st${n === next && unlocked(n) ? ' next' : ''}`;
+      b.style.background = st.kind === 'chefe' ? 'linear-gradient(160deg, #7c3aed, #4c1d95)' : `linear-gradient(160deg, ${S.color}, ${S.dark})`;
+      b.disabled = !unlocked(n);
+      const sc = starsOf(n);
+      b.innerHTML = `<i>${KIND_ICON[st.kind]}</i>${n}<small>${unlocked(n) ? '★'.repeat(sc) + '☆'.repeat(3 - sc) : '🔒'}</small>`;
+      b.setAttribute('aria-label', `Fase ${n}`);
+      b.addEventListener('click', () => { play('click'); stageIntro(n); });
+      grid.appendChild(b);
+    }
+    box.appendChild(sec);
+  });
+}
+
+function renderShop() {
+  $('shopCoins').textContent = `🪙 ${camp.save.coins}`;
+  const cap = $('myCap');
+  cap.style.setProperty('--c', COLORS[camp.save.color]);
+  cap.textContent = EMBLEMS[camp.save.emblem];
+  /** @type {HTMLInputElement} */ ($('myName')).value = camp.save.name;
+  const list = $('upgrades');
+  list.innerHTML = '';
+  for (const u of UPGRADES) {
+    const lvl = camp.save.up[u.id] || 0;
+    const row = document.createElement('div');
+    row.className = 'up';
+    row.innerHTML = '<span class="ic"></span><span><b></b><small></small><span class="dots"></span></span><button type="button" class="buy"></button>';
+    /** @type {HTMLElement} */ (row.querySelector('.ic')).textContent = u.icon;
+    /** @type {HTMLElement} */ (row.querySelector('b')).textContent = u.name;
+    /** @type {HTMLElement} */ (row.querySelector('small')).textContent = `${u.desc} (cada nível: ${u.per})`;
+    const dots = /** @type {HTMLElement} */ (row.querySelector('.dots'));
+    for (let i = 0; i < MAX_LEVEL; i++) { const d = document.createElement('i'); if (i < lvl) d.className = 'on'; dots.appendChild(d); }
+    const buy = /** @type {HTMLButtonElement} */ (row.querySelector('.buy'));
+    if (lvl >= MAX_LEVEL) { buy.textContent = 'Máximo ✔'; buy.disabled = true; }
+    else {
+      const cost = upgradeCost(lvl);
+      buy.textContent = `🪙 ${cost}`;
+      buy.disabled = camp.save.coins < cost;
+      buy.addEventListener('click', () => {
+        if (camp.save.coins < cost) return;
+        camp.save.coins -= cost;
+        camp.save.up[u.id] = lvl + 1;
+        saveCamp(); play('perfect'); renderShop();
+      });
+    }
+    list.appendChild(row);
+  }
+}
+$('myCap').addEventListener('click', () => {
+  camp.save.emblem = (camp.save.emblem + 1) % EMBLEMS.length;
+  if (camp.save.emblem === 0) camp.save.color = (camp.save.color + 1) % COLORS.length;
+  saveCamp(); renderShop();
+});
+$('myName').addEventListener('input', () => { camp.save.name = /** @type {HTMLInputElement} */ ($('myName')).value; saveCamp(); });
+
+/** @param {number} n */
+function stageIntro(n) {
+  const st = stage(n);
+  const m = $('modal');
+  const body = $('modalBody');
+  body.innerHTML = '';
+  const add = (/** @type {string} */ tag, /** @type {string} */ text, cls = '') => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; body.appendChild(e); return e; };
+  add('p', `Fase ${n} de ${STAGES} · ${KIND_ICON[st.kind]} ${st.kind === 'chefe' ? 'Desafio' : st.kind === 'relogio' ? 'Contra o relógio' : 'Corrida'}`, 'found');
+  add('h2', st.name);
+  add('p', st.goal).style.fontWeight = '700';
+  const list = document.createElement('div');
+  list.className = 'intro-list';
+  const S = SURFACES[st.def.surface];
+  const extra = [(st.def.stones || []).length ? `🪨 ${(st.def.stones || []).length} pedrinhas` : '', (st.def.patches || []).some((p) => p.surface === 'lama') ? '💦 poças de lama' : '', (st.def.patches || []).some((p) => p.surface === 'barro') ? '🟫 trechos de barro' : ''].filter(Boolean).join(' · ');
+  for (const line of [`Piso: ${S.name}${extra ? ` · ${extra}` : ''}`, `⭐⭐ com até ${st.par} petelecos · ⭐⭐⭐ sem sair da pista`, st.rivals.length ? `Rivais: ${st.rivals.map((r) => `${r.emblem} ${r.name}`).join(', ')}` : 'Sozinho contra o relógio']) {
+    const d = document.createElement('div'); d.textContent = line; list.appendChild(d);
+  }
+  body.appendChild(list);
+  const go = document.createElement('button');
+  go.type = 'button'; go.className = 'big'; go.textContent = '🏁 Correr!';
+  go.addEventListener('click', () => { m.classList.add('hidden'); startStage(n); });
+  const back = document.createElement('button');
+  back.type = 'button'; back.className = 'link'; back.textContent = 'Voltar';
+  back.addEventListener('click', () => m.classList.add('hidden'));
+  body.append(go, back);
+  m.classList.remove('hidden');
+}
+
+/** @param {number} n */
+function startStage(n) {
+  resetZoom();
+  const st = stage(n);
+  camp.stage = n;
+  camp.st = st;
+  const e = upgradeEffects(camp.save.up);
+  const me = { name: camp.save.name.trim() || 'Eu', color: COLORS[camp.save.color], emblem: EMBLEMS[camp.save.emblem], mass: e.mass, grip: e.grip, vmul: e.vmul };
+  race = newRace(st.def, [me, ...st.rivals.map((r) => ({ ...r, skill: st.skill }))], (Date.now() % 1e9) + n);
+  fx = [];
+  cam.x = race.caps[0].x; cam.y = race.caps[0].y;
+  newTurn();
+  show(null);
+  toast(`${st.name}: ${st.goal}`, 3000);
+}
+
+/** Fim de uma fase da campanha: estrelas, moedas e próxima fase. @param {import('./race.js').Race} R */
+function campEnd(R) {
+  const st = /** @type {import('./campaign.js').Stage} */ (camp.st);
+  const order = standings(R);
+  const place = order.findIndex((o) => o.i === 0) + 1;
+  const me = R.caps[0];
+  const won = st.kind === 'relogio' ? me.done && me.shots <= st.maxShots : R.winner === 0;
+  const old = starsOf(st.n);
+  const res = reward(st, { won, place: won ? 1 : Math.max(2, place), shots: me.shots, outs: me.outs }, old);
+  camp.save.coins += res.total;
+  if (res.stars > old) camp.save.stars[st.n] = res.stars;
+  saveCamp();
+  $('endTitle').textContent = won ? (st.kind === 'chefe' ? `Você venceu ${st.rivals[0].name}! 👑` : 'Fase vencida! 🎉') : st.kind === 'relogio' ? 'Acabaram os petelecos! ⏱️' : `${R.caps[R.winner].emblem} ${R.caps[R.winner].name} venceu…`;
+  const list = $('podium');
+  list.innerHTML = '';
+  if (st.kind !== 'relogio') {
+    order.forEach((o, k) => {
+      const li = document.createElement('li');
+      li.innerHTML = '<span class="pos"></span><span class="cap"></span><span class="nm"></span><small></small>';
+      /** @type {HTMLElement} */ (li.querySelector('.pos')).textContent = ['🥇', '🥈', '🥉', '4º'][k] || `${k + 1}º`;
+      const cp = /** @type {HTMLElement} */ (li.querySelector('.cap'));
+      cp.style.setProperty('--c', o.c.color); cp.textContent = o.c.emblem;
+      /** @type {HTMLElement} */ (li.querySelector('.nm')).textContent = o.c.name;
+      list.appendChild(li);
+    });
+  }
+  const earn = $('earn');
+  earn.classList.remove('hidden');
+  earn.innerHTML = '';
+  const line = (/** @type {string} */ t) => { const d = document.createElement('div'); d.textContent = t; earn.appendChild(d); };
+  line(`${'★'.repeat(res.stars)}${'☆'.repeat(3 - res.stars)}  ·  ${me.shots} petelecos (meta: ${st.par})${me.outs ? ` · saiu ${me.outs}x` : ' · sem sair!'}`);
+  line(`🪙 +${res.coins}${old ? ' (fase repetida: metade)' : ''}${res.bonus ? `  ·  bônus de estrelas +${res.bonus}` : ''}`);
+  const tot = document.createElement('b'); tot.textContent = `Total: 🪙 ${camp.save.coins}`; earn.appendChild(tot);
+  $('btnNextStage').classList.toggle('hidden', !won || st.n >= STAGES);
+  $('btnAgain').textContent = won ? '🔁 Jogar de novo (mais estrelas)' : '🔁 Tentar de novo';
+  $('btnSetup').textContent = '🗺️ Voltar ao mapa (oficina)';
   show('scrEnd');
 }
 
@@ -270,7 +461,7 @@ function cpuThink(dt) {
   cpuT -= dt;
   if (cpuT > 0) return;
   if (!cpuPlan) {
-    cpuPlan = cpuShot(race, LEVELS[c.cpu - 1], rnd);
+    cpuPlan = cpuShot(race, c.skill || LEVELS[c.cpu - 1], rnd);
     cpuT = 0.6;
     return;
   }
@@ -355,8 +546,8 @@ document.addEventListener('touchend', (e) => {
   lastTouch = now;
 }, { passive: false });
 $('btnGo').addEventListener('click', () => { play('click'); startRace(); });
-$('btnAgain').addEventListener('click', () => { play('click'); startRace(); });
-$('btnSetup').addEventListener('click', () => { resetZoom(); renderSetup(); show('scrTitle'); });
+$('btnAgain').addEventListener('click', () => { play('click'); if (camp.stage) startStage(camp.stage); else startRace(); });
+$('btnSetup').addEventListener('click', () => { resetZoom(); if (camp.stage) { renderCamp(); show('scrCamp'); } else { renderSetup(); show('scrFree'); } });
 $('btnMenu').addEventListener('click', () => {
   const m = $('modal');
   $('modalBody').innerHTML = '<h2>Pausa</h2><button type="button" class="big" id="mGo">▶ Continuar</button><button type="button" class="big" id="mRe" style="background:#2563eb;box-shadow:0 6px 0 #1e40af">↺ Recomeçar</button><button type="button" class="link" id="mOut">Trocar pista ou jogadores</button><br><button type="button" class="link" id="mSnd"></button>';
@@ -364,13 +555,21 @@ $('btnMenu').addEventListener('click', () => {
   snd.textContent = sound.muted ? '🔇 Ligar o som' : '🔊 Desligar o som';
   m.classList.remove('hidden');
   $('mGo').addEventListener('click', () => m.classList.add('hidden'));
-  $('mRe').addEventListener('click', () => { m.classList.add('hidden'); startRace(); });
-  $('mOut').addEventListener('click', () => { m.classList.add('hidden'); race = null; renderSetup(); show('scrTitle'); });
+  $('mRe').addEventListener('click', () => { m.classList.add('hidden'); if (camp.stage) startStage(camp.stage); else startRace(); });
+  $('mOut').addEventListener('click', () => { m.classList.add('hidden'); race = null; if (camp.stage) { renderCamp(); show('scrCamp'); } else { renderSetup(); show('scrFree'); } });
   snd.addEventListener('click', () => { sound.muted = !sound.muted; snd.textContent = sound.muted ? '🔇 Ligar o som' : '🔊 Desligar o som'; });
 });
 renderSetup();
+renderTitle();
+$('btnFree').addEventListener('click', () => { play('click'); renderSetup(); show('scrFree'); });
+$('freeBack').addEventListener('click', () => { renderTitle(); show('scrTitle'); });
+$('btnCamp').addEventListener('click', () => { play('click'); renderCamp(); show('scrCamp'); });
+$('campBack').addEventListener('click', () => { renderTitle(); show('scrTitle'); });
+$('btnShop').addEventListener('click', () => { play('click'); renderShop(); show('scrShop'); });
+$('shopBack').addEventListener('click', () => { renderCamp(); show('scrCamp'); });
+$('btnNextStage').addEventListener('click', () => { play('click'); if (camp.stage < STAGES) stageIntro(camp.stage + 1); else { renderCamp(); show('scrCamp'); } });
 
-if (location.search.includes('teste')) Object.defineProperty(window, '__tam', { get: () => ({ race, meter, aim }) });
+if (location.search.includes('teste')) Object.defineProperty(window, '__tam', { get: () => ({ race, meter, aim, camp }) });
 
 const env = /** @type {any} */ (import.meta).env || {};
 if ('serviceWorker' in navigator && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {

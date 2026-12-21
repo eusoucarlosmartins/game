@@ -47,7 +47,16 @@
       <div class="title-caps" aria-hidden="true"><i style="--c:#ef4444">🏎️</i><i style="--c:#2563eb">⭐</i><i style="--c:#16a34a">⚽</i></div>
       <h1 class="logo">Corrida de <span>Tampinhas</span></h1>
       <p class="story">O clássico das calçadas: risca a pista no chão, um peteleco por vez, e quem sair da pista volta para a última bandeirinha 🚩 que passou!</p>
+      <button type="button" class="big camp" id="btnCamp">🏆 Campanha <small id="campInfo"></small></button>
+      <button type="button" class="big free" id="btnFree">🎮 Corrida livre</button>
+    </div>
+  </section>
 
+  <!-- Corrida livre -->
+  <section class="screen hidden" id="scrFree">
+    <div class="card">
+      <button type="button" class="back" id="freeBack">‹ Voltar</button>
+      <h2>🎮 Corrida livre</h2>
       <h3>Jogadores</h3>
       <div class="players" id="players"></div>
 
@@ -70,12 +79,42 @@
     </div>
   </section>
 
+  <!-- Campanha -->
+  <section class="screen hidden" id="scrCamp">
+    <div class="card wide">
+      <button type="button" class="back" id="campBack">‹ Voltar</button>
+      <div class="camp-top">
+        <h2>🏆 Campanha</h2>
+        <span class="coins" id="campCoins">🪙 0</span>
+      </div>
+      <button type="button" class="big shopbtn" id="btnShop">🔧 Oficina: melhorar a tampinha</button>
+      <div id="worlds"></div>
+    </div>
+  </section>
+
+  <!-- Oficina -->
+  <section class="screen hidden" id="scrShop">
+    <div class="card">
+      <button type="button" class="back" id="shopBack">‹ Voltar</button>
+      <h2>🔧 Oficina</h2>
+      <span class="coins" id="shopCoins">🪙 0</span>
+      <div class="mycap">
+        <button type="button" class="cap big-cap" id="myCap" aria-label="Trocar o desenho da tampinha"></button>
+        <label class="field">Nome<input id="myName" maxlength="12" autocomplete="off" /></label>
+      </div>
+      <p class="found">Toque na tampinha para trocar o desenho e a cor (grátis).</p>
+      <div class="upgrades" id="upgrades"></div>
+    </div>
+  </section>
+
   <!-- Fim -->
   <section class="screen hidden" id="scrEnd">
     <div class="card">
       <div class="trophy">🏆</div>
       <h2 id="endTitle"></h2>
       <ol class="podium" id="podium"></ol>
+      <div class="earn hidden" id="earn"></div>
+      <button type="button" class="big" id="btnNextStage">▶ Próxima fase</button>
       <button type="button" class="big" id="btnAgain">🔁 Correr de novo</button>
       <button type="button" class="link" id="btnSetup">Trocar pista ou jogadores</button>
     </div>
