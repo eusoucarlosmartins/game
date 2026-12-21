@@ -1202,3 +1202,8 @@ body.heat-on .event-banner { margin-top: 34px; }
 .ep-track { height: 7px; border-radius: 4px; background: var(--ui-hover); overflow: hidden; }
 .ep-track > div { height: 100%; background: linear-gradient(90deg, #10b981, #6366f1); }
 .ep-hall { font-size: 0.7rem; color: var(--ui-muted); margin-top: 4px; }
+
+/* sair para a tela inicial dos jogos */
+.exit-link { display: inline-block; margin: -8px 0 6px; color: var(--ui-text-muted, #64748b); font-weight: 700; font-size: 0.9rem; text-decoration: none; }
+.exit-link:hover { text-decoration: underline; }
+.exit-btn { display: block; text-align: center; text-decoration: none; margin-top: 10px; }
