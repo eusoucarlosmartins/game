@@ -155,7 +155,7 @@ describe('barra de força (acertar no verde)', () => {
   it('3 toques: começa, escolhe a força, para a agulha', () => {
     const m = newMeter();
     tapMeter(m);
-    for (let i = 0; i < 45; i++) updateMeter(m, 1 / 60);
+    for (let i = 0; i < 70; i++) updateMeter(m, 1 / 60);
     tapMeter(m);
     expect(m.power).toBeGreaterThan(0.4);
     expect(m.phase).toBe('accuracy');
@@ -171,13 +171,21 @@ describe('barra de força (acertar no verde)', () => {
     expect(m.dev).toBeGreaterThan(0.3);
     const n = newMeter();
     tapMeter(n); updateMeter(n, 0.5); tapMeter(n);
-    for (let i = 0; i < 300 && n.phase !== 'done'; i++) updateMeter(n, 1 / 60);
+    for (let i = 0; i < 600 && n.phase !== 'done'; i++) updateMeter(n, 1 / 60);
     expect(n.phase).toBe('done');
     expect(n.dev).toBeLessThan(-0.3);
   });
   it('força alta deixa a agulha mais rápida', () => {
     const speed = (p) => { const m = newMeter(); m.phase = 'accuracy'; m.power = p; m.needle = p; updateMeter(m, 0.1); return p - m.needle; };
     expect(speed(0.95)).toBeGreaterThan(speed(0.3));
+  });
+  it('dá tempo de acertar o verde: a agulha passa pelo verde em pelo menos 0,2 s (força média)', () => {
+    const m = newMeter(); m.phase = 'accuracy'; m.power = 0.6; m.needle = METER.green;
+    let t = 0;
+    while (m.needle > -METER.green && m.phase === 'accuracy') { updateMeter(m, 1 / 240); t += 1 / 240; }
+    expect(t).toBeGreaterThan(0.2);
+    // e a barra de força leva uns 2 segundos para subir de 0 a 100%
+    expect(METER.period).toBeGreaterThanOrEqual(2);
   });
   it('modo fácil tem o verde maior', () => {
     expect(newMeter(true).green).toBeGreaterThan(newMeter().green);

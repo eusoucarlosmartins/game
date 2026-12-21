@@ -5,7 +5,7 @@
 // esquerda; no direito, para a direita (o "efeito" da tampinha).
 // Força alta deixa a agulha mais rápida (mais difícil acertar o verde).
 
-export const METER = { period: 1.3, back: 1.25, green: 0.08, easyGreen: 0.14, miss: -0.25, maxDev: 0.6 };
+export const METER = { period: 2.1, back: 0.7, green: 0.09, easyGreen: 0.15, miss: -0.25, maxDev: 0.6 };
 
 /**
  * @param {boolean} [easy] verde maior @param {{ green?: number, needle?: number }} [up] melhorias da oficina
@@ -24,7 +24,8 @@ export function updateMeter(m, dt) {
     const u = (m.t / METER.period) % 2;
     m.needle = u <= 1 ? u : 2 - u;
   } else if (m.phase === 'accuracy') {
-    m.needle -= dt * METER.back * (0.7 + m.power * 0.9) * m.slow;
+    // força alta ainda deixa a agulha um pouco mais rápida (mais difícil acertar)
+    m.needle -= dt * METER.back * (0.65 + m.power * 0.6) * m.slow;
     if (m.needle <= METER.miss) finish(m, METER.miss); // passou do ponto: sai torto
   }
 }
