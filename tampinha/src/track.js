@@ -20,7 +20,7 @@ function spline(pts, perSeg) {
 
 /** @param {import('./tracks.js').TrackDef} def */
 export function buildTrack(def) {
-  const pts = spline(def.points, 24);
+  const pts = spline(def.points, Math.max(5, Math.min(24, Math.round(260 / def.points.length))));
   /** distância acumulada até cada ponto */
   const cum = [0];
   for (let i = 1; i <= pts.length; i++) {
