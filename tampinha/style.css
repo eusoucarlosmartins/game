@@ -136,3 +136,9 @@ h2 { font-size: 1.8rem; }
 .tbl tr.me td { background: #fef3c7; }
 .tbl .cap { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle, #fff 0 58%, var(--c) 60%); font-size: 0.85rem; }
 .podium li .pts { margin-left: auto; color: #7c3aed; font-weight: 800; }
+
+/* replay */
+.replay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: calc(max(8px, env(safe-area-inset-top)) + 120px); color: #fff; box-shadow: inset 0 0 0 6px rgba(239, 68, 68, 0.7); text-shadow: 0 2px 6px #000; touch-action: none; }
+.replay b { font-size: 1.6rem; background: rgba(239, 68, 68, 0.9); padding: 2px 14px; border-radius: 10px; animation: rp 1s infinite; }
+.replay span { margin-top: 6px; font-weight: 700; }
+@keyframes rp { 50% { opacity: 0.6; } }

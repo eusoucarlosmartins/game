@@ -52,7 +52,7 @@ function bake(T) {
   const pathLine = () => { c.beginPath(); T.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); };
   c.lineJoin = 'round'; c.lineCap = 'round';
   // borda de giz (um pouco tremida, como desenhado à mão)
-  pathLine(); c.strokeStyle = S.chalk; c.lineWidth = T.def.width + 0.36; c.stroke();
+  pathLine(); c.strokeStyle = S.chalk; c.lineWidth = T.def.width + 0.18; c.stroke();
   pathLine(); c.strokeStyle = S.color; c.lineWidth = T.def.width - 0.06; c.stroke();
   // textura da pista
   c.save();

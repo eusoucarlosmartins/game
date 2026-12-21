@@ -1,6 +1,6 @@
 // main.js — telas, mira, barra de força, vez de cada um e a corrida na tela.
 import { TRACKS, SURFACES } from './tracks.js';
-import { newRace, flick, step, standings, goal, rng } from './race.js';
+import { newRace, flick, step, standings, goal, rng, finishReview } from './race.js';
 import { pointAt } from './track.js';
 import { newMeter, updateMeter, tapMeter, METER } from './meter.js';
 import { cpuShot, LEVELS } from './ai.js';
@@ -162,6 +162,7 @@ function startRace() {
   if (!active.length) { toast('Escolha pelo menos um jogador!'); return; }
   const def = trackById(prefs.track);
   race = newRace(def, active.map((p, i) => ({ name: p.name.trim() || `Jogador ${i + 1}`, color: COLORS[p.color], emblem: EMBLEMS[p.emblem], cpu: p.type.startsWith('cpu') ? 1 + Number(p.type.slice(3)) : 0 })), Date.now() % 1e9);
+  race.review = true;
   fx = [];
   const c = race.caps[0];
   cam.x = c.x; cam.y = c.y;
@@ -193,6 +194,7 @@ function shoot() {
 
 function fire() {
   if (!race) return;
+  rec = []; recT = 0; outAt = null;
   const c = race.caps[race.turn];
   flick(race, aim, meter.power, meter.dev);
   play('flick');
@@ -250,7 +252,7 @@ function react(R) {
     const cap = e.i !== undefined ? R.caps[e.i] : null;
     if (e.e === 'hit') { play('hit'); fx.push({ kind: 'dust', x: /** @type {number} */ (e.x), y: /** @type {number} */ (e.y), age: 0, life: 0.5 }); }
     else if (e.e === 'stone') { play('stone'); fx.push({ kind: 'dust', x: /** @type {number} */ (e.x), y: /** @type {number} */ (e.y), age: 0, life: 0.5 }); }
-    else if (e.e === 'out' && cap) { play('out'); fx.push({ kind: 'text', x: /** @type {number} */ (e.x), y: /** @type {number} */ (e.y), age: 0, life: 1.4, text: 'Saiu! 😱', color: '#f87171' }); if (navigator.vibrate) navigator.vibrate(100); }
+    else if (e.e === 'out' && cap) { if (!outAt) outAt = { i: /** @type {number} */ (e.i), t: recT, x: /** @type {number} */ (e.x), y: /** @type {number} */ (e.y) }; play('out'); fx.push({ kind: 'text', x: /** @type {number} */ (e.x), y: /** @type {number} */ (e.y), age: 0, life: 1.4, text: 'Saiu! 😱', color: '#f87171' }); if (navigator.vibrate) navigator.vibrate(100); }
     else if (e.e === 'back' && cap) { play('back'); toast(cap.cpN ? `${cap.emblem} ${cap.name} saiu da pista e voltou para a bandeirinha ${cap.cpN % (R.checkpoints.length + 1) || 'da largada'} 🚩` : `${cap.emblem} ${cap.name} saiu da pista e voltou para a largada.`, 2400); }
     else if (e.e === 'checkpoint' && cap) { play('perfect'); toast(`🚩 ${cap.emblem} ${cap.name} passou a bandeirinha ${cap.cpN % (R.checkpoints.length + 1) || 'da largada'}!`); }
     else if (e.e === 'turn') {
@@ -430,6 +432,7 @@ function startStage(n) {
   const e = upgradeEffects(camp.save.up);
   const me = { name: camp.save.name.trim() || 'Eu', color: COLORS[camp.save.color], emblem: EMBLEMS[camp.save.emblem], mass: e.mass, grip: e.grip, vmul: e.vmul };
   race = newRace(st.def, [me, ...st.rivals.map((r) => ({ ...r, skill: st.skill }))], (Date.now() % 1e9) + n);
+  race.review = true;
   fx = [];
   cam.x = race.caps[0].x; cam.y = race.caps[0].y;
   newTurn();
@@ -548,6 +551,7 @@ function startChampRace() {
     const f = 0.8 + ((d * 37) % 5) * 0.1;
     return { name: dr.name, color: dr.color, emblem: dr.emblem, cpu: dr.cpu, skill: dr.cpu ? { power: L.power * f, aim: L.aim * f } : undefined, grid: k };
   }), (Date.now() % 1e9) + C.done);
+  race.review = true;
   fx = [];
   cam.x = race.caps[0].x; cam.y = race.caps[0].y;
   newTurn();
@@ -668,9 +672,55 @@ $('importFile').addEventListener('change', async () => {
   }
 });
 
+// ---------- replay em câmera lenta de quem saiu da pista ----------
+/** @type {{ t: number, caps: { x: number, y: number, air: number, airT: number, spin: number }[] }[]} */
+let rec = [];
+let recT = 0;
+/** @type {{ i: number, t: number, x: number, y: number } | null} */
+let outAt = null;
+/** @type {{ t: number, start: number, end: number, hold: number } | null} */
+let replay = null;
+
+/** @param {import('./race.js').Race} R @param {number} dt */
+function replayFrame(R, dt) {
+  if (!replay) {
+    if (!outAt || rec.length < 2) { finishReview(R); return; }
+    // começa um pouco antes da saída e termina logo depois, em câmera lenta
+    replay = { t: Math.max(0, outAt.t - 2), start: Math.max(0, outAt.t - 2), end: Math.min(recT, outAt.t + 0.5), hold: 0.9 };
+    $('replay').classList.remove('hidden');
+    return;
+  }
+  if (replay.t < replay.end) replay.t += dt * 0.35;
+  else {
+    replay.hold -= dt;
+    if (replay.hold <= 0) endReplay(R);
+  }
+}
+/** @param {import('./race.js').Race} R */
+function endReplay(R) {
+  replay = null;
+  $('replay').classList.add('hidden');
+  finishReview(R);
+}
+/** A corrida como estava no instante do replay. @param {import('./race.js').Race} R */
+function replayView(R) {
+  const rp = /** @type {NonNullable<typeof replay>} */ (replay);
+  let k = 0;
+  while (k < rec.length - 1 && rec[k + 1].t <= rp.t) k++;
+  const f = rec[k];
+  return /** @type {import('./race.js').Race} */ ({ ...R, caps: R.caps.map((c, i) => ({ ...c, ...(f.caps[i] || {}) })) });
+}
+/** @param {import('./race.js').Race} V */
+function replayFollow(V) {
+  const c = V.caps[outAt ? outAt.i : V.turn];
+  return { x: c.x, y: c.y };
+}
+// tocar na tela (ou no aviso) pula o replay
+$('replay').addEventListener('pointerdown', (e) => { e.preventDefault(); if (race && replay) endReplay(race); });
+
 // ---------- mira com o dedo ----------
 let aiming = false;
-canvas.addEventListener('pointerdown', (e) => { aiming = true; aimAt(e); });
+canvas.addEventListener('pointerdown', (e) => { if (race && replay) { endReplay(race); return; } aiming = true; aimAt(e); });
 canvas.addEventListener('pointermove', (e) => { if (aiming) aimAt(e); });
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () => { aiming = false; });
 /** @param {PointerEvent} e */
@@ -742,8 +792,13 @@ function frame(/** @type {number} */ now) {
       updateMeter(meter, dt);
       if (meter.phase === 'done') fire(); // a agulha passou do ponto
       cpuThink(dt);
+    } else if (R.phase === 'review') {
+      replayFrame(R, dt);
     } else if (R.phase === 'moving') {
       step(R, dt);
+      recT += dt;
+      rec.push({ t: recT, caps: R.caps.map((c) => ({ x: c.x, y: c.y, air: c.air, airT: c.airT, spin: /** @type {any} */ (c).spin || 0 })) });
+      if (rec.length > 900) rec.shift();
       for (const c of R.caps) {
         const sp = Math.hypot(c.vx, c.vy);
         if (sp > 0.5) { /** @type {any} */ (c).spin = (/** @type {any} */ (c).spin || 0) + sp * dt * 1.4; if (Math.random() < 0.5) fx.push({ kind: 'trail', x: c.x, y: c.y, age: 0, life: 0.6 }); }
@@ -767,7 +822,9 @@ function frame(/** @type {number} */ now) {
       fpos = { x: (B.x0 + B.x1) / 2, y: (B.y0 + B.y1) / 2 };
       cam.z += (Math.min(innerWidth / (B.x1 - B.x0), innerHeight / (B.y1 - B.y0)) - cam.z) * Math.min(1, dt * 6);
     } else cam.z += (Math.max(18, Math.min(42, Math.min(innerWidth, innerHeight) / 13)) - cam.z) * Math.min(1, dt * 6);
-    render(ctx, R, { aim: R.caps[R.turn].cpu && !cpuPlan ? null : aim, power: meter.phase === 'idle' ? 0.5 : meter.phase === 'power' ? meter.needle : meter.power, fx, t: now / 1000, follow: fpos, dt });
+    const view = replay ? replayView(R) : R;
+    if (replay) fpos = replayFollow(view);
+    render(ctx, view, { aim: R.caps[R.turn].cpu && !cpuPlan ? null : aim, power: meter.phase === 'idle' ? 0.5 : meter.phase === 'power' ? meter.needle : meter.power, fx, t: now / 1000, follow: fpos, dt });
   }
   requestAnimationFrame(frame);
 }

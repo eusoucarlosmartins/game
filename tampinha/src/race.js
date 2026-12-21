@@ -58,7 +58,7 @@ export function newRace(def, racers, seed = 1) {
       ni: nearest(T, x, y).i, air: 0, airT: 0 };
   });
   return {
-    T, caps, checkpoints: checkpointsFor(T), turn: 0, phase: /** @type {'aim' | 'moving' | 'end'} */ ('aim'), t: 0, rnd: rng(seed),
+    T, caps, checkpoints: checkpointsFor(T), turn: 0, phase: /** @type {'aim' | 'moving' | 'review' | 'end'} */ ('aim'), review: false, t: 0, rnd: rng(seed),
     winner: -1, round: 1,
     /** @type {{ e: string, i?: number, x?: number, y?: number, v?: number }[]} */
     events: [],
@@ -183,7 +183,8 @@ function track(R, c) {
   if (c.air > 0) return; // voando: só confere quando pousar
   const n = nearestNear(R.T, c.x, c.y, c.ni);
   c.ni = n.i;
-  if (n.dist > R.T.half) {
+  // só sai quando a tampinha passa INTEIRA da linha de giz
+  if (n.dist > R.T.half + CAP.r) {
     if (!c.out) { c.out = true; R.events.push({ e: 'out', i: R.caps.indexOf(c), x: c.x, y: c.y }); }
     c.vx = 0; c.vy = 0; // parou fora da pista
     return;
@@ -218,7 +219,16 @@ export function step(R, dt) {
     }
     for (const c of R.caps) { if (!c.out) { if (!c.air) stones(R, c); track(R, c); } }
   }
-  if (R.caps.every((c) => c.out || (c.vx === 0 && c.vy === 0 && !c.air))) settle(R);
+  if (R.caps.every((c) => c.out || (c.vx === 0 && c.vy === 0 && !c.air))) {
+    // a tela pode pedir para conferir (replay) antes de devolver quem saiu
+    if (R.review && R.caps.some((c) => c.out)) R.phase = 'review';
+    else settle(R);
+  }
+}
+
+/** Depois do replay: devolve quem saiu e segue o jogo. @param {Race} R */
+export function finishReview(R) {
+  if (R.phase === 'review') settle(R);
 }
 
 /** Todas pararam: quem saiu volta, confere a chegada e passa a vez. @param {Race} R */
@@ -250,14 +260,23 @@ function settle(R) {
   for (const c of R.caps) {
     if (!c.done && c.progress >= g) {
       c.done = true;
-      if (R.winner < 0) R.winner = R.caps.indexOf(c);
       R.events.push({ e: 'finish', i: R.caps.indexOf(c) });
     }
   }
-  if (R.winner >= 0) { R.phase = 'end'; R.events.push({ e: 'end', i: R.winner }); return; }
+  // a rodada termina para todos (todo mundo dá o mesmo número de petelecos);
+  // se mais de um cruzou a chegada na mesma rodada, vence quem passou mais
   const prev = R.turn;
-  R.turn = (R.turn + 1) % R.caps.length;
-  if (R.turn <= prev) R.round++;
+  let next = prev;
+  do { next = (next + 1) % R.caps.length; } while (next !== prev && R.caps[next].done);
+  const roundOver = next <= prev || R.caps.every((c) => c.done);
+  if (roundOver && R.caps.some((c) => c.done)) {
+    R.winner = R.caps.reduce((best, c, i) => (c.done && (best < 0 || c.progress > R.caps[best].progress) ? i : best), -1);
+    R.phase = 'end';
+    R.events.push({ e: 'end', i: R.winner });
+    return;
+  }
+  R.turn = next;
+  if (roundOver) R.round++;
   R.phase = 'aim';
   R.events.push({ e: 'turn', i: R.turn });
 }

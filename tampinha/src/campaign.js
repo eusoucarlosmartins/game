@@ -12,7 +12,7 @@ export const UPGRADES = [
   { id: 'calma', icon: '🐢', name: 'Calma', desc: 'A agulha da mira volta mais devagar.', per: '−7% na velocidade da agulha' },
   { id: 'peso', icon: '⚖️', name: 'Peso', desc: 'Tampinha mais pesada: empurra as outras e quase não é empurrada.', per: '+15% de peso' },
   { id: 'aderencia', icon: '🛞', name: 'Aderência', desc: 'Borrachinha embaixo: treme menos na grama e na lama.', per: '−15% de tremida' },
-  { id: 'forca', icon: '💪', name: 'Força', desc: 'Peteleco mais forte: anda mais na grama e na lama.', per: '+4% de força' },
+  { id: 'forca', icon: '💪', name: 'Força', desc: 'Peteleco mais forte: anda mais na grama e na lama.', per: '+2,5% de força' },
 ];
 export const MAX_LEVEL = 5;
 /** Preço do próximo nível (fica mais caro a cada nível). @param {number} level nível atual */
@@ -26,7 +26,7 @@ export function upgradeEffects(up) {
     needle: 1 - 0.07 * l('calma'),
     mass: 1 + 0.15 * l('peso'),
     grip: 1 - 0.15 * l('aderencia'),
-    vmul: 1 + 0.04 * l('forca'),
+    vmul: 1 + 0.025 * l('forca'),
   };
 }
 
@@ -146,14 +146,14 @@ export function stage(n) {
   });
   // os rivais ficam mais certeiros ao longo da campanha
   const skill = kind === 'chefe'
-    ? { power: 0.07 - prog * 0.05, aim: 0.09 - prog * 0.065 }
-    : { power: 0.15 - prog * 0.115, aim: 0.2 - prog * 0.16 };
+    ? { power: 0.08 - prog * 0.07, aim: 0.1 - prog * 0.085 }
+    : { power: 0.2 - prog * 0.17, aim: 0.26 - prog * 0.23 };
   const count = kind === 'relogio' ? 0 : kind === 'chefe' ? 1 : n <= 5 ? 1 : n <= 20 ? 2 : 3;
   /** @type {import('./race.js').Racer[]} */
   const rivals = [];
   for (let i = 0; i < count; i++) {
-    if (kind === 'chefe') rivals.push({ name: W.boss, emblem: W.bossEmblem, color: '#111827', cpu: 1, mass: 1 + 0.15 * (w + 1), grip: 1 - 0.12 * (w + 1), vmul: 1 + 0.03 * (w + 1) });
-    else { const [nm, em, col] = RIVALS[(n + i * 2) % RIVALS.length]; rivals.push({ name: nm, emblem: em, color: col, cpu: 1, mass: 1 + 0.08 * w, grip: 1 - 0.08 * w, vmul: 1 + 0.03 * w }); }
+    if (kind === 'chefe') rivals.push({ name: W.boss, emblem: W.bossEmblem, color: '#111827', cpu: 1, mass: 1 + 0.15 * (w + 1), grip: 1 - 0.12 * (w + 1), vmul: 1 + 0.035 * (w + 1) });
+    else { const [nm, em, col] = RIVALS[(n + i * 2) % RIVALS.length]; rivals.push({ name: nm, emblem: em, color: col, cpu: 1, mass: 1 + 0.08 * w, grip: 1 - 0.08 * w, vmul: 1 + 0.035 * w }); }
   }
   // terrenos misturados, subidas, descidas e saltos aparecem aos poucos
   const MIX = [['barro', 'grama'], ['grama', 'cascalho'], ['areia', 'cascalho'], ['barro', 'areia']][w];

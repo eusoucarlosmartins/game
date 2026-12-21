@@ -11,7 +11,7 @@ Para limpar a versão antiga guardada no aparelho (sem perder progresso): https:
 
 # Corrida de Tampinhas
 
-O clássico das calçadas: a pista é riscada a giz no chão, cada um dá um peteleco por vez, e quem sai da pista volta para a última bandeirinha 🚩 que passou (cada pista tem várias, mais ou menos a cada 20 tampinhas de distância; vale a bandeirinha quando a tampinha para depois dela). Quem completa a volta primeiro vence.
+O clássico das calçadas: a pista é riscada a giz no chão, cada um dá um peteleco por vez, e quem sai da pista (passando **inteira** da linha de giz) volta para a última bandeirinha 🚩 que passou, depois de um **replay em câmera lenta** do momento da saída (um toque pula o replay) (cada pista tem várias, mais ou menos a cada 20 tampinhas de distância; vale a bandeirinha quando a tampinha para depois dela). Todo mundo dá o mesmo número de petelecos: a rodada termina para todos, e se mais de um cruzar a chegada na mesma rodada, vence quem passou mais da linha.
 
 **Jogar:** https://eusoucarlosmartins.github.io/game/tampinha/
 
@@ -36,7 +36,7 @@ Na tela do jogo, **💾 Cópia do progresso** baixa um arquivo com a campanha, o
 
 - **Estrelas:** 1 por vencer, 2 se terminar dentro da meta de petelecos, 3 se também não sair da pista.
 - **Moedas:** vencer paga a fase; 2º lugar paga parte, para ninguém ficar travado. Estrelas novas dão bônus, e repetir fase já vencida paga a metade.
-- **Oficina:** dá para abrir no fim de cada fase e antes de começar a próxima. 5 melhorias com 5 níveis cada: 🎯 Mira (verde maior), 🐢 Calma (agulha mais lenta), ⚖️ Peso (empurra e é menos empurrada), 🛞 Aderência (treme menos na grama e na lama) e 💪 Força. Cada nível custa mais que o anterior.
+- **Oficina:** dá para abrir no fim de cada fase e antes de começar a próxima. 5 melhorias com 5 níveis cada: 🎯 Mira (verde maior), 🐢 Calma (agulha mais lenta), ⚖️ Peso (empurra e é menos empurrada), 🛞 Aderência (treme menos na grama e na lama) e 💪 Força (+2,5% por nível). Cada nível custa mais que o anterior.
 - **Equilíbrio:** jogando a campanha com 3 estrelas dá para comprar tudo; jogando com 1 estrela, uns 2/3, então é preciso escolher. Uma simulação de uma criança média, com as melhorias que dá para comprar até cada fase, confere que ela vence parte das corridas, mas não todas.
 
 # Heitor e a Fábrica Misteriosa
