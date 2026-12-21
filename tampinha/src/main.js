@@ -5,6 +5,7 @@ import { pointAt } from './track.js';
 import { newMeter, updateMeter, tapMeter, METER } from './meter.js';
 import { cpuShot, LEVELS } from './ai.js';
 import { GROUPS, packDef } from './packs.js';
+import { CUPS, CARS, POINTS, newChamp, addResult, table, gridOrder, finished, champTrack } from './champ.js';
 import { stage, STAGES, WORLD_LIST, UPGRADES, MAX_LEVEL, upgradeCost, upgradeEffects, reward } from './campaign.js';
 import { render, layout, toWorld, cam } from './render.js';
 import { play, unlock, sound } from './sound.js';
@@ -129,7 +130,7 @@ let overview = false;
 const rnd = rng(Date.now() % 1e9);
 
 const show = (/** @type {string | null} */ id) => {
-  for (const s of ['scrTitle', 'scrFree', 'scrCamp', 'scrShop', 'scrEnd']) $(s).classList.toggle('hidden', s !== id);
+  for (const s of ['scrTitle', 'scrFree', 'scrCamp', 'scrShop', 'scrEnd', 'scrChamp', 'scrTable']) $(s).classList.toggle('hidden', s !== id);
   $('hud').classList.toggle('hidden', id !== null);
   $('shoot').classList.toggle('hidden', id !== null);
 };
@@ -156,6 +157,7 @@ function resetZoom() {
 function startRace() {
   resetZoom();
   camp.stage = 0;
+  champ.active = false;
   const active = prefs.players.filter((p) => p.type !== 'off');
   if (!active.length) { toast('Escolha pelo menos um jogador!'); return; }
   const def = trackById(prefs.track);
@@ -264,7 +266,9 @@ function react(R) {
 function endScreen() {
   if (!race) return;
   const R = race;
+  if (champ.active) { champEnd(R); return; }
   if (camp.stage) { campEnd(R); return; }
+  $('btnEndShop').classList.add('hidden');
   $('earn').classList.add('hidden');
   $('btnNextStage').classList.add('hidden');
   $('btnAgain').textContent = '🔁 Correr de novo';
@@ -303,6 +307,7 @@ const starsOf = (/** @type {number} */ n) => camp.save.stars[n] || 0;
 const unlocked = (/** @type {number} */ n) => n === 1 || starsOf(n - 1) > 0;
 const totalStars = () => Object.values(camp.save.stars).reduce((a, b) => a + b, 0);
 const KIND_ICON = { corrida: '🏁', relogio: '⏱️', chefe: '👑' };
+let shopReturn = 0;
 
 function renderTitle() {
   const done = Object.keys(camp.save.stars).length;
@@ -401,6 +406,10 @@ function stageIntro(n) {
     const d = document.createElement('div'); d.textContent = line; list.appendChild(d);
   }
   body.appendChild(list);
+  const shop = document.createElement('button');
+  shop.type = 'button'; shop.className = 'big shopbtn'; shop.textContent = `🔧 Oficina (🪙 ${camp.save.coins})`;
+  shop.addEventListener('click', () => { m.classList.add('hidden'); shopReturn = n; renderShop(); show('scrShop'); });
+  body.appendChild(shop);
   const go = document.createElement('button');
   go.type = 'button'; go.className = 'big'; go.textContent = '🏁 Correr!';
   go.addEventListener('click', () => { m.classList.add('hidden'); startStage(n); });
@@ -414,6 +423,7 @@ function stageIntro(n) {
 /** @param {number} n */
 function startStage(n) {
   resetZoom();
+  champ.active = false;
   const st = stage(n);
   camp.stage = n;
   camp.st = st;
@@ -461,10 +471,202 @@ function campEnd(R) {
   line(`🪙 +${res.coins}${old ? ' (fase repetida: metade)' : ''}${res.bonus ? `  ·  bônus de estrelas +${res.bonus}` : ''}`);
   const tot = document.createElement('b'); tot.textContent = `Total: 🪙 ${camp.save.coins}`; earn.appendChild(tot);
   $('btnNextStage').classList.toggle('hidden', !won || st.n >= STAGES);
+  $('btnEndShop').classList.remove('hidden');
+  $('btnEndShop').textContent = `🔧 Oficina: melhorar antes da próxima (🪙 ${camp.save.coins})`;
   $('btnAgain').textContent = won ? '🔁 Jogar de novo (mais estrelas)' : '🔁 Tentar de novo';
   $('btnSetup').textContent = '🗺️ Voltar ao mapa (oficina)';
   show('scrEnd');
 }
+
+// ---------- campeonato ----------
+const CHAMP = 'tampinha-campeonato';
+const champ = {
+  active: false,
+  /** @type {import('./champ.js').Champ | null} */
+  C: (() => { try { return JSON.parse(localStorage.getItem(CHAMP) || 'null'); } catch { return null; } })(),
+  /** índice do piloto de cada tampinha da corrida atual */
+  map: /** @type {number[]} */ ([]),
+  cup: 'rua', size: 4, humans: 1, cpu: 1,
+};
+const saveChamp = () => { try { if (champ.C) localStorage.setItem(CHAMP, JSON.stringify(champ.C)); else localStorage.removeItem(CHAMP); } catch { /* */ } };
+const CPU_NAMES = [['Tico', '🐯', '#f59e0b'], ['Juju', '🦈', '#0ea5e9'], ['Bia', '⚡', '#a855f7'], ['Dudu', '🔥', '#ec4899'], ['Lelo', '🐸', '#16a34a'], ['Nina', '🚀', '#111827']];
+
+function renderChampSetup() {
+  $('btnChampContinue').classList.toggle('hidden', !champ.C || finished(champ.C));
+  if (champ.C && !finished(champ.C)) {
+    const cup = CUPS.find((c) => c.id === /** @type {any} */ (champ.C).cup);
+    $('btnChampContinue').textContent = `▶ Continuar: ${cup ? cup.emoji + ' ' + cup.name : ''} (corrida ${champ.C.done + 1} de ${champ.C.races.length})`;
+  }
+  const cups = $('cupList');
+  cups.innerHTML = '';
+  for (const c of CUPS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = `cup${champ.cup === c.id ? ' on' : ''}`;
+    b.innerHTML = '<b></b><small></small>';
+    /** @type {HTMLElement} */ (b.querySelector('b')).textContent = `${c.emoji} ${c.name}`;
+    /** @type {HTMLElement} */ (b.querySelector('small')).textContent = c.desc;
+    b.addEventListener('click', () => { play('click'); champ.cup = c.id; if (!c.sizes.includes(champ.size)) champ.size = c.sizes[0]; renderChampSetup(); });
+    cups.appendChild(b);
+  }
+  const chips = (/** @type {string} */ box, /** @type {[number, string][]} */ opts, /** @type {number} */ cur, /** @type {(v: number) => void} */ set) => {
+    const el = $(box);
+    el.innerHTML = '';
+    for (const [v, t] of opts) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = `chip${v === cur ? ' on' : ''}`; b.textContent = t;
+      b.addEventListener('click', () => { play('click'); set(v); renderChampSetup(); });
+      el.appendChild(b);
+    }
+  };
+  const cup = CUPS.find((c) => c.id === champ.cup) || CUPS[0];
+  chips('sizeList', cup.sizes.map((n) => [n, `${n} corridas`]), champ.size, (v) => { champ.size = v; });
+  chips('humanList', [[1, '🙂 1'], [2, '🙂🙂 2'], [3, '3'], [4, '4']], champ.humans, (v) => { champ.humans = v; });
+  chips('cpuList', [[0, '🤖 Fácil'], [1, '🤖 Médio'], [2, '🤖 Difícil']], champ.cpu, (v) => { champ.cpu = v; });
+}
+
+function newChampionship() {
+  const humans = prefs.players.slice(0, champ.humans).map((p, i) => ({ name: (p.name || '').trim() || `Jogador ${i + 1}`, color: COLORS[p.color], emblem: EMBLEMS[p.emblem], cpu: 0 }));
+  const used = new Set(humans.map((h) => h.emblem));
+  const cpus = CPU_NAMES.filter(([, em]) => !used.has(em)).slice(0, CARS - humans.length).map(([name, emblem, color]) => ({ name, emblem, color, cpu: champ.cpu + 1 }));
+  champ.C = newChamp(champ.cup, champ.size, [...humans, ...cpus], Date.now() % 1e9);
+  saveChamp();
+  startChampRace();
+}
+
+function startChampRace() {
+  const C = champ.C;
+  if (!C) return;
+  resetZoom();
+  camp.stage = 0;
+  champ.active = true;
+  const def = champTrack(C.races[C.done]);
+  champ.map = gridOrder(C);
+  // computador do mesmo nível, mas cada um com um jeitinho (uns erram um pouco mais)
+  race = newRace(def, champ.map.map((d, k) => {
+    const dr = C.drivers[d];
+    const L = LEVELS[Math.max(0, dr.cpu - 1)];
+    const f = 0.8 + ((d * 37) % 5) * 0.1;
+    return { name: dr.name, color: dr.color, emblem: dr.emblem, cpu: dr.cpu, skill: dr.cpu ? { power: L.power * f, aim: L.aim * f } : undefined, grid: k };
+  }), (Date.now() % 1e9) + C.done);
+  fx = [];
+  cam.x = race.caps[0].x; cam.y = race.caps[0].y;
+  newTurn();
+  show(null);
+  toast(`Corrida ${C.done + 1} de ${C.races.length}: ${def.emoji} ${def.name}`, 2800);
+}
+
+/** Fim de uma corrida do campeonato: pontos e tabela. @param {import('./race.js').Race} R */
+function champEnd(R) {
+  const C = champ.C;
+  if (!C) return;
+  const order = standings(R).map((o) => champ.map[o.i]);
+  const trackName = champTrack(C.races[C.done]).name;
+  addResult(C, order);
+  saveChamp();
+  const end = finished(C);
+  const T = table(C);
+  $('tblTitle').textContent = end ? `🏆 ${C.drivers[T[0].i].emblem} ${C.drivers[T[0].i].name} é o campeão!` : `Corrida ${C.done} de ${C.races.length}`;
+  $('tblSub').textContent = end ? `Fim do campeonato · ${T[0].d.points} pontos` : trackName;
+  const list = $('tblRace');
+  list.innerHTML = '';
+  order.forEach((d, k) => {
+    const dr = C.drivers[d];
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="pos"></span><span class="cap"></span><span class="nm"></span><span class="pts"></span>';
+    /** @type {HTMLElement} */ (li.querySelector('.pos')).textContent = ['🥇', '🥈', '🥉'][k] || `${k + 1}º`;
+    const cp = /** @type {HTMLElement} */ (li.querySelector('.cap'));
+    cp.style.setProperty('--c', dr.color); cp.textContent = dr.emblem;
+    /** @type {HTMLElement} */ (li.querySelector('.nm')).textContent = dr.name;
+    /** @type {HTMLElement} */ (li.querySelector('.pts')).textContent = `+${POINTS[k] || 0}`;
+    list.appendChild(li);
+  });
+  const tb = $('tblAll');
+  tb.innerHTML = '';
+  T.forEach((r, k) => {
+    const tr = document.createElement('tr');
+    if (!r.d.cpu) tr.className = 'me';
+    tr.innerHTML = '<td></td><td><span class="cap"></span></td><td></td><td class="n"></td><td class="n"></td>';
+    const td = tr.querySelectorAll('td');
+    td[0].textContent = `${k + 1}º`;
+    const cp = /** @type {HTMLElement} */ (td[1].querySelector('.cap'));
+    cp.style.setProperty('--c', r.d.color); cp.textContent = r.d.emblem;
+    td[2].textContent = r.d.name;
+    td[3].textContent = r.d.wins ? `${r.d.wins}🏆` : '';
+    td[4].textContent = `${r.d.points} ${r.d.points === 1 ? "pt" : "pts"}`;
+    tb.appendChild(tr);
+  });
+  const next = /** @type {HTMLButtonElement} */ ($('btnChampNext'));
+  next.textContent = end ? '🔁 Novo campeonato' : `▶ Corrida ${C.done + 1}: ${champTrack(C.races[C.done]).name}`;
+  if (end) play('finish');
+  show('scrTable');
+}
+$('btnChamp').addEventListener('click', () => { play('click'); renderChampSetup(); show('scrChamp'); });
+$('champBack').addEventListener('click', () => { renderTitle(); show('scrTitle'); });
+$('btnChampGo').addEventListener('click', () => { play('click'); newChampionship(); });
+$('btnChampContinue').addEventListener('click', () => { play('click'); startChampRace(); });
+$('btnChampNext').addEventListener('click', () => {
+  play('click');
+  if (champ.C && finished(champ.C)) { champ.C = null; saveChamp(); renderChampSetup(); show('scrChamp'); }
+  else startChampRace();
+});
+$('btnChampMenu').addEventListener('click', () => { champ.active = false; race = null; renderTitle(); show('scrTitle'); });
+
+// ---------- cópia do progresso (arquivo) ----------
+const BACKUP_KEYS = [CAMP, CHAMP, PREFS];
+/** Tudo o que o jogo guarda, num objeto só. */
+function exportData() {
+  /** @type {Record<string, any>} */
+  const data = {};
+  for (const k of BACKUP_KEYS) { try { const v = localStorage.getItem(k); if (v) data[k] = JSON.parse(v); } catch { /* */ } }
+  return { app: 'corrida-de-tampinhas', v: 1, date: new Date().toISOString(), data };
+}
+/** @param {any} file */
+function importData(file) {
+  if (!file || file.app !== 'corrida-de-tampinhas' || typeof file.data !== 'object') throw new Error('Este arquivo não é uma cópia da Corrida de Tampinhas.');
+  for (const k of BACKUP_KEYS) {
+    if (file.data[k]) localStorage.setItem(k, JSON.stringify(file.data[k]));
+  }
+}
+$('btnBackup').addEventListener('click', () => {
+  const m = $('modal');
+  const body = $('modalBody');
+  const c = camp.save;
+  body.innerHTML = '';
+  const add = (/** @type {string} */ tag, /** @type {string} */ text, cls = '') => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; body.appendChild(e); return e; };
+  add('h2', '💾 Cópia do progresso');
+  add('p', `Campanha: ${Object.keys(c.stars).length} fases, ${Object.values(c.stars).reduce((a, b) => a + b, 0)} ★, 🪙 ${c.coins}${champ.C && !finished(champ.C) ? ` · campeonato em andamento (corrida ${champ.C.done + 1})` : ''}`, 'found');
+  add('p', 'Baixe o arquivo neste aparelho e carregue no outro. Para levar o progresso mais novo, repita (não é automático).', 'found');
+  const down = add('button', '⬇️ Baixar arquivo', 'big');
+  down.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(exportData(), null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `tampinhas-progresso-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Arquivo baixado! No iPhone ele fica no app Arquivos.', 3000);
+  });
+  const up = add('button', '📂 Carregar arquivo de outro aparelho', 'big free');
+  up.addEventListener('click', () => /** @type {HTMLInputElement} */ ($('importFile')).click());
+  const close = add('button', 'Fechar', 'link');
+  close.addEventListener('click', () => m.classList.add('hidden'));
+  m.classList.remove('hidden');
+});
+$('importFile').addEventListener('change', async () => {
+  const inp = /** @type {HTMLInputElement} */ ($('importFile'));
+  const f = inp.files && inp.files[0];
+  inp.value = '';
+  if (!f) return;
+  try {
+    const file = JSON.parse(await f.text());
+    if (!confirm('Carregar este arquivo? O progresso deste aparelho será trocado pelo do arquivo.')) return;
+    importData(file);
+    toast('Progresso carregado! ✅', 2000);
+    setTimeout(() => location.reload(), 700);
+  } catch (e) {
+    toast(e instanceof Error && e.message.includes('Tampinhas') ? e.message : 'Não consegui ler esse arquivo.', 3500);
+  }
+});
 
 // ---------- mira com o dedo ----------
 let aiming = false;
@@ -584,6 +786,7 @@ document.addEventListener('touchend', (e) => {
 }, { passive: false });
 $('btnGo').addEventListener('click', () => { play('click'); startRace(); });
 $('btnAgain').addEventListener('click', () => { play('click'); if (camp.stage) startStage(camp.stage); else startRace(); });
+$('btnEndShop').addEventListener('click', () => { play('click'); shopReturn = camp.st && camp.save.stars[camp.st.n] && camp.st.n < STAGES ? camp.st.n + 1 : camp.stage || 0; renderShop(); show('scrShop'); });
 $('btnSetup').addEventListener('click', () => { resetZoom(); if (camp.stage) { renderCamp(); show('scrCamp'); } else { renderSetup(); show('scrFree'); } });
 $('btnMenu').addEventListener('click', () => {
   const m = $('modal');
@@ -592,8 +795,8 @@ $('btnMenu').addEventListener('click', () => {
   snd.textContent = sound.muted ? '🔇 Ligar o som' : '🔊 Desligar o som';
   m.classList.remove('hidden');
   $('mGo').addEventListener('click', () => m.classList.add('hidden'));
-  $('mRe').addEventListener('click', () => { m.classList.add('hidden'); if (camp.stage) startStage(camp.stage); else startRace(); });
-  $('mOut').addEventListener('click', () => { m.classList.add('hidden'); race = null; if (camp.stage) { renderCamp(); show('scrCamp'); } else { renderSetup(); show('scrFree'); } });
+  $('mRe').addEventListener('click', () => { m.classList.add('hidden'); if (champ.active) startChampRace(); else if (camp.stage) startStage(camp.stage); else startRace(); });
+  $('mOut').addEventListener('click', () => { m.classList.add('hidden'); race = null; if (champ.active) { champ.active = false; renderChampSetup(); show('scrChamp'); } else if (camp.stage) { renderCamp(); show('scrCamp'); } else { renderSetup(); show('scrFree'); } });
   snd.addEventListener('click', () => { sound.muted = !sound.muted; snd.textContent = sound.muted ? '🔇 Ligar o som' : '🔊 Desligar o som'; });
 });
 renderSetup();
@@ -602,11 +805,16 @@ $('btnFree').addEventListener('click', () => { play('click'); renderSetup(); sho
 $('freeBack').addEventListener('click', () => { renderTitle(); show('scrTitle'); });
 $('btnCamp').addEventListener('click', () => { play('click'); renderCamp(); show('scrCamp'); });
 $('campBack').addEventListener('click', () => { renderTitle(); show('scrTitle'); });
-$('btnShop').addEventListener('click', () => { play('click'); renderShop(); show('scrShop'); });
-$('shopBack').addEventListener('click', () => { renderCamp(); show('scrCamp'); });
+$('btnShop').addEventListener('click', () => { play('click'); shopReturn = 0; renderShop(); show('scrShop'); });
+$('shopBack').addEventListener('click', () => {
+  renderCamp(); show('scrCamp');
+  // veio do fim de uma fase ou da apresentação: volta para a fase
+  if (shopReturn) stageIntro(shopReturn);
+  shopReturn = 0;
+});
 $('btnNextStage').addEventListener('click', () => { play('click'); if (camp.stage < STAGES) stageIntro(camp.stage + 1); else { renderCamp(); show('scrCamp'); } });
 
-if (location.search.includes('teste')) Object.defineProperty(window, '__tam', { get: () => ({ race, meter, aim, camp }) });
+if (location.search.includes('teste')) Object.defineProperty(window, '__tam', { get: () => ({ race, meter, aim, camp, champ }) });
 
 const env = /** @type {any} */ (import.meta).env || {};
 if ('serviceWorker' in navigator && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {

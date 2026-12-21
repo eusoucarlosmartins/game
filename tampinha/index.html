@@ -48,7 +48,10 @@
       <h1 class="logo">Corrida de <span>Tampinhas</span></h1>
       <p class="story">O clássico das calçadas: risca a pista no chão, um peteleco por vez, e quem sair da pista volta para a última bandeirinha 🚩 que passou!</p>
       <button type="button" class="big camp" id="btnCamp">🏆 Campanha <small id="campInfo"></small></button>
+      <button type="button" class="big champ" id="btnChamp">🥇 Campeonato <small id="champInfo">6 tampinhas, pontos por corrida</small></button>
       <button type="button" class="big free" id="btnFree">🎮 Corrida livre</button>
+      <button type="button" class="link" id="btnBackup">💾 Cópia do progresso (levar para outro aparelho)</button>
+      <input type="file" id="importFile" accept=".json,application/json" hidden />
     </div>
   </section>
 
@@ -77,6 +80,40 @@
         <p>🚩 <b>Bandeirinhas:</b> pare depois de uma bandeirinha e ela fica sendo seu ponto de volta. Saiu da pista? Volta para a última que você passou.</p>
         <p>Muita força deixa a agulha mais rápida e a tampinha pode sair da pista. No <b>asfalto</b> ela escorrega longe; no <b>barro</b> menos; na <b>grama</b> freia e treme; na <b>lama</b> atola.</p>
       </details>
+    </div>
+  </section>
+
+  <!-- Campeonato -->
+  <section class="screen hidden" id="scrChamp">
+    <div class="card">
+      <button type="button" class="back" id="champBack">‹ Voltar</button>
+      <h2>🥇 Campeonato</h2>
+      <p class="story">6 tampinhas, várias corridas. Cada posição ganha pontos: 1º 10 · 2º 8 · 3º 6 · 4º 4 · 5º 2 · 6º 1. Quem somar mais no fim é o campeão!</p>
+      <button type="button" class="big hidden" id="btnChampContinue">▶ Continuar campeonato</button>
+      <h3>Copa</h3>
+      <div class="cups" id="cupList"></div>
+      <h3>Corridas</h3>
+      <div class="chips" id="sizeList"></div>
+      <h3>Quantas pessoas jogam</h3>
+      <div class="chips" id="humanList"></div>
+      <p class="found">Os nomes e as tampinhas das pessoas vêm da Corrida livre. O resto da largada é completado pelo computador.</p>
+      <h3>Computador</h3>
+      <div class="chips" id="cpuList"></div>
+      <button type="button" class="big" id="btnChampGo">🏁 Começar campeonato</button>
+    </div>
+  </section>
+
+  <!-- Tabela do campeonato -->
+  <section class="screen hidden" id="scrTable">
+    <div class="card">
+      <h2 id="tblTitle"></h2>
+      <p class="found" id="tblSub"></p>
+      <h3 id="tblRaceH">Esta corrida</h3>
+      <ol class="podium" id="tblRace"></ol>
+      <h3>Classificação</h3>
+      <table class="tbl" id="tblAll"></table>
+      <button type="button" class="big" id="btnChampNext">▶ Próxima corrida</button>
+      <button type="button" class="link" id="btnChampMenu">Voltar ao menu (o campeonato fica salvo)</button>
     </div>
   </section>
 
@@ -115,6 +152,7 @@
       <h2 id="endTitle"></h2>
       <ol class="podium" id="podium"></ol>
       <div class="earn hidden" id="earn"></div>
+      <button type="button" class="big shopbtn hidden" id="btnEndShop">🔧 Oficina</button>
       <button type="button" class="big" id="btnNextStage">▶ Próxima fase</button>
       <button type="button" class="big" id="btnAgain">🔁 Correr de novo</button>
       <button type="button" class="link" id="btnSetup">Trocar pista ou jogadores</button>

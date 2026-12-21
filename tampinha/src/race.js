@@ -30,15 +30,29 @@ export function rng(seed) {
 export function newRace(def, racers, seed = 1) {
   const T = buildTrack(def);
   const start = pointAt(T, 0.6);
-  const nx = -Math.sin(start.a), ny = Math.cos(start.a); // atravessado na pista
   const n = racers.length;
+  // grid de largada: fileiras atravessadas na pista; quem larga atrás tem um
+  // pouquinho mais de caminho (como numa corrida de verdade)
+  const perRow = Math.max(1, Math.min(n, Math.floor((T.def.width - 0.5) / 1.15)));
+  const s0 = nearest(T, start.x, start.y).s;
+  /** @type {{x:number,y:number}[]} */
+  const placed = [];
   /** @type {Cap[]} */
   const caps = racers.map((r, i) => {
-    const off = (i - (n - 1) / 2) * Math.min(1.25, (T.def.width - 1.2) / Math.max(1, n - 1));
-    const back = -0.3 - (i % 2) * 0.0;
-    const x = start.x + nx * off + Math.cos(start.a) * back, y = start.y + ny * off + Math.sin(start.a) * back;
+    const row = Math.floor(i / perRow), inRow = Math.min(perRow, n - row * perRow), col = i % perRow;
+    const off = (col - (inRow - 1) / 2) * 1.15 + (row % 2 ? 0.3 : 0);
+    // fileiras de trás seguem a curva da pista (não saem dela na largada);
+    // se encostar em alguém (curva fechada), recua mais um pouco
+    let back = 0.3 + row * 1.45, x = 0, y = 0;
+    for (let k = 0; k < 20; k++, back += 0.25) {
+      const P = pointAt(T, s0 - back);
+      x = P.x - Math.sin(P.a) * off; y = P.y + Math.cos(P.a) * off;
+      if (placed.every((q) => Math.hypot(q.x - x, q.y - y) >= CAP.r * 2.1)) break;
+    }
+    placed.push({ x, y });
     const s = nearest(T, x, y).s;
-    return { name: r.name, color: r.color, emblem: r.emblem, cpu: r.cpu || 0, x, y, vx: 0, vy: 0, s, progress: 0, out: false, done: false, from: { x, y, s, progress: 0 }, cp: { x, y, s, progress: 0 }, cpN: 0, shots: 0, outs: 0,
+    const progress = Math.min(0, deltaS(T, s0, s));
+    return { name: r.name, color: r.color, emblem: r.emblem, cpu: r.cpu || 0, x, y, vx: 0, vy: 0, s, progress, out: false, done: false, from: { x, y, s, progress }, cp: { x, y, s, progress }, cpN: 0, shots: 0, outs: 0,
       // tampinha melhorada na oficina: mais pesada, com mais aderência, mais forte
       mass: r.mass || 1, grip: r.grip ?? 1, vmul: r.vmul || 1, skill: r.skill,
       ni: nearest(T, x, y).i, air: 0, airT: 0 };

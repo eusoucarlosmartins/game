@@ -119,3 +119,20 @@ h2 { font-size: 1.8rem; }
 .ttab { flex: none; border: 0; border-radius: 999px; padding: 6px 12px; font: inherit; font-weight: 800; background: #e7e5e4; cursor: pointer; }
 .ttab.on { background: var(--red); color: #fff; }
 .trk .feat { display: block; margin-top: 4px; font-size: 0.85rem; letter-spacing: 1px; }
+
+/* campeonato */
+.big.champ { background: #7c3aed; box-shadow: 0 6px 0 #5b21b6; }
+.cups { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cup { border: 3px solid transparent; border-radius: 14px; padding: 8px; font: inherit; text-align: left; background: #fef3c7; cursor: pointer; }
+.cup b { display: block; }
+.cup small { color: var(--muted); font-size: 0.78rem; line-height: 1.1; display: block; }
+.cup.on { border-color: #7c3aed; background: #ede9fe; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 800; background: #e7e5e4; cursor: pointer; }
+.chip.on { background: #7c3aed; color: #fff; }
+.tbl { width: 100%; border-collapse: collapse; margin-top: 6px; font-weight: 700; }
+.tbl td { padding: 6px 4px; border-bottom: 1px solid #e7e5e4; text-align: left; }
+.tbl td.n { text-align: right; }
+.tbl tr.me td { background: #fef3c7; }
+.tbl .cap { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle, #fff 0 58%, var(--c) 60%); font-size: 0.85rem; }
+.podium li .pts { margin-left: auto; color: #7c3aed; font-weight: 800; }

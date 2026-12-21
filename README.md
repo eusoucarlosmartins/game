@@ -22,13 +22,21 @@ O clássico das calçadas: a pista é riscada a giz no chão, cada um dá um pet
 - **Pistas da corrida livre (48):** 4 clássicas, 3 de **praia**, 8 do **Brasil** (Interlagos, Goiânia, Cascavel, Velocitta, Santa Cruz do Sul, Curitiba, Tarumã e a Rua do Bairro), 10 de **rally** do mais fácil ao mais difícil (Portugal, Finlândia, Suécia, Monte Carlo, Sardenha, Sertões, Quênia, Acrópole, Subida da Montanha e Dakar; ordem conferida simulando um jogador médio) e as 24 pistas da **Fórmula 1** do calendário atual. Os traçados são inspirados nos circuitos de verdade, desenhados à mão (formato aproximado; Suzuka sem o cruzamento do "8").
 - **Batidas:** dá para empurrar a tampinha dos outros. Quem for empurrado para fora também volta para a sua última bandeirinha.
 
+### Campeonato
+
+6 tampinhas (até 4 pessoas no mesmo aparelho, o resto é o computador) correm uma série de corridas. Pontos por posição: 1º 10, 2º 8, 3º 6, 4º 4, 5º 2, 6º 1; empate desempata por vitórias. Quem está atrás na tabela larga na frente na corrida seguinte, e quem larga nas fileiras de trás tem um pouquinho mais de caminho. Copas: da Rua (4), Brasil (4 ou 8), Temporada de F1 (6, 12 ou 24), Mundial de Rally (5 ou 10), Verão na Praia (3) e Surpresa (pistas sorteadas). O campeonato fica salvo entre as corridas.
+
+### Cópia do progresso
+
+Na tela do jogo, **💾 Cópia do progresso** baixa um arquivo com a campanha, o campeonato e as escolhas da corrida livre, e carrega esse arquivo em outro aparelho. Não é automático: para levar o progresso mais novo, baixe e carregue de novo.
+
 ### Campanha
 
 40 fases em 4 bairros (Calçada, Terrão, Lamaçal e Campinho), com pistas geradas que ficam mais estreitas e rivais mais certeiros a cada fase. Há corridas, fases **contra o relógio** (sozinho, com limite de petelecos) e um **chefe** no fim de cada bairro.
 
 - **Estrelas:** 1 por vencer, 2 se terminar dentro da meta de petelecos, 3 se também não sair da pista.
 - **Moedas:** vencer paga a fase; 2º lugar paga parte, para ninguém ficar travado. Estrelas novas dão bônus, e repetir fase já vencida paga a metade.
-- **Oficina:** 5 melhorias com 5 níveis cada: 🎯 Mira (verde maior), 🐢 Calma (agulha mais lenta), ⚖️ Peso (empurra e é menos empurrada), 🛞 Aderência (treme menos na grama e na lama) e 💪 Força. Cada nível custa mais que o anterior.
+- **Oficina:** dá para abrir no fim de cada fase e antes de começar a próxima. 5 melhorias com 5 níveis cada: 🎯 Mira (verde maior), 🐢 Calma (agulha mais lenta), ⚖️ Peso (empurra e é menos empurrada), 🛞 Aderência (treme menos na grama e na lama) e 💪 Força. Cada nível custa mais que o anterior.
 - **Equilíbrio:** jogando a campanha com 3 estrelas dá para comprar tudo; jogando com 1 estrela, uns 2/3, então é preciso escolher. Uma simulação de uma criança média, com as melhorias que dá para comprar até cada fase, confere que ela vence parte das corridas, mas não todas.
 
 # Heitor e a Fábrica Misteriosa
