@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { TRACKS, SURFACES } from '../src/tracks.js';
 import { buildTrack, nearest, onTrack, pointAt, surfaceAt } from '../src/track.js';
-import { newRace, flick, step, simulate, goal, CAP, checkpointsFor } from '../src/race.js';
+import { newRace, flick, step, simulate, goal, CAP, checkpointsFor, standings } from '../src/race.js';
 import { newMeter, updateMeter, tapMeter, METER } from '../src/meter.js';
 import { bestShot, cpuShot, LEVELS } from '../src/ai.js';
 import { rng } from '../src/race.js';
@@ -217,5 +217,44 @@ describe('computador', () => {
     expect(order.slice(0, 6)).toEqual([0, 1, 2, 0, 1, 2]);
     expect(R.phase).toBe('end');
     expect(R.caps[R.winner].progress).toBeGreaterThanOrEqual(goal(R));
+  }, 60000);
+});
+
+describe('chegada: a corrida continua até as pessoas chegarem', () => {
+  it('o computador que chega primeiro não encerra; a pessoa ainda joga e fica com a sua colocação', () => {
+    const R = newRace(TRACKS[3], [{ name: 'eu', color: '#f00', emblem: '⭐' }, { name: 'cpu', color: '#000', emblem: '🤖', cpu: 3 }]);
+    R.until = 'humans';
+    // o computador está quase chegando; a pessoa, longe
+    const g = goal(R);
+    R.caps[1].progress = g - 0.01;
+    R.caps[0].progress = 10;
+    // vez da pessoa (fraquinho), depois o computador cruza
+    flick(R, R.caps[0].s, 0.05);
+    settle(R);
+    flick(R, 0, 0.05);
+    R.caps[1].progress = g + 0.5; // cruzou
+    settle(R);
+    expect(R.caps[1].done).toBe(true);
+    expect(R.phase).toBe('aim');
+    expect(R.turn).toBe(0); // a pessoa continua jogando
+    expect(R.order).toEqual([1]);
+    // a pessoa chega: agora acaba, em 2º
+    R.caps[0].progress = g + 0.1;
+    flick(R, 0, 0.05);
+    settle(R);
+    expect(R.phase).toBe('end');
+    expect(R.order).toEqual([1, 0]);
+    expect(standings(R).map((o) => o.i)).toEqual([1, 0]);
+  });
+  it('depois, o computador que falta é simulado até chegar', async () => {
+    const { finishRest } = await import('../src/race.js');
+    const R = newRace(TRACKS[0], [{ name: 'eu', color: '#f00', emblem: '⭐' }, { name: 'cpu', color: '#000', emblem: '🤖', cpu: 3 }, { name: 'cpu2', color: '#00f', emblem: '🚀', cpu: 3 }]);
+    R.until = 'humans';
+    R.caps[0].done = true; R.order = [0]; R.winner = 0; R.phase = 'end';
+    const r = rng(3);
+    finishRest(R, (Q) => cpuShot(Q, LEVELS[2], r, true));
+    expect(R.caps.every((c) => c.done)).toBe(true);
+    expect(R.order.length).toBe(3);
+    expect(R.order[0]).toBe(0);
   }, 60000);
 });

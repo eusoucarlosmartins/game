@@ -59,8 +59,9 @@ export function newRace(def, racers, seed = 1) {
   });
   return {
     T, caps, checkpoints: checkpointsFor(T), turn: 0, phase: /** @type {'aim' | 'moving' | 'review' | 'end'} */ ('aim'), review: false, t: 0, rnd: rng(seed),
-    winner: -1, round: 1,
-    /** @type {{ e: string, i?: number, x?: number, y?: number, v?: number }[]} */
+    winner: -1, round: 1, until: /** @type {'first' | 'humans' | 'all'} */ ('first'),
+    /** ordem de chegada */ order: /** @type {number[]} */ ([]), pending: /** @type {number[]} */ ([]),
+    /** @type {{ e: string, i?: number, x?: number, y?: number, v?: number, pos?: number }[]} */
     events: [],
   };
 }
@@ -257,20 +258,33 @@ function settle(R) {
     }
   }
   const g = goal(R);
-  for (const c of R.caps) {
+  R.caps.forEach((c, i) => {
     if (!c.done && c.progress >= g) {
       c.done = true;
-      R.events.push({ e: 'finish', i: R.caps.indexOf(c) });
+      R.pending.push(i);
+      R.events.push({ e: 'finish', i });
     }
-  }
+  });
   // a rodada termina para todos (todo mundo dá o mesmo número de petelecos);
-  // se mais de um cruzou a chegada na mesma rodada, vence quem passou mais
+  // quem cruzou na mesma rodada fica na frente quem passou mais da linha
   const prev = R.turn;
   let next = prev;
   do { next = (next + 1) % R.caps.length; } while (next !== prev && R.caps[next].done);
-  const roundOver = next <= prev || R.caps.every((c) => c.done);
-  if (roundOver && R.caps.some((c) => c.done)) {
-    R.winner = R.caps.reduce((best, c, i) => (c.done && (best < 0 || c.progress > R.caps[best].progress) ? i : best), -1);
+  const allDone = R.caps.every((c) => c.done);
+  const roundOver = next <= prev || allDone;
+  if (roundOver && R.pending.length) {
+    R.pending.sort((a, b) => R.caps[b].progress - R.caps[a].progress);
+    for (const i of R.pending) { R.order.push(i); R.events.push({ e: 'placed', i, pos: R.order.length }); }
+    R.pending = [];
+    if (R.winner < 0) R.winner = R.order[0];
+  }
+  // quando parar: no 1º que chega ('first'), quando as pessoas chegarem
+  // ('humans'; as tampinhas do computador que faltam são simuladas depois)
+  // ou quando todos chegarem ('all')
+  const humans = R.caps.filter((c) => !c.cpu);
+  const stop = allDone
+    || (roundOver && R.order.length > 0 && (R.until === 'first' || (R.until === 'humans' && (humans.length === 0 || humans.every((c) => c.done)))));
+  if (stop) {
     R.phase = 'end';
     R.events.push({ e: 'end', i: R.winner });
     return;
@@ -281,14 +295,36 @@ function settle(R) {
   R.events.push({ e: 'turn', i: R.turn });
 }
 
+/**
+ * Depois que as pessoas chegaram: simula rapidinho as tampinhas do
+ * computador que faltam, para a classificação ficar completa.
+ * @param {Race} R @param {(R: Race) => { angle: number, power: number, dev: number }} shot
+ */
+export function finishRest(R, shot) {
+  if (R.caps.every((c) => c.done)) return;
+  R.until = 'all';
+  R.review = false;
+  R.events.length = 0;
+  R.turn = R.caps.findIndex((c) => !c.done);
+  R.phase = 'aim';
+  const phase = () => /** @type {string} */ (R.phase);
+  for (let k = 0; k < 400 && phase() !== 'end'; k++) {
+    if (phase() === 'aim') { const s = shot(R); flick(R, s.angle, s.power, s.dev); }
+    for (let f = 0; f < 1500 && phase() === 'moving'; f++) step(R, 1 / 30);
+    R.events.length = 0;
+  }
+  // quem nem assim chegou fica atrás, pela distância (ver standings)
+}
+
 /** Classificação: quem chegou, depois quem andou mais. @param {Race} R */
 export function standings(R) {
-  return R.caps.map((c, i) => ({ i, c, p: c.progress })).sort((a, b) => (a.i === R.winner ? -1 : b.i === R.winner ? 1 : b.p - a.p));
+  const rest = R.caps.map((c, i) => ({ i, c, p: c.progress })).filter((o) => !R.order.includes(o.i)).sort((a, b) => b.p - a.p);
+  return [...R.order.map((i) => ({ i, c: R.caps[i], p: R.caps[i].progress })), ...rest];
 }
 
 /** Copia a corrida para testar um peteleco sem mexer na de verdade. @param {Race} R @param {number} seed */
 export function clone(R, seed) {
-  return { ...R, caps: R.caps.map((c) => ({ ...c, from: { ...c.from }, cp: { ...c.cp } })), events: [], rnd: rng(seed) };
+  return { ...R, caps: R.caps.map((c) => ({ ...c, from: { ...c.from }, cp: { ...c.cp } })), events: [], rnd: rng(seed), order: [...R.order], pending: [...R.pending] };
 }
 
 /**

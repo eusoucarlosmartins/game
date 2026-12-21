@@ -1,6 +1,6 @@
 // main.js — telas, mira, barra de força, vez de cada um e a corrida na tela.
 import { TRACKS, SURFACES } from './tracks.js';
-import { newRace, flick, step, standings, goal, rng, finishReview } from './race.js';
+import { newRace, flick, step, standings, goal, rng, finishReview, finishRest } from './race.js';
 import { pointAt } from './track.js';
 import { newMeter, updateMeter, tapMeter, METER } from './meter.js';
 import { cpuShot, LEVELS } from './ai.js';
@@ -163,6 +163,7 @@ function startRace() {
   const def = trackById(prefs.track);
   race = newRace(def, active.map((p, i) => ({ name: p.name.trim() || `Jogador ${i + 1}`, color: COLORS[p.color], emblem: EMBLEMS[p.emblem], cpu: p.type.startsWith('cpu') ? 1 + Number(p.type.slice(3)) : 0 })), Date.now() % 1e9);
   race.review = true;
+  race.until = 'humans';
   fx = [];
   const c = race.caps[0];
   cam.x = c.x; cam.y = c.y;
@@ -260,26 +261,32 @@ function react(R) {
       if (camp.stage && camp.st && camp.st.kind === 'relogio' && R.caps[0].shots >= camp.st.maxShots) { R.phase = 'end'; play('out'); setTimeout(endScreen, 900); continue; }
       play('turn'); newTurn();
     }
-    else if (e.e === 'finish' && cap) {
-      const left = R.caps.filter((q, k) => !q.done && k > /** @type {number} */ (e.i)).length;
-      toast(left ? `🏁 ${cap.emblem} ${cap.name} cruzou a chegada! Quem ainda não jogou nesta rodada joga: se também cruzar, vence quem passar MAIS da linha.` : `🏁 ${cap.emblem} ${cap.name} cruzou a chegada!`, 4200);
+    else if (e.e === 'placed' && cap) {
+      const pos = /** @type {number} */ (e.pos);
+      const medal = ['🥇', '🥈', '🥉'][pos - 1] || `${pos}º`;
+      if (!cap.cpu) play('finish');
+      toast(`${medal} ${cap.emblem} ${cap.name} chegou em ${pos}º lugar!${R.caps.some((q) => !q.done && !q.cpu) ? ' A corrida continua para quem falta.' : ''}`, 3200);
     }
     else if (e.e === 'end') { play('finish'); setTimeout(endScreen, 1200); }
   }
   R.events.length = 0;
 }
 
-/** Quando mais de um cruzou na mesma rodada, explica quem passou mais da linha. @param {import('./race.js').Race} R */
+/** Classificação final em texto (ordem de chegada). @param {import('./race.js').Race} R */
 function finishNote(R) {
-  const g = goal(R);
-  const done = R.caps.filter((c) => c.done).sort((a, b) => b.progress - a.progress);
-  if (done.length < 2) return '';
-  return `Mais de um cruzou na mesma rodada; vence quem passou mais da linha: ${done.map((c) => `${c.emblem} ${c.name} +${(c.progress - g).toFixed(1)}`).join(' · ')}`;
+  const st = standings(R);
+  if (st.length < 2) return '';
+  return `Chegada: ${st.map((o, k) => `${k + 1}º ${o.c.emblem}${o.c.done ? '' : ' (não chegou)'}`).join(' · ')}`;
 }
 
 function endScreen() {
   if (!race) return;
   const R = race;
+  // as pessoas já chegaram: o computador que falta termina a corrida rapidinho
+  finishRest(R, (Q) => {
+    const c = Q.caps[Q.turn];
+    return cpuShot(Q, c.skill || LEVELS[Math.max(0, c.cpu - 1)], rnd, true);
+  });
   if (champ.active) { champEnd(R); return; }
   if (camp.stage) { campEnd(R); return; }
   $('btnEndShop').classList.add('hidden');
@@ -447,6 +454,7 @@ function startStage(n) {
   const me = { name: camp.save.name.trim() || 'Eu', color: COLORS[camp.save.color], emblem: EMBLEMS[camp.save.emblem], mass: e.mass, grip: e.grip, vmul: e.vmul };
   race = newRace(st.def, [me, ...st.rivals.map((r) => ({ ...r, skill: st.skill }))], (Date.now() % 1e9) + n);
   race.review = true;
+  race.until = 'humans';
   fx = [];
   cam.x = race.caps[0].x; cam.y = race.caps[0].y;
   newTurn();
@@ -568,6 +576,7 @@ function startChampRace() {
     return { name: dr.name, color: dr.color, emblem: dr.emblem, cpu: dr.cpu, skill: dr.cpu ? { power: L.power * f, aim: L.aim * f } : undefined, grid: k };
   }), (Date.now() % 1e9) + C.done);
   race.review = true;
+  race.until = 'humans';
   fx = [];
   cam.x = race.caps[0].x; cam.y = race.caps[0].y;
   newTurn();
