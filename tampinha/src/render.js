@@ -2,7 +2,7 @@
 // A pista (que não muda) é desenhada uma vez numa imagem; a cada quadro só
 // entram as tampinhas, a mira e os efeitos.
 import { SURFACES } from './tracks.js';
-import { pointAt } from './track.js';
+import { pointAt, inRange } from './track.js';
 import { checkpointsFor } from './race.js';
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
@@ -39,9 +39,9 @@ function bake(T) {
   const c = /** @type {Ctx} */ (cv.getContext('2d'));
   const S = SURFACES[T.def.surface];
   // chão em volta: calçada para asfalto, terra para barro, gramado para grama
-  const ground = T.def.surface === 'asfalto' ? '#9ca3af' : T.def.surface === 'grama' ? '#3f7d32' : '#8a5a33';
+  const ground = { asfalto: '#9ca3af', grama: '#3f7d32', areia: '#f3e2b3', neve: '#f8fafc', cascalho: '#8b8178' }[T.def.surface] || '#8a5a33';
   c.fillStyle = ground; c.fillRect(0, 0, W, H);
-  speckle(c, W, H, T.def.surface === 'grama' ? '#2f6326' : '#00000055', (W * H) / 260, 2.2);
+  speckle(c, W, H, T.def.surface === 'grama' ? '#2f6326' : T.def.surface === 'neve' ? '#94a3b833' : '#00000055', (W * H) / 260, 2.2);
   if (T.def.surface === 'asfalto') {
     // placas de cimento da calçada
     c.strokeStyle = 'rgba(0,0,0,0.12)'; c.lineWidth = 2;
@@ -73,6 +73,51 @@ function bake(T) {
   tc.globalCompositeOperation = 'destination-in'; tc.drawImage(mask, 0, 0);
   c.drawImage(tex, 0, 0);
   c.setTransform(PX, 0, 0, PX, -B.x0 * PX, -B.y0 * PX);
+  // trechos da pista com outro piso (terreno misturado)
+  for (const g of T.def.segments || []) {
+    const G = SURFACES[g.surface];
+    c.lineJoin = 'round'; c.lineCap = 'butt';
+    c.beginPath();
+    let on = false;
+    for (let k = 0; k <= T.pts.length; k++) {
+      const p = T.pts[k % T.pts.length];
+      if (inRange(T, T.cum[k % T.pts.length], g)) { if (on) c.lineTo(p.x, p.y); else { c.moveTo(p.x, p.y); on = true; } }
+      else on = false;
+    }
+    c.strokeStyle = G.color; c.lineWidth = T.def.width - 0.08; c.stroke();
+    c.setLineDash([0.08, 0.5]); c.strokeStyle = G.dark; c.lineWidth = T.def.width * 0.85; c.stroke(); c.setLineDash([]);
+  }
+  // subidas (sombra e setas escuras) e descidas (claras)
+  for (const g of T.def.slopes || []) {
+    const up = g.grade > 0;
+    const from = g.from * T.length, to = (g.to < g.from ? g.to + 1 : g.to) * T.length;
+    for (let s = from + 1; s < to - 0.5; s += 2.2) {
+      const p = pointAt(T, s);
+      c.save(); c.translate(p.x, p.y); c.rotate(p.a);
+      c.fillStyle = up ? 'rgba(0,0,0,0.13)' : 'rgba(255,255,255,0.13)';
+      c.fillRect(-1.1, -T.def.width / 2, 2.2, T.def.width);
+      c.strokeStyle = up ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.6)'; c.lineWidth = 0.16;
+      c.beginPath(); c.moveTo(-0.4, -0.9); c.lineTo(0.3, 0); c.lineTo(-0.4, 0.9); c.stroke();
+      c.restore();
+    }
+    const p0 = pointAt(T, from + 0.6);
+    c.save(); c.translate(p0.x, p0.y); c.rotate(p0.a + Math.PI / 2);
+    c.fillStyle = up ? '#7c2d12' : '#1e3a8a'; c.font = 'bold 0.75px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(up ? '⬆ SUBIDA' : '⬇ DESCIDA', 0, 0);
+    c.restore();
+  }
+  // rampas de salto
+  for (const j of T.def.jumps || []) {
+    const p = pointAt(T, j.at * T.length);
+    c.save(); c.translate(p.x, p.y); c.rotate(p.a);
+    const w = T.def.width * 0.92;
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(-0.9, -w / 2 + 0.15, 1.9, w);
+    c.fillStyle = '#b45309'; c.fillRect(-1, -w / 2, 1.8, w);
+    c.strokeStyle = '#78350f'; c.lineWidth = 0.08;
+    for (let k = -1; k <= 0.8; k += 0.45) { c.beginPath(); c.moveTo(k, -w / 2); c.lineTo(k, w / 2); c.stroke(); }
+    c.fillStyle = '#fde047'; c.beginPath(); c.moveTo(0.5, 0); c.lineTo(-0.4, -0.6); c.lineTo(-0.4, 0.6); c.fill();
+    c.restore();
+  }
   // poças e trechos de outro piso
   for (const p of T.def.patches || []) {
     const P = SURFACES[p.surface];
@@ -178,5 +223,9 @@ export function render(c, R, o) {
   }
   // tampinhas (a da vez por cima)
   const order = R.caps.map((cp, i) => ({ cp, i })).sort((a, b) => (a.i === R.turn ? 1 : 0) - (b.i === R.turn ? 1 : 0));
-  for (const { cp } of order) drawCap(c, cp, sx(cp.x), sy(cp.y), cam.z * 0.5, /** @type {any} */ (cp).spin || 0);
+  for (const { cp } of order) {
+    // no ar: fica maior e a sombra se afasta
+    const h = cp.air > 0 && cp.airT > 0 ? Math.sin(Math.PI * (1 - cp.air / cp.airT)) : 0;
+    drawCap(c, cp, sx(cp.x), sy(cp.y) - h * cam.z * 0.6, cam.z * 0.5 * (1 + h * 0.45), /** @type {any} */ (cp).spin || 0);
+  }
 }

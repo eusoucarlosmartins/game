@@ -121,7 +121,9 @@ export function parShots(def) {
   const T = buildTrack(def);
   const per = { asfalto: 14, barro: 10.5, grama: 8, lama: 5 }[def.surface];
   const mud = (def.patches || []).filter((p) => p.surface === 'lama').length * 0.6;
-  return Math.ceil((T.length * def.laps) / per + mud + 1);
+  const mix = (def.segments || []).reduce((t, g) => t + ((g.to - g.from + 1) % 1) * 3, 0);
+  const up = (def.slopes || []).filter((g) => g.grade > 0).length * 0.8;
+  return Math.ceil((T.length * def.laps) / per + mud + mix + up + 1);
 }
 
 /** Fase n (1 a 40). @param {number} n @returns {Stage} */
@@ -153,6 +155,12 @@ export function stage(n) {
     if (kind === 'chefe') rivals.push({ name: W.boss, emblem: W.bossEmblem, color: '#111827', cpu: 1, mass: 1 + 0.15 * (w + 1), grip: 1 - 0.12 * (w + 1), vmul: 1 + 0.03 * (w + 1) });
     else { const [nm, em, col] = RIVALS[(n + i * 2) % RIVALS.length]; rivals.push({ name: nm, emblem: em, color: col, cpu: 1, mass: 1 + 0.08 * w, grip: 1 - 0.08 * w, vmul: 1 + 0.03 * w }); }
   }
+  // terrenos misturados, subidas, descidas e saltos aparecem aos poucos
+  const MIX = [['barro', 'grama'], ['grama', 'cascalho'], ['areia', 'cascalho'], ['barro', 'areia']][w];
+  if (k >= 2) def.segments = [{ from: 0.3, to: 0.3 + 0.08 + k * 0.012, surface: /** @type {any} */ (MIX[0]) }];
+  if (k >= 5 && def.segments) def.segments.push({ from: 0.62, to: 0.7 + k * 0.008, surface: /** @type {any} */ (MIX[1]) });
+  if (k >= 4 && k !== 4 && k !== 7) def.slopes = [{ from: 0.12, to: 0.2, grade: 1.2 + w * 0.4 }, { from: 0.78, to: 0.86, grade: -(1 + w * 0.3) }];
+  if (w >= 1 && k >= 6) def.jumps = [{ at: 0.5 }];
   const par = parShots(def);
   const st = /** @type {Stage} */ ({
     n, world: w, kind, def, rivals, skill, par,

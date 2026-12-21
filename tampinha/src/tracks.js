@@ -4,10 +4,16 @@
 // `stones`, em coordenadas do mundo (1 unidade ≈ 1 tampinha).
 
 /**
- * @typedef {'asfalto' | 'barro' | 'grama' | 'lama'} Surface
+ * @typedef {'asfalto' | 'barro' | 'grama' | 'lama' | 'areia' | 'cascalho' | 'neve'} Surface
  * @typedef {{ id: string, name: string, emoji: string, desc: string, surface: Surface, width: number, laps: number,
  *   points: [number, number][], patches?: { x: number, y: number, r: number, surface: Surface }[],
- *   stones?: { x: number, y: number, r: number }[] }} TrackDef
+ *   stones?: { x: number, y: number, r: number }[],
+ *   segments?: { from: number, to: number, surface: Surface }[],
+ *   slopes?: { from: number, to: number, grade: number }[],
+ *   jumps?: { at: number }[], group?: string }} TrackDef
+ * Trechos (segments), subidas/descidas (slopes) e saltos (jumps) usam a
+ * posição na volta de 0 (largada) a 1 (chegada). grade > 0 é subida (freia
+ * quem vai para a frente), grade < 0 é descida (empurra para a frente).
  */
 
 /** Piso: atrito (quanto freia) e "tremida" (quanto desvia sozinho). */
@@ -16,6 +22,9 @@ export const SURFACES = {
   barro: { name: 'Barro', friction: 4.0, wobble: 0.15, color: '#b4723f', dark: '#92552a', chalk: '#fef3c7' },
   grama: { name: 'Grama', friction: 6.0, wobble: 0.35, color: '#4d9a3a', dark: '#3d7f2e', chalk: '#ffffff' },
   lama: { name: 'Lama', friction: 11, wobble: 0.9, color: '#5b3a22', dark: '#3f2715', chalk: '#e7d3b5' },
+  areia: { name: 'Areia', friction: 8.5, wobble: 0.6, color: '#e9d29a', dark: '#cfb26b', chalk: '#8a5a2b' },
+  cascalho: { name: 'Cascalho', friction: 5, wobble: 0.55, color: '#a8a29e', dark: '#78716c', chalk: '#fef9c3' },
+  neve: { name: 'Neve', friction: 1.7, wobble: 0.3, color: '#eef2f7', dark: '#cbd5e1', chalk: '#1d4ed8' },
 };
 
 /** @type {TrackDef[]} */

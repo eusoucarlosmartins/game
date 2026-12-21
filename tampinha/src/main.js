@@ -4,6 +4,7 @@ import { newRace, flick, step, standings, goal, rng } from './race.js';
 import { pointAt } from './track.js';
 import { newMeter, updateMeter, tapMeter, METER } from './meter.js';
 import { cpuShot, LEVELS } from './ai.js';
+import { GROUPS, packDef } from './packs.js';
 import { stage, STAGES, WORLD_LIST, UPGRADES, MAX_LEVEL, upgradeCost, upgradeEffects, reward } from './campaign.js';
 import { render, layout, toWorld, cam } from './render.js';
 import { play, unlock, sound } from './sound.js';
@@ -59,16 +60,29 @@ function renderSetup() {
     row.append(cap, name, sel);
     box.appendChild(row);
   });
+  // abas: Clássicas, Praia, Brasil, Rally e Fórmula 1
+  const tabs = $('trackTabs');
+  tabs.innerHTML = '';
+  for (const g of GROUPS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `ttab${(prefs.group || 'classicas') === g.id ? ' on' : ''}`;
+    b.textContent = `${g.emoji} ${g.name}`;
+    b.addEventListener('click', () => { play('click'); prefs.group = g.id; savePrefs(); renderSetup(); });
+    tabs.appendChild(b);
+  }
   const tl = $('trackList');
   tl.innerHTML = '';
-  for (const t of TRACKS) {
+  for (const t of groupTracks(prefs.group || 'classicas')) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = `trk${prefs.track === t.id ? ' on' : ''}`;
     const S = SURFACES[t.surface];
     b.style.background = `linear-gradient(160deg, ${S.color}, ${S.dark})`;
-    b.innerHTML = `<span class="e"></span><b></b><small></small>`;
+    if (['areia', 'neve'].includes(t.surface)) b.style.color = '#1c1917';
+    b.innerHTML = `<span class="e"></span><b></b><small></small><span class="feat"></span>`;
     /** @type {HTMLElement} */ (b.querySelector('.e')).textContent = t.emoji;
+    /** @type {HTMLElement} */ (b.querySelector('.feat')).textContent = features(t);
     /** @type {HTMLElement} */ (b.querySelector('b')).textContent = t.name;
     /** @type {HTMLElement} */ (b.querySelector('small')).textContent = t.desc;
     b.addEventListener('click', () => { play('click'); prefs.track = t.id; savePrefs(); renderSetup(); });
@@ -77,6 +91,29 @@ function renderSetup() {
   /** @type {HTMLInputElement} */ ($('easyMeter')).checked = !!prefs.easy;
 }
 $('easyMeter').addEventListener('change', () => { prefs.easy = /** @type {HTMLInputElement} */ ($('easyMeter')).checked; savePrefs(); });
+
+/** Pistas de um grupo (as clássicas já vêm prontas). @param {string} id */
+function groupTracks(id) {
+  if (id === 'classicas') return TRACKS;
+  const g = GROUPS.find((q) => q.id === id);
+  return g ? g.list.map((pt) => packDef(pt, g.id)) : TRACKS;
+}
+/** @param {string} id */
+function trackById(id) {
+  for (const g of GROUPS) for (const t of groupTracks(g.id)) if (t.id === id) return t;
+  return TRACKS[0];
+}
+/** Ícones do que a pista tem (pisos, subida, salto…). @param {import('./tracks.js').TrackDef} t */
+function features(t) {
+  const set = new Set([t.surface, ...(t.segments || []).map((g) => g.surface), ...(t.patches || []).map((p) => p.surface)]);
+  const icon = { asfalto: '⬛', barro: '🟫', grama: '🟩', lama: '💦', areia: '🏖️', cascalho: '🪨', neve: '❄️' };
+  let out = [...set].map((k) => icon[/** @type {keyof typeof icon} */ (k)]).join('');
+  if ((t.slopes || []).some((g) => g.grade > 0)) out += ' ⬆️';
+  if ((t.slopes || []).some((g) => g.grade < 0)) out += '⬇️';
+  if ((t.jumps || []).length) out += ' 🛫';
+  if ((t.stones || []).length) out += ' 🪨';
+  return out;
+}
 
 // ---------- corrida ----------
 /** @type {import('./race.js').Race | null} */
@@ -121,7 +158,7 @@ function startRace() {
   camp.stage = 0;
   const active = prefs.players.filter((p) => p.type !== 'off');
   if (!active.length) { toast('Escolha pelo menos um jogador!'); return; }
-  const def = TRACKS.find((t) => t.id === prefs.track) || TRACKS[0];
+  const def = trackById(prefs.track);
   race = newRace(def, active.map((p, i) => ({ name: p.name.trim() || `Jogador ${i + 1}`, color: COLORS[p.color], emblem: EMBLEMS[p.emblem], cpu: p.type.startsWith('cpu') ? 1 + Number(p.type.slice(3)) : 0 })), Date.now() % 1e9);
   fx = [];
   const c = race.caps[0];

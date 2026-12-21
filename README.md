@@ -17,7 +17,9 @@ O clássico das calçadas: a pista é riscada a giz no chão, cada um dá um pet
 
 - **Até 4 jogadores** no mesmo aparelho, passando a vez, ou contra o computador (fácil, médio e difícil). Toque na tampinha para trocar o desenho e a cor.
 - **Peteleco em 3 toques:** arraste na tela para mirar; 1º toque começa a barra; 2º toque escolhe a **força**; 3º toque precisa cair no **verde** para sair reto. Força alta deixa a agulha mais rápida. Há a opção de verde maior para os pequenos.
-- **Pistas e pisos:** Calçada (asfalto: escorrega longe), Terrão (barro, com pedrinhas que fazem quicar), Lamaçal (barro com poças de lama que atolam e desviam) e Campinho (grama: freia e treme).
+- **Pisos:** asfalto (escorrega longe), barro, grama (freia e treme), lama (atola), areia (atola e desvia), cascalho e neve (escorrega muito). Muitas pistas misturam pisos em trechos.
+- **Relevo:** subidas freiam (e a tampinha lenta pode escorregar de volta), descidas empurram, e **rampas de salto** fazem a tampinha voar sem frear; no ar ela não bate em ninguém e só conta se sair da pista quando pousar.
+- **Pistas da corrida livre (48):** 4 clássicas, 3 de **praia**, 8 do **Brasil** (Interlagos, Goiânia, Cascavel, Velocitta, Santa Cruz do Sul, Curitiba, Tarumã e a Rua do Bairro), 10 de **rally** do mais fácil ao mais difícil (Portugal, Finlândia, Suécia, Monte Carlo, Sardenha, Sertões, Quênia, Acrópole, Subida da Montanha e Dakar; ordem conferida simulando um jogador médio) e as 24 pistas da **Fórmula 1** do calendário atual. Os traçados são inspirados nos circuitos de verdade, desenhados à mão (formato aproximado; Suzuka sem o cruzamento do "8").
 - **Batidas:** dá para empurrar a tampinha dos outros. Quem for empurrado para fora também volta para a sua última bandeirinha.
 
 ### Campanha

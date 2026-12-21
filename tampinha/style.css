@@ -113,3 +113,9 @@ h2 { font-size: 1.8rem; }
 .earn b { color: #b45309; font-size: 1.3rem; }
 .intro-list { text-align: left; margin: 10px 0; display: grid; gap: 6px; }
 .intro-list div { background: #fef3c7; border-radius: 10px; padding: 6px 10px; }
+
+/* abas de pistas */
+.ttabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px; touch-action: pan-x; scrollbar-width: none; }
+.ttab { flex: none; border: 0; border-radius: 999px; padding: 6px 12px; font: inherit; font-weight: 800; background: #e7e5e4; cursor: pointer; }
+.ttab.on { background: var(--red); color: #fff; }
+.trk .feat { display: block; margin-top: 4px; font-size: 0.85rem; letter-spacing: 1px; }

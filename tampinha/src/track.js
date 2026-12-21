@@ -62,10 +62,50 @@ export function nearest(T, x, y) {
 /** Está dentro da pista (com a tampinha inteira ou quase)? @param {Track} T @param {number} x @param {number} y @param {number} [r] */
 export const onTrack = (T, x, y, r = 0) => nearest(T, x, y).dist <= T.half - r * 0.3;
 
-/** Piso no ponto (a pista tem o seu, e algumas poças/trechos mudam). @param {Track} T @param {number} x @param {number} y */
-export function surfaceAt(T, x, y) {
+/** A posição s (na volta) está no trecho de from a to (frações; pode dar a volta)? @param {Track} T @param {number} s @param {{from:number,to:number}} r */
+export function inRange(T, s, r) {
+  const f = (((s / T.length) % 1) + 1) % 1;
+  return r.from <= r.to ? f >= r.from && f < r.to : f >= r.from || f < r.to;
+}
+
+/**
+ * Piso no ponto: poças primeiro, depois trechos de outro piso, depois o da pista.
+ * @param {Track} T @param {number} x @param {number} y @param {number} [s] posição na volta (se já souber)
+ */
+export function surfaceAt(T, x, y, s) {
   for (const p of T.def.patches || []) if (Math.hypot(p.x - x, p.y - y) < p.r) return SURFACES[p.surface];
+  if (T.def.segments && T.def.segments.length) {
+    const ss = s ?? nearest(T, x, y).s;
+    for (const g of T.def.segments) if (inRange(T, ss, g)) return SURFACES[g.surface];
+  }
   return SURFACES[T.def.surface];
+}
+
+/** Inclinação no ponto (0 = plano). @param {Track} T @param {number} s */
+export function gradeAt(T, s) {
+  for (const g of T.def.slopes || []) if (inRange(T, s, g)) return g.grade;
+  return 0;
+}
+
+/**
+ * Ponto mais perto, procurando primeiro perto do último ponto conhecido
+ * (bem mais rápido); se ficar longe, procura na pista toda.
+ * @param {Track} T @param {number} x @param {number} y @param {number} hint
+ */
+export function nearestNear(T, x, y, hint) {
+  const n = T.pts.length;
+  let best = Infinity, bs = 0, bi = hint;
+  for (let k = -24; k <= 24; k++) {
+    const i = (((hint + k) % n) + n) % n;
+    const a = T.pts[i], b = T.pts[(i + 1) % n];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2));
+    const d = (x - a.x - dx * t) ** 2 + (y - a.y - dy * t) ** 2;
+    if (d < best) { best = d; bi = i; bs = T.cum[i] + Math.sqrt(l2) * t; }
+  }
+  if (Math.sqrt(best) > T.half * 2.5) return nearest(T, x, y);
+  return { dist: Math.sqrt(best), s: bs, i: bi };
 }
 
 /** Ponto da linha do meio a uma distância s da largada (dá a volta). @param {Track} T @param {number} s */

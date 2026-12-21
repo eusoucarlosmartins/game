@@ -2,7 +2,7 @@
 // batidas entre tampinhas e pedrinhas, bandeirinhas (pontos de controle) pela
 // pista, quem sai da pista volta para a última bandeirinha que passou, e quem
 // completa a volta primeiro vence.
-import { buildTrack, nearest, surfaceAt, pointAt, deltaS } from './track.js';
+import { buildTrack, nearest, nearestNear, surfaceAt, gradeAt, pointAt, deltaS } from './track.js';
 
 export const CAP = { r: 0.5, vmax: 10, stop: 0.06, bounce: 0.85, stoneBounce: 0.6 };
 
@@ -23,7 +23,7 @@ export function rng(seed) {
  * @typedef {{ name: string, color: string, emblem: string, cpu: number, x: number, y: number, vx: number, vy: number,
  *   s: number, progress: number, out: boolean, done: boolean, from: {x:number,y:number,s:number,progress:number},
  *   cp: {x:number,y:number,s:number,progress:number}, cpN: number, shots: number, outs: number,
- *   mass: number, grip: number, vmul: number, skill?: { power: number, aim: number } }} Cap
+ *   mass: number, grip: number, vmul: number, skill?: { power: number, aim: number }, ni: number, air: number, airT: number }} Cap
  */
 
 /** @param {import('./tracks.js').TrackDef} def @param {Racer[]} racers @param {number} [seed] */
@@ -40,7 +40,8 @@ export function newRace(def, racers, seed = 1) {
     const s = nearest(T, x, y).s;
     return { name: r.name, color: r.color, emblem: r.emblem, cpu: r.cpu || 0, x, y, vx: 0, vy: 0, s, progress: 0, out: false, done: false, from: { x, y, s, progress: 0 }, cp: { x, y, s, progress: 0 }, cpN: 0, shots: 0, outs: 0,
       // tampinha melhorada na oficina: mais pesada, com mais aderência, mais forte
-      mass: r.mass || 1, grip: r.grip ?? 1, vmul: r.vmul || 1, skill: r.skill };
+      mass: r.mass || 1, grip: r.grip ?? 1, vmul: r.vmul || 1, skill: r.skill,
+      ni: nearest(T, x, y).i, air: 0, airT: 0 };
   });
   return {
     T, caps, checkpoints: checkpointsFor(T), turn: 0, phase: /** @type {'aim' | 'moving' | 'end'} */ ('aim'), t: 0, rnd: rng(seed),
@@ -97,9 +98,24 @@ export function flick(R, angle, power, dev = 0) {
 
 /** @param {Race} R @param {Cap} c @param {number} dt */
 function slide(R, c, dt) {
-  const sp = Math.hypot(c.vx, c.vy);
+  let sp = Math.hypot(c.vx, c.vy);
   if (sp < 1e-6) return;
-  const surf = surfaceAt(R.T, c.x, c.y);
+  if (c.air > 0) {
+    // no ar (depois do salto): não freia no chão, não treme
+    c.air = Math.max(0, c.air - dt);
+    c.x += c.vx * dt; c.y += c.vy * dt;
+    if (c.air === 0) R.events.push({ e: 'land', i: R.caps.indexOf(c), x: c.x, y: c.y });
+    return;
+  }
+  // subida freia, descida empurra (na direção da pista)
+  const grade = gradeAt(R.T, c.s);
+  if (grade) {
+    const a = pointAt(R.T, c.s).a;
+    c.vx -= Math.cos(a) * grade * dt;
+    c.vy -= Math.sin(a) * grade * dt;
+    sp = Math.hypot(c.vx, c.vy);
+  }
+  const surf = surfaceAt(R.T, c.x, c.y, c.s);
   // atrito de deslizar: freia sempre o mesmo tanto por segundo
   const ns = Math.max(0, sp - surf.friction * dt);
   // piso irregular: a tampinha desvia um pouquinho para os lados
@@ -150,13 +166,27 @@ function stones(R, c) {
 
 /** Andou: atualiza a posição na volta (sem deixar atalho). @param {Race} R @param {Cap} c */
 function track(R, c) {
-  const n = nearest(R.T, c.x, c.y);
+  if (c.air > 0) return; // voando: só confere quando pousar
+  const n = nearestNear(R.T, c.x, c.y, c.ni);
+  c.ni = n.i;
   if (n.dist > R.T.half) {
     if (!c.out) { c.out = true; R.events.push({ e: 'out', i: R.caps.indexOf(c), x: c.x, y: c.y }); }
     c.vx = 0; c.vy = 0; // parou fora da pista
     return;
   }
-  c.progress += deltaS(R.T, c.s, n.s);
+  const d = deltaS(R.T, c.s, n.s);
+  // passou por uma rampa indo para a frente e rápido: decola
+  const sp = Math.hypot(c.vx, c.vy);
+  if (d > 0 && sp > 3) {
+    for (const j of R.T.def.jumps || []) {
+      const js = j.at * R.T.length;
+      if (deltaS(R.T, c.s, js) >= 0 && deltaS(R.T, js, n.s) > 0) {
+        c.air = c.airT = Math.min(0.9, sp * 0.075);
+        R.events.push({ e: 'jump', i: R.caps.indexOf(c), x: c.x, y: c.y, v: sp });
+      }
+    }
+  }
+  c.progress += d;
   c.s = n.s;
 }
 
@@ -170,11 +200,11 @@ export function step(R, dt) {
     for (const c of R.caps) if (!c.out) slide(R, c, h);
     for (let i = 0; i < R.caps.length; i++) for (let j = i + 1; j < R.caps.length; j++) {
       const a = R.caps[i], b = R.caps[j];
-      if (!a.out && !b.out && !a.done && !b.done) collide(R, a, b);
+      if (!a.out && !b.out && !a.done && !b.done && !a.air && !b.air) collide(R, a, b);
     }
-    for (const c of R.caps) { if (!c.out) { stones(R, c); track(R, c); } }
+    for (const c of R.caps) { if (!c.out) { if (!c.air) stones(R, c); track(R, c); } }
   }
-  if (R.caps.every((c) => c.out || (c.vx === 0 && c.vy === 0))) settle(R);
+  if (R.caps.every((c) => c.out || (c.vx === 0 && c.vy === 0 && !c.air))) settle(R);
 }
 
 /** Todas pararam: quem saiu volta, confere a chegada e passa a vez. @param {Race} R */
@@ -198,7 +228,7 @@ function settle(R) {
     if (c.out) {
       c.outs++;
       const p = freeSpot(R, c, { ...pointAt(R.T, c.cp.s), x: c.cp.x, y: c.cp.y });
-      Object.assign(c, { x: p.x, y: p.y, s: c.cp.s, progress: c.cp.progress, out: false, vx: 0, vy: 0 });
+      Object.assign(c, { x: p.x, y: p.y, s: c.cp.s, progress: c.cp.progress, out: false, vx: 0, vy: 0, air: 0, ni: nearest(R.T, p.x, p.y).i });
       R.events.push({ e: 'back', i: R.caps.indexOf(c) });
     }
   }
