@@ -122,15 +122,15 @@ describe('chão e obstáculos', () => {
     expect(quality(0.9, 1)).toBe('boa');
     expect(quality(0.9, win(1, true))).not.toBe('boa');
   });
-  it('bônus: acertar o balde dá pontos (uma vez por jogada)', () => {
+  it('balde é só obstáculo: a bola bate e não dá ponto (como na rua)', () => {
     const m = newMatch('quintal', [team(0), team(1)]);
     m.phase = 'play';
     const o = m.V.obstacles.find((q) => q.id === 'balde');
     Object.assign(m.ball, { x: o.x, y: o.y - 1, z: 0.2, vx: 0, vy: 4, vz: 0, hit: true });
     for (let k = 0; k < 60 && m.phase === 'play'; k++) step(m, 1 / 60);
-    expect(m.score[0]).toBe(2);
+    expect(m.score[0]).toBe(0);
   });
-  it('bolão: rua abaixo pelo alto vale +4; rasteira bate na beirada e não vale', () => {
+  it('longe demais pelo alto é perca (+4); rasteira para na beirada e não vale', () => {
     const m = newMatch('rua', [team(0), team(1)]);
     m.phase = 'play';
     m.fielders.forEach((f) => { f.x = 6; f.y = -20; });

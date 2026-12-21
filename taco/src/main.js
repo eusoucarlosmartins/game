@@ -322,9 +322,9 @@ function renderFree() {
   chips('ptsList', [[6, '6'], [10, '10'], [12, '12'], [20, '20']], f.pts, (v) => { f.pts = v; });
   chips('percaList', [[2, '+2'], [4, '+4'], [0, 'vence o jogo']], f.perca, (v) => { f.perca = v; });
   /** @type {HTMLInputElement} */ ($('rAssist')).checked = !!save.assist;
-  for (const [id, k] of [['rCatch', 'catch'], ['rTras', 'tras'], ['rBonus', 'bonus'], ['rKid', 'kid'], ['rGear', 'gear']]) /** @type {HTMLInputElement} */ ($(id)).checked = !!(/** @type {any} */ (f))[k];
+  for (const [id, k] of [['rCatch', 'catch'], ['rTras', 'tras'], ['rKid', 'kid'], ['rGear', 'gear']]) /** @type {HTMLInputElement} */ ($(id)).checked = !!(/** @type {any} */ (f))[k];
 }
-for (const [id, k] of [['rCatch', 'catch'], ['rTras', 'tras'], ['rBonus', 'bonus'], ['rKid', 'kid'], ['rGear', 'gear']]) {
+for (const [id, k] of [['rCatch', 'catch'], ['rTras', 'tras'], ['rKid', 'kid'], ['rGear', 'gear']]) {
   $(id).addEventListener('change', () => { /** @type {any} */ (save.free)[k] = /** @type {HTMLInputElement} */ ($(id)).checked; persist(); });
 }
 function startFree() {
@@ -337,7 +337,7 @@ function startFree() {
   const mine = { name: two ? 'Jogador 1' : save.name, color: COLORS[save.color], players: /** @type {[string, string]} */ (['', '']), cpu: 0, gear: { ...(f.gear ? gearOf(save.up) : {}), window: (f.gear ? gearOf(save.up).window : 1) * kidWin } };
   const them = two ? { name: 'Jogador 2', color: COLORS[(save.color + 1) % COLORS.length], players: /** @type {[string, string]} */ (['', '']), cpu: 0, gear: { window: kidWin } }
     : { name: ['Turma Fácil', 'Turma do Zé', 'Os Brabos'][f.opp], color: '#111827', players: /** @type {[string, string]} */ (['', '']), cpu: f.opp + 1 };
-  startMatch(mine, them, f.venue, { target: f.pts, catchSwap: f.catch, faltas: f.tras ? 3 : 99, bonus: f.bonus, perca: f.perca });
+  startMatch(mine, them, f.venue, { target: f.pts, catchSwap: f.catch, faltas: f.tras ? 3 : 99, perca: f.perca });
 }
 
 // ---------- campanha ----------

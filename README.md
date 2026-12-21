@@ -21,8 +21,8 @@ O clássico taco (também chamado de bets): uma dupla defende as casinhas com o 
 - **Correr:** toque em CRUZAR enquanto os outros buscam a bola. Se a bola voltar para a casinha no meio da cruzada, derrubam e troca.
 - **Troca** quando derrubam a casinha, pegam a bola no ar ou você faz 3 "para trás".
 - **Lugares (cada um com o seu chão):** 🏡 Quintal (grama, muro, varal, vaso), 🏘️ Rua (asfalto: a bola rola longe; casas com janelas e carros), 🌳 Praça (terra e grama, árvores, chafariz, pipoqueiro) e 🏖️ Praia (areia fofa que segura a bola, areia molhada que rola, mar).
-- **Perca:** como nas regras de rua (bolinha perdida/pátio), bola rebatida que cai num lugar difícil de buscar (mar, quintal do vizinho, bueiro, chafariz, por cima das casas) é ponto para quem rebateu: +2, +4 ou vitória na hora, como combinarem.
-- **Obstáculos:** quebrar janela (−4) e acertar carro, vaso, pipoqueiro ou castelo de areia tiram pontos de quem rebateu; acertar a lata, o balde, a boia ou os pombos dá bônus, e o "bolão" pelo alto no fim do campo também.
+- **Regras como na rua:** cruzada vale 2; troca quando derrubam a casinha (no arremesso ou na volta da bola durante a cruzada), pegam no ar ou há 3 "para trás"; e a **perca** (bolinha perdida/pátio): bola rebatida que cai num lugar difícil de buscar (mar, quintal do vizinho, bueiro, chafariz, por cima das casas ou longe demais, pelo alto) é ponto para quem rebateu: +2, +4 ou vitória na hora, como combinarem. A única regra inventada é a de quebrar coisas.
+- **Quebrar coisas:** quebrar janela (−4) e acertar carro, vaso, pipoqueiro ou castelo de areia tiram pontos de quem rebateu. Os outros obstáculos (árvores, balde, banco, isopor…) só fazem a bola bater e voltar.
 - **Modos:** jogo rápido (contra o computador em 3 níveis ou 2 jogadores no mesmo celular, com as regras da rua liga/desliga e rebatida mais fácil para os pequenos), **campanha** de 30 jogos do quintal à praia com estrelas e moedas, e **Copa do Bairro** (8 duplas, mata-mata).
 - **Equipamentos:** 🏏 Taco (força), 🎯 Pegada (janela da rebatida), ⚾ Braço (arremesso), 🌀 Efeito (curva), 👟 Tênis (corrida) e 🧤 Luva (pegada no ar), 5 níveis cada.
 

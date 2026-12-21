@@ -36,9 +36,9 @@ export function rng(seed) {
  * @typedef {{ bat: number, window: number, arm: number, curve: number, run: number, glove: number }} Gear
  * @typedef {{ name: string, color: string, players: [string, string], cpu: number, gear?: Partial<Gear> }} TeamDef
  * Perca (bola perdida em lugar difícil): quem rebateu ganha `perca` pontos; 0 = vence o jogo na hora.
- * @typedef {{ target: number, perCross: number, faltas: number, catchSwap: boolean, bonus: boolean, perca: number }} Rules
+ * @typedef {{ target: number, perCross: number, faltas: number, catchSwap: boolean, perca: number }} Rules
  */
-export const DEFAULT_RULES = /** @type {Rules} */ ({ target: 10, perCross: 2, faltas: 3, catchSwap: true, bonus: true, perca: 4 });
+export const DEFAULT_RULES = /** @type {Rules} */ ({ target: 10, perCross: 2, faltas: 3, catchSwap: true, perca: 4 });
 const GEAR0 = { bat: 1, window: 1, arm: 1, curve: 1, run: 1, glove: 1 };
 
 /**
@@ -274,11 +274,6 @@ function collide(m) {
       m.events.push({ e: 'thud', x: b.x, y: b.y });
       continue;
     }
-    if (o.effect === 'bonus') {
-      // cada bônus vale uma vez por jogada
-      if (m.rules.bonus && !m.used.has(o.id)) { m.used.add(o.id); addPoints(m, o.pts || 0, o.say || '', b.x, b.y); }
-      continue;
-    }
     if (o.effect === 'penalty') { addPoints(m, -(o.pts || 0), o.say || '', b.x, b.y); endPlay(m, o.say || ''); return; }
     if (o.effect === 'perca') { perca(m, o.say || 'PERCA!', b.x, b.y); return; }
     if (o.effect === 'stuck') { m.events.push({ e: 'stuck', say: o.say, x: b.x, y: b.y }); endPlay(m, o.say || ''); return; }
@@ -297,8 +292,8 @@ function collide(m) {
       continue;
     }
     if (s.kind === 'far') {
-      // bolão: só vale passando PELO ALTO; rasteira bate na beirada e volta
-      if (m.ball.hit && b.z > 0.8) { addPoints(m, s.pts || 0, s.say || '', b.x, b.y); endPlay(m, s.say || ''); return; }
+      // saiu do campo PELO ALTO: foi longe demais, é perca; rasteira para na beirada
+      if (m.ball.hit && b.z > 0.8) { perca(m, s.say || 'PERCA!', b.x, b.y); return; }
       if (nx) { b.vx = Math.abs(b.vx) * nx * 0.4; b.x = nx > 0 ? B.x0 : B.x1; }
       if (ny) { b.vy = Math.abs(b.vy) * ny * 0.4; b.y = ny > 0 ? B.y0 : B.y1; }
       continue;
