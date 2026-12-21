@@ -101,7 +101,22 @@ function toast(/** @type {string} */ text, ms = 1800) {
   clearTimeout(toastT); toastT = window.setTimeout(() => el.classList.add('hidden'), ms);
 }
 
+/**
+ * Desfaz o zoom do iPhone (ele aumenta a página ao tocar num campo de texto e
+ * não volta sozinho). Tira o foco do campo e reaplica a configuração da tela.
+ */
+function resetZoom() {
+  const el = /** @type {HTMLElement | null} */ (document.activeElement);
+  if (el && el.blur) el.blur();
+  const meta = document.querySelector('meta[name=viewport]');
+  if (!meta) return;
+  const base = 'width=device-width, initial-scale=1.0, viewport-fit=cover';
+  meta.setAttribute('content', `${base}, maximum-scale=1.0`);
+  setTimeout(() => { meta.setAttribute('content', `${base}, maximum-scale=1.0, user-scalable=no`); resize(); }, 60);
+}
+
 function startRace() {
+  resetZoom();
   const active = prefs.players.filter((p) => p.type !== 'off');
   if (!active.length) { toast('Escolha pelo menos um jogador!'); return; }
   const def = TRACKS.find((t) => t.id === prefs.track) || TRACKS[0];
@@ -280,6 +295,10 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+// se a página ficar com zoom durante a corrida, desfaz
+window.visualViewport?.addEventListener('resize', () => {
+  if (race && (window.visualViewport?.scale || 1) > 1.01) resetZoom();
+});
 
 let last = performance.now();
 function frame(/** @type {number} */ now) {
@@ -324,6 +343,15 @@ requestAnimationFrame(frame);
 
 // ---------- botões ----------
 document.addEventListener('pointerdown', unlock, { capture: true });
+// iPhone: toques rápidos no botão (3 toques do peteleco) e pinça não podem dar zoom
+for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+let lastTouch = 0;
+document.addEventListener('touchend', (e) => {
+  const now = Date.now();
+  // só na corrida (botão de peteleco e pista); nos menus o toque segue normal
+  if (now - lastTouch < 350 && /** @type {HTMLElement} */ (e.target).closest('#shoot, #game')) e.preventDefault();
+  lastTouch = now;
+}, { passive: false });
 $('btnGo').addEventListener('click', () => { play('click'); startRace(); });
 $('btnAgain').addEventListener('click', () => { play('click'); startRace(); });
 $('btnSetup').addEventListener('click', () => { renderSetup(); show('scrTitle'); });
