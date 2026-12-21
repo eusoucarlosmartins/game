@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Taco de Rua</title>
+  <meta name="description" content="O clássico jogo de taco (bets): arremesse, rebata no tempo certo e cruze os tacos. Quintal, rua, praça e praia." />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <meta name="theme-color" content="#1f2937" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="../icon-192.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Placar -->
+  <div class="hud hidden" id="hud">
+    <button type="button" class="hud-btn" id="btnMenu" aria-label="Menu">☰</button>
+    <div class="score">
+      <div class="tm" id="tm0"><i id="bat0"></i><b id="nm0"></b><span id="sc0">0</span></div>
+      <div class="vs"><small id="target"></small><small id="faltas"></small></div>
+      <div class="tm r" id="tm1"><span id="sc1">0</span><b id="nm1"></b><i id="bat1"></i></div>
+    </div>
+  </div>
+  <div class="banner hidden" id="banner"></div>
+  <div class="toast hidden" id="toast"></div>
+
+  <!-- Controles -->
+  <div class="ctrl hidden" id="ctrl">
+    <p class="hint" id="hint"></p>
+    <div class="row hidden" id="effects">
+      <button type="button" class="fx on" data-fx="reta">⬆ Reta</button>
+      <button type="button" class="fx" data-fx="quicada">⤵ Quicada</button>
+      <button type="button" class="fx" data-fx="curva-esq">↶ Curva</button>
+      <button type="button" class="fx" data-fx="curva-dir">Curva ↷</button>
+    </div>
+    <div class="row">
+      <div class="meter hidden" id="meter"><div class="zone" id="zone"></div><div class="lock" id="lock"></div><div class="needle" id="needle"></div></div>
+      <button type="button" class="act" id="btnAct">⚾ Lançar</button>
+    </div>
+  </div>
+
+  <!-- Menu inicial -->
+  <section class="screen" id="scrTitle">
+    <div class="card">
+      <a class="back" href="../">‹ Jogos</a>
+      <div class="logo-art" aria-hidden="true">🏏 🥫 ⚾</div>
+      <h1 class="logo">Taco <span>de Rua</span></h1>
+      <p class="story">O clássico das ruas (também chamado de <b>bets</b>): uma dupla defende as casinhas com o taco, a outra arremessa. Rebateu longe? Cruza os tacos e marca pontos!</p>
+      <button type="button" class="big" id="btnFree">⚾ Jogo rápido</button>
+      <button type="button" class="big camp" id="btnCamp">🗺️ Campanha <small id="campInfo"></small></button>
+      <button type="button" class="big cup" id="btnCup">🏆 Copa do Bairro <small>8 duplas, mata-mata</small></button>
+      <button type="button" class="big shop" id="btnShop">🔧 Equipamentos <small id="coinsInfo"></small></button>
+      <details class="how">
+        <summary>Como jogar</summary>
+        <ol>
+          <li><b>Arremessar:</b> arraste para mirar na casinha, escolha o efeito (reta, quicada ou curva) e toque 3 vezes: começa, <b>força</b> e <b>mira</b> (no verde sai certinho).</li>
+          <li><b>Rebater:</b> toque em <b>BATER</b> quando o anel fechar em cima da bola. Cedo puxa para um lado, tarde para o outro. Muito tarde: <b>para trás</b> (3 vezes troca).</li>
+          <li><b>Correr:</b> rebateu longe? Toque em <b>CRUZAR</b>: cada cruzada vale 2 pontos. Se a bola voltar para a casinha no meio da corrida, derrubam e troca!</li>
+          <li><b>Troca</b> quando derrubam a casinha, pegam a bola no ar ou você faz 3 "para trás".</li>
+          <li><b>Cuidado:</b> quebrar janela, acertar carro ou jogar no mar <b>tira pontos</b>. Acertar a lata, o balde ou a boia dá bônus!</li>
+        </ol>
+      </details>
+    </div>
+  </section>
+
+  <!-- Jogo rápido -->
+  <section class="screen hidden" id="scrFree">
+    <div class="card">
+      <button type="button" class="back" id="freeBack">‹ Voltar</button>
+      <h2>⚾ Jogo rápido</h2>
+      <h3>Onde jogar</h3>
+      <div class="venues" id="venueList"></div>
+      <h3>Contra quem</h3>
+      <div class="chips" id="oppList"></div>
+      <h3>Pontos para vencer</h3>
+      <div class="chips" id="ptsList"></div>
+      <h3>Regras da rua</h3>
+      <label class="check"><input type="checkbox" id="rCatch" checked /> Pegou no ar, troca</label>
+      <label class="check"><input type="checkbox" id="rTras" checked /> 3 "para trás", troca</label>
+      <label class="check"><input type="checkbox" id="rBonus" checked /> Bônus (lata, balde, boia, bolão)</label>
+      <label class="check"><input type="checkbox" id="rKid" /> Rebatida mais fácil (para os pequenos)</label>
+      <label class="check"><input type="checkbox" id="rGear" /> Usar meus equipamentos</label>
+      <button type="button" class="big" id="btnGo">🏏 Jogar!</button>
+    </div>
+  </section>
+
+  <!-- Campanha -->
+  <section class="screen hidden" id="scrCamp">
+    <div class="card">
+      <button type="button" class="back" id="campBack">‹ Voltar</button>
+      <h2>🗺️ Campanha</h2>
+      <span class="coins" id="campCoins"></span>
+      <button type="button" class="big shop" id="btnCampShop">🔧 Equipamentos</button>
+      <div id="games"></div>
+    </div>
+  </section>
+
+  <!-- Equipamentos -->
+  <section class="screen hidden" id="scrShop">
+    <div class="card">
+      <button type="button" class="back" id="shopBack">‹ Voltar</button>
+      <h2>🔧 Equipamentos</h2>
+      <span class="coins" id="shopCoins"></span>
+      <div class="mine">
+        <button type="button" class="teamcol" id="myColor" aria-label="Trocar a cor do time"></button>
+        <label class="field">Nome da dupla<input id="myName" maxlength="16" autocomplete="off" /></label>
+      </div>
+      <div class="ups" id="ups"></div>
+      <p class="found">Ganhe moedas na campanha e na Copa do Bairro.</p>
+    </div>
+  </section>
+
+  <!-- Copa -->
+  <section class="screen hidden" id="scrCup">
+    <div class="card">
+      <button type="button" class="back" id="cupBack">‹ Voltar</button>
+      <h2>🏆 Copa do Bairro</h2>
+      <p class="found" id="cupSub"></p>
+      <div class="bracket" id="bracket"></div>
+      <button type="button" class="big" id="btnCupGo">▶ Jogar</button>
+      <button type="button" class="link" id="btnCupNew">Começar outra Copa</button>
+    </div>
+  </section>
+
+  <!-- Fim -->
+  <section class="screen hidden" id="scrEnd">
+    <div class="card">
+      <div class="trophy" id="endArt">🏆</div>
+      <h2 id="endTitle"></h2>
+      <p class="big-score" id="endScore"></p>
+      <div class="earn hidden" id="earn"></div>
+      <div class="stats" id="endStats"></div>
+      <button type="button" class="big" id="btnNext">▶ Continuar</button>
+      <button type="button" class="big shop hidden" id="btnEndShop">🔧 Equipamentos</button>
+      <button type="button" class="link" id="btnEndMenu">Menu</button>
+    </div>
+  </section>
+
+  <div class="modal hidden" id="modal"><div class="sheet" id="modalBody"></div></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

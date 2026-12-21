@@ -42,3 +42,8 @@ h2 { font-family: 'Baloo 2', system-ui, sans-serif; font-size: 2rem; margin-top:
 .tam .art { background: repeating-linear-gradient(90deg, rgba(0,0,0,0.06) 0 2px, transparent 2px 60px), #9ca3af; }
 .tam .art .cap1 { animation: roll 2.2s ease-in-out infinite; }
 .tam .art .cap2 { animation: roll 2.8s ease-in-out infinite reverse; }
+
+.taco .art { background: linear-gradient(160deg, #4d9a3a, #3d7f2e); }
+.taco .art .bat { animation: swing 1.6s ease-in-out infinite; display: inline-block; }
+.taco .art .ball2 { animation: roll 2s ease-in-out infinite; }
+@keyframes swing { 50% { transform: rotate(-35deg); } }

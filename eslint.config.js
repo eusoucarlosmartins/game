@@ -3,7 +3,7 @@ import globals from 'globals';
 
 export default [
   {
-    files: ['src/**/*.js', 'tests/**/*.js', 'hub/**/*.js', 'futebol/**/*.js', 'fabrica/**/*.js', 'tampinha/**/*.js'],
+    files: ['src/**/*.js', 'tests/**/*.js', 'hub/**/*.js', 'futebol/**/*.js', 'fabrica/**/*.js', 'tampinha/**/*.js', 'taco/**/*.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -24,7 +24,7 @@ export default [
     },
   },
   {
-    files: ['tests/**/*.js', 'futebol/tests/**/*.js', 'fabrica/tests/**/*.js', 'tampinha/tests/**/*.js'],
+    files: ['tests/**/*.js', 'futebol/tests/**/*.js', 'fabrica/tests/**/*.js', 'tampinha/tests/**/*.js', 'taco/tests/**/*.js'],
     languageOptions: {
       globals: {
         ...globals.node,

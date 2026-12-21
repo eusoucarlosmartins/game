@@ -19,6 +19,7 @@ export default defineConfig({
         futebol: 'futebol/index.html',
         fabrica: 'fabrica/index.html',
         tampinha: 'tampinha/index.html',
+        taco: 'taco/index.html',
       },
     },
   },
@@ -35,7 +36,7 @@ export default defineConfig({
   test: {
     environment: 'happy-dom', // DOM virtual leve pros testes de UI/save
     globals: true,
-    include: ['tests/**/*.{test,spec}.{js,ts}', 'futebol/tests/**/*.{test,spec}.{js,ts}', 'fabrica/tests/**/*.{test,spec}.{js,ts}', 'tampinha/tests/**/*.{test,spec}.{js,ts}'],
+    include: ['tests/**/*.{test,spec}.{js,ts}', 'futebol/tests/**/*.{test,spec}.{js,ts}', 'fabrica/tests/**/*.{test,spec}.{js,ts}', 'tampinha/tests/**/*.{test,spec}.{js,ts}', 'taco/tests/**/*.{test,spec}.{js,ts}'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

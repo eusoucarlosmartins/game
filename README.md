@@ -2,12 +2,28 @@
 
 Site com uma tela inicial para escolher o jogo: https://eusoucarlosmartins.github.io/game/
 
+- **Taco de Rua** (`taco/`): o taco (bets) de rua, com jeito de beisebol: arremesso com mira e efeito, rebatida no tempo certo e corrida entre as casinhas.
 - **Corrida de Tampinhas** (`tampinha/`): o clássico jogo de rua, com peteleco e pista de giz.
 - **Heitor e a Fábrica Misteriosa** (`fabrica/`): aventura de fuga com monstros e enigmas fáceis para crianças, e pega-pega online para 2.
 - **Monstrinhos FC** (`futebol/`): futebol 1×1 com monstrinhos, online, cada jogador no seu aparelho.
 - **Traffic Architect** (`trafego/`): estratégia de estradas e economia urbana.
 
 Para limpar a versão antiga guardada no aparelho (sem perder progresso): https://eusoucarlosmartins.github.io/game/?limpar=1
+
+# Taco de Rua
+
+O clássico taco (também chamado de bets): uma dupla defende as casinhas com o taco, a outra arremessa tentando derrubá-las. Rebateu longe? Os rebatedores cruzam os tacos: cada cruzada vale 2 pontos.
+
+**Jogar:** https://eusoucarlosmartins.github.io/game/taco/
+
+- **Arremessar:** arraste para mirar na casinha, escolha o efeito (reta, quicada, curva para um lado ou para o outro) e toque 3 vezes: começa, força e mira (no verde sai certinho).
+- **Rebater:** toque em BATER quando o anel ficar verde em cima da bola. Cedo puxa a bola para um lado, tarde para o outro; tarde demais é "para trás" (3 vezes troca). Curva e quicada são mais difíceis de acertar.
+- **Correr:** toque em CRUZAR enquanto os outros buscam a bola. Se a bola voltar para a casinha no meio da cruzada, derrubam e troca.
+- **Troca** quando derrubam a casinha, pegam a bola no ar ou você faz 3 "para trás".
+- **Lugares (cada um com o seu chão):** 🏡 Quintal (grama, muro, varal, vaso), 🏘️ Rua (asfalto: a bola rola longe; casas com janelas e carros), 🌳 Praça (terra e grama, árvores, chafariz, pipoqueiro) e 🏖️ Praia (areia fofa que segura a bola, areia molhada que rola, mar).
+- **Obstáculos:** quebrar janela (−4), acertar carro, vaso ou pipoqueiro (−2), bola no mar, no chafariz ou por cima do muro do vizinho tiram pontos de quem rebateu; acertar a lata, o balde, a boia ou os pombos dá bônus, e o "bolão" pelo alto no fim do campo também.
+- **Modos:** jogo rápido (contra o computador em 3 níveis ou 2 jogadores no mesmo celular, com as regras da rua liga/desliga e rebatida mais fácil para os pequenos), **campanha** de 30 jogos do quintal à praia com estrelas e moedas, e **Copa do Bairro** (8 duplas, mata-mata).
+- **Equipamentos:** 🏏 Taco (força), 🎯 Pegada (janela da rebatida), ⚾ Braço (arremesso), 🌀 Efeito (curva), 👟 Tênis (corrida) e 🧤 Luva (pegada no ar), 5 níveis cada.
 
 # Corrida de Tampinhas
 
