@@ -23,7 +23,7 @@ export function rng(seed) {
  * @typedef {{ name: string, color: string, emblem: string, cpu: number, x: number, y: number, vx: number, vy: number,
  *   s: number, progress: number, out: boolean, done: boolean, from: {x:number,y:number,s:number,progress:number},
  *   cp: {x:number,y:number,s:number,progress:number}, cpN: number, shots: number, outs: number,
- *   mass: number, grip: number, vmul: number, skill?: { power: number, aim: number }, ni: number, air: number, airT: number }} Cap
+ *   mass: number, grip: number, vmul: number, skill?: { power: number, aim: number }, ni: number, air: number, airT: number, curl: number }} Cap
  */
 
 /** @param {import('./tracks.js').TrackDef} def @param {Racer[]} racers @param {number} [seed] */
@@ -55,7 +55,7 @@ export function newRace(def, racers, seed = 1) {
     return { name: r.name, color: r.color, emblem: r.emblem, cpu: r.cpu || 0, x, y, vx: 0, vy: 0, s, progress, out: false, done: false, from: { x, y, s, progress }, cp: { x, y, s, progress }, cpN: 0, shots: 0, outs: 0,
       // tampinha melhorada na oficina: mais pesada, com mais aderência, mais forte
       mass: r.mass || 1, grip: r.grip ?? 1, vmul: r.vmul || 1, skill: r.skill,
-      ni: nearest(T, x, y).i, air: 0, airT: 0 };
+      ni: nearest(T, x, y).i, air: 0, airT: 0, curl: 0 };
   });
   return {
     T, caps, checkpoints: checkpointsFor(T), turn: 0, phase: /** @type {'aim' | 'moving' | 'review' | 'end'} */ ('aim'), review: false, t: 0, rnd: rng(seed),
@@ -98,7 +98,14 @@ export const goal = (R) => R.T.length * R.T.def.laps;
  * Peteleco na tampinha da vez. power de 0 a 1; dev = desvio (radianos) da mira.
  * @param {Race} R @param {number} angle @param {number} power @param {number} [dev]
  */
-export function flick(R, angle, power, dev = 0) {
+/** Quanto a tampinha com efeito vira (radianos por segundo, no máximo). */
+export const CURL = 0.45;
+
+/**
+ * curl = efeito: −1 curva para a esquerda, +1 para a direita (de quem joga).
+ * @param {Race} R @param {number} angle @param {number} power @param {number} [dev] @param {number} [curl]
+ */
+export function flick(R, angle, power, dev = 0, curl = 0) {
   if (R.phase !== 'aim') return;
   for (const c of R.caps) c.from = { x: c.x, y: c.y, s: c.s, progress: c.progress };
   const c = R.caps[R.turn];
@@ -106,6 +113,7 @@ export function flick(R, angle, power, dev = 0) {
   const v = Math.max(0, Math.min(1, power)) * CAP.vmax * c.vmul;
   c.vx = Math.cos(a) * v;
   c.vy = Math.sin(a) * v;
+  c.curl = curl;
   c.shots++;
   R.phase = 'moving';
   R.events.push({ e: 'flick', i: R.turn, v: power });
@@ -135,7 +143,9 @@ function slide(R, c, dt) {
   const ns = Math.max(0, sp - surf.friction * dt);
   // piso irregular: a tampinha desvia um pouquinho para os lados
   const turn = surf.wobble ? (R.rnd() - 0.5) * surf.wobble * c.grip * dt * 6 * Math.min(1, sp / 3) : 0;
-  const ang = Math.atan2(c.vy, c.vx) + turn;
+  // efeito: curva suave para o lado escolhido, que some quando ela fica devagar
+  const curve = c.curl ? c.curl * CURL * dt * Math.min(1, sp / 3) : 0;
+  const ang = Math.atan2(c.vy, c.vx) + turn + curve;
   c.vx = Math.cos(ang) * ns;
   c.vy = Math.sin(ang) * ns;
   c.x += c.vx * dt;

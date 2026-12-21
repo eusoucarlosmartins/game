@@ -258,3 +258,32 @@ describe('chegada: a corrida continua até as pessoas chegarem', () => {
     expect(R.order[0]).toBe(0);
   }, 60000);
 });
+
+describe('efeito (curva) pela posição no verde', () => {
+  it('lado esquerdo do verde dá curva para a esquerda, direito para a direita, meio reto', () => {
+    const at = (needle) => { const m = newMeter(); m.phase = 'accuracy'; m.power = 0.5; m.needle = needle; tapMeter(m); return m; };
+    expect(at(0).curl).toBe(0);
+    expect(at(0).hit).toBe('perfeito');
+    expect(at(-METER.green * 0.95).curl).toBeLessThan(-0.8);
+    expect(at(-METER.green * 0.95).hit).toBe('curva-esq');
+    expect(at(METER.green * 0.95).curl).toBeGreaterThan(0.8);
+    expect(at(METER.green * 0.95).dev).toBe(0);
+    expect(at(METER.green * 2).curl).toBe(0); // fora do verde: torto, sem efeito
+  });
+  it('a tampinha faz uma curva suave para o lado do efeito', () => {
+    const lateral = (curl) => {
+      const def = /** @type {any} */ ({ ...TRACKS[0], width: 400, patches: [], stones: [] });
+      const R = newRace(def, racers(1));
+      const c = R.caps[0];
+      const x0 = c.x, y0 = c.y;
+      flick(R, 0, 0.7, 0, curl); // para a direita da tela (eixo x)
+      settle(R);
+      return { side: c.y - y0, fwd: c.x - x0 };
+    };
+    const straight = lateral(0), left = lateral(-1), right = lateral(1);
+    expect(Math.abs(straight.side)).toBeLessThan(0.05);
+    expect(left.side).toBeLessThan(-1); // y para cima = esquerda de quem vai para a direita
+    expect(right.side).toBeGreaterThan(1);
+    expect(left.fwd).toBeGreaterThan(straight.fwd * 0.8);
+  });
+});

@@ -197,10 +197,10 @@ function fire() {
   if (!race) return;
   rec = []; recT = 0; outAt = null;
   const c = race.caps[race.turn];
-  flick(race, aim, meter.power, meter.dev);
+  flick(race, aim, meter.power, meter.dev, meter.curl || 0);
   play('flick');
-  const txt = meter.hit === 'perfeito' ? ['Perfeito!', '#4ade80'] : meter.hit === 'quase' ? ['Quase!', '#fde047'] : ['Torto!', '#f87171'];
-  if (meter.hit === 'perfeito') play('perfect');
+  const txt = meter.hit === 'perfeito' ? ['Perfeito!', '#4ade80'] : meter.hit === 'curva-esq' ? ['↶ Efeito!', '#4ade80'] : meter.hit === 'curva-dir' ? ['Efeito! ↷', '#4ade80'] : meter.hit === 'quase' ? ['Quase!', '#fde047'] : ['Torto!', '#f87171'];
+  if (meter.hit === 'perfeito' || meter.hit.startsWith('curva')) play('perfect');
   fx.push({ kind: 'text', x: c.x, y: c.y - 1, age: 0, life: 1.2, text: txt[0], color: txt[1] });
 }
 
