@@ -18,12 +18,13 @@ export const GROUNDS = {
  *  - bounce: a bola só bate e volta
  *  - penalty: tira `pts` de quem rebateu e encerra a jogada (vidro, carro…)
  *  - bonus: dá `pts` a quem rebateu (a bola continua)
- *  - lost: bola perdida (mar, bueiro, por cima do muro): tira `pts` e encerra
+ *  - perca: bola perdida num lugar difícil (mar, bueiro, chafariz, quintal do
+ *    vizinho): é "perca" — quem rebateu GANHA os pontos da perca e a jogada acaba
  *  - stuck: a bola fica presa (varal, guarda-sol): encerra sem pontos
  * @typedef {{ id: string, name: string, emoji: string, x: number, y: number, w?: number, h?: number, r?: number,
- *   z: number, effect: 'bounce' | 'penalty' | 'bonus' | 'lost' | 'stuck', pts?: number, say?: string, zMin?: number }} Obstacle
+ *   z: number, effect: 'bounce' | 'penalty' | 'bonus' | 'perca' | 'stuck', pts?: number, say?: string, zMin?: number }} Obstacle
  * Lados do campo: o que acontece quando a bola sai por ali.
- * @typedef {{ kind: 'wall' | 'lost' | 'far' | 'sea', pts?: number, h?: number, say?: string }} Side
+ * @typedef {{ kind: 'wall' | 'perca' | 'far', pts?: number, h?: number, say?: string }} Side
  * @typedef {{ id: string, name: string, emoji: string, desc: string, ground: keyof typeof GROUNDS, L: number, W: number, D: number,
  *   hit: number, sides: { left: Side, right: Side, top: Side, bottom: Side }, obstacles: Obstacle[],
  *   patches?: { x: number, y: number, w: number, h: number, ground: keyof typeof GROUNDS }[] }} Venue
@@ -36,7 +37,7 @@ export const VENUES = [
     desc: 'Grama, muro alto e o varal da mãe. Cuidado com o vaso!',
     sides: {
       left: { kind: 'wall', h: 3.2 }, right: { kind: 'wall', h: 3.2 },
-      top: { kind: 'wall', h: 3, say: 'Foi para o vizinho! 😬', pts: 2 },
+      top: { kind: 'wall', h: 3, say: 'PERCA! Foi para o vizinho! 😬' },
       bottom: { kind: 'wall', h: 1.2 },
     },
     obstacles: [
@@ -59,7 +60,7 @@ export const VENUES = [
       { id: 'janela3', name: 'Janela', emoji: '🪟', x: 6.3, y: 30, w: 0.4, h: 2, z: 3, zMin: 0.9, effect: 'penalty', pts: 4, say: 'Quebrou a janela! −4' },
       { id: 'carro1', name: 'Carro', emoji: '🚗', x: -5, y: 28, w: 1.9, h: 4.2, z: 1.4, effect: 'penalty', pts: 2, say: 'Acertou o carro! O alarme disparou! −2' },
       { id: 'carro2', name: 'Carro', emoji: '🚙', x: 5, y: 8, w: 1.9, h: 4.2, z: 1.5, effect: 'penalty', pts: 2, say: 'Acertou o carro! −2' },
-      { id: 'bueiro', name: 'Bueiro', emoji: '🕳️', x: -4.2, y: 6, r: 0.35, z: 0.05, effect: 'lost', pts: 0, say: 'Caiu no bueiro! Bola perdida.' },
+      { id: 'bueiro', name: 'Bueiro', emoji: '🕳️', x: -4.2, y: 6, r: 0.35, z: 0.05, effect: 'perca', say: 'PERCA! Caiu no bueiro!' },
       { id: 'lata', name: 'Lata no poste', emoji: '🥫', x: 5.8, y: -14, r: 0.3, z: 1.2, effect: 'bonus', pts: 2, say: 'Derrubou a lata do poste! +2' },
     ],
   },
@@ -74,7 +75,7 @@ export const VENUES = [
       { id: 'arvore1', name: 'Árvore', emoji: '🌳', x: -9, y: 20, r: 1.2, z: 5, effect: 'bounce' },
       { id: 'arvore2', name: 'Árvore', emoji: '🌳', x: 11, y: 3, r: 1.2, z: 5, effect: 'bounce' },
       { id: 'arvore3', name: 'Árvore', emoji: '🌳', x: -12, y: -8, r: 1.2, z: 5, effect: 'bounce' },
-      { id: 'chafariz', name: 'Chafariz', emoji: '⛲', x: 8, y: 24, r: 1.6, z: 1, effect: 'lost', pts: 1, say: 'Caiu no chafariz! −1' },
+      { id: 'chafariz', name: 'Chafariz', emoji: '⛲', x: 8, y: 24, r: 1.6, z: 1, effect: 'perca', say: 'PERCA! Caiu no chafariz!' },
       { id: 'pipoca', name: 'Pipoqueiro', emoji: '🍿', x: -13, y: 6, w: 1.4, h: 1, z: 1.6, effect: 'penalty', pts: 2, say: 'Acertou o carrinho de pipoca! −2' },
       { id: 'banco', name: 'Banco', emoji: '🪑', x: 3, y: -8, w: 2.4, h: 0.6, z: 0.5, effect: 'bounce' },
       { id: 'pombos', name: 'Pombos', emoji: '🐦', x: -4, y: 26, r: 0.8, z: 0.4, effect: 'bonus', pts: 1, say: 'Os pombos voaram! +1' },
@@ -85,7 +86,7 @@ export const VENUES = [
     id: 'praia', name: 'Praia', emoji: '🏖️', ground: 'areia', L: 10, W: 32, D: 20, hit: 0.85,
     desc: 'Areia fofa segura a bola; areia molhada rola. Não deixe cair no mar!',
     sides: {
-      left: { kind: 'far', pts: 2, say: 'Bolão pelo alto! +2' }, right: { kind: 'sea', pts: 2, say: 'Caiu no mar! −2' },
+      left: { kind: 'far', pts: 2, say: 'Bolão pelo alto! +2' }, right: { kind: 'perca', say: 'PERCA! Caiu no mar! 🌊' },
       top: { kind: 'far', pts: 2, say: 'Bolão pelo alto! +2' }, bottom: { kind: 'far', pts: 2, say: 'Bolão pelo alto! +2' },
     },
     obstacles: [

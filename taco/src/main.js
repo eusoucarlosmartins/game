@@ -34,7 +34,8 @@ function banner(/** @type {string} */ t, ms = 1500) {
 const SAVE = 'taco-progresso';
 const save = (() => {
   const def = { coins: 0, stars: /** @type {Record<string, number>} */ ({}), up: /** @type {Record<string, number>} */ ({}), name: 'Minha Dupla', color: 0,
-    free: { venue: 'quintal', opp: 1, pts: 10, catch: true, tras: true, bonus: true, kid: false, gear: false },
+    free: { venue: 'quintal', opp: 1, pts: 10, catch: true, tras: true, bonus: true, kid: false, gear: false, perca: 4 },
+    assist: true,
     cup: /** @type {any} */ (null) };
   try { const s = JSON.parse(localStorage.getItem(SAVE) || '{}'); return { ...def, ...s, free: { ...def.free, ...(s.free || {}) } }; } catch { return def; }
 })();
@@ -67,6 +68,7 @@ let penalties = 0;
 /** @param {import('./match.js').TeamDef} a @param {import('./match.js').TeamDef} b @param {string} venue @param {any} rules */
 function startMatch(a, b, venue, rules) {
   m = newMatch(venue, [a, b], rules, Date.now() % 1e9);
+  if (save.assist) m.teams.forEach((t, i) => { if (human[i]) t.gear.window *= 1.2; });
   fx = []; fallen = [0, 0]; penalties = 0;
   newAim();
   show(null);
@@ -141,8 +143,8 @@ function doThrow() {
   if (!m) return;
   const off = Math.abs(meter.needle) <= meter.green ? 0 : Math.sign(meter.needle) * (Math.abs(meter.needle) - meter.green);
   meter.phase = 'done';
-  throwBall(m, { aimX, power: meter.power, dev: Math.max(-0.12, Math.min(0.12, off * 0.5)), effect });
-  if (off === 0) fx.push({ x: 0, y: baseY(m, /** @type {0 | 1} */ (1 - m.toward)), text: 'Na mosca!', color: '#4ade80', age: 0, life: 1 });
+  throwBall(m, { aimX, power: meter.power, dev: Math.max(-0.12, Math.min(0.12, off * 0.5)), effect, perfect: off === 0 });
+  if (off === 0) fx.push({ x: 0, y: baseY(m, /** @type {0 | 1} */ (1 - m.toward)), text: m.pitch.fire ? '🔥 Bola difícil!' : 'Na mosca!', color: '#4ade80', age: 0, life: 1.2 });
   afterThrow();
 }
 function afterThrow() {
@@ -170,7 +172,7 @@ function react() {
       fx.push({ x: e.x, y: e.y, text: `${e.pts}`, color: '#f87171', age: 0, life: 1.6 });
       if (navigator.vibrate) navigator.vibrate(120);
     } else if (e.e === 'bonus') { play('bonus'); fx.push({ x: e.x, y: e.y, text: `+${e.pts}`, color: '#4ade80', age: 0, life: 1.4 }); }
-    else if (e.e === 'lost') play('splash');
+    else if (e.e === 'perca') { play('bonus'); fx.push({ x: e.x, y: e.y, text: 'PERCA!', color: '#4ade80', age: 0, life: 1.6 }); }
     else if (e.e === 'thud') play('thud');
     if (e.e === 'dead' && e.say) banner(e.say, 1400);
     if (e.e === 'swap') { play('swap'); banner(`Troca! ${m.teams[m.bat].name} rebate`, 1500); fallen = [0, 0]; }
@@ -193,6 +195,17 @@ function cpu(dt) {
     crossCheck -= dt;
     if (crossCheck <= 0) { crossCheck = 0.2; if (cpuShouldCross(m, cpuLvl[m.bat])) cross(m); }
   }
+}
+
+/**
+ * Ajuda na rebatida: quando a bola chega perto do taco de quem é gente, o
+ * jogo fica em câmera lenta (dá tempo de ver e bater no verde).
+ */
+function slowMo() {
+  if (!m || !save.assist || m.phase !== 'pitch' || !human[m.bat] || m.pitch.swingT !== null) return 1;
+  const dir = m.toward === 0 ? 1 : -1;
+  const left = (m.ball.y - (baseY(m, m.toward) + dir * 1.4)) * dir; // metros até o ponto ideal
+  return left < 4 && left > -1.6 ? 0.35 : 1;
 }
 
 // ---------- barra do arremesso ----------
@@ -305,6 +318,8 @@ function renderFree() {
   };
   chips('oppList', [[0, '🤖 Fácil'], [1, '🤖 Médio'], [2, '🤖 Difícil'], [3, '👥 2 jogadores']], f.opp, (v) => { f.opp = v; });
   chips('ptsList', [[6, '6'], [10, '10'], [12, '12'], [20, '20']], f.pts, (v) => { f.pts = v; });
+  chips('percaList', [[2, '+2'], [4, '+4'], [0, 'vence o jogo']], f.perca, (v) => { f.perca = v; });
+  /** @type {HTMLInputElement} */ ($('rAssist')).checked = !!save.assist;
   for (const [id, k] of [['rCatch', 'catch'], ['rTras', 'tras'], ['rBonus', 'bonus'], ['rKid', 'kid'], ['rGear', 'gear']]) /** @type {HTMLInputElement} */ ($(id)).checked = !!(/** @type {any} */ (f))[k];
 }
 for (const [id, k] of [['rCatch', 'catch'], ['rTras', 'tras'], ['rBonus', 'bonus'], ['rKid', 'kid'], ['rGear', 'gear']]) {
@@ -320,7 +335,7 @@ function startFree() {
   const mine = { name: two ? 'Jogador 1' : save.name, color: COLORS[save.color], players: /** @type {[string, string]} */ (['', '']), cpu: 0, gear: { ...(f.gear ? gearOf(save.up) : {}), window: (f.gear ? gearOf(save.up).window : 1) * kidWin } };
   const them = two ? { name: 'Jogador 2', color: COLORS[(save.color + 1) % COLORS.length], players: /** @type {[string, string]} */ (['', '']), cpu: 0, gear: { window: kidWin } }
     : { name: ['Turma Fácil', 'Turma do Zé', 'Os Brabos'][f.opp], color: '#111827', players: /** @type {[string, string]} */ (['', '']), cpu: f.opp + 1 };
-  startMatch(mine, them, f.venue, { target: f.pts, catchSwap: f.catch, faltas: f.tras ? 3 : 99, bonus: f.bonus });
+  startMatch(mine, them, f.venue, { target: f.pts, catchSwap: f.catch, faltas: f.tras ? 3 : 99, bonus: f.bonus, perca: f.perca });
 }
 
 // ---------- campanha ----------
@@ -459,6 +474,7 @@ function renderTitle() {
 $('btnFree').addEventListener('click', () => { play('click'); renderFree(); show('scrFree'); });
 $('freeBack').addEventListener('click', () => show('scrTitle'));
 $('btnGo').addEventListener('click', () => { play('click'); startFree(); });
+$('rAssist').addEventListener('change', () => { save.assist = /** @type {HTMLInputElement} */ ($('rAssist')).checked; persist(); });
 $('btnCamp').addEventListener('click', () => { play('click'); renderCamp(); show('scrCamp'); });
 $('campBack').addEventListener('click', () => { renderTitle(); show('scrTitle'); });
 $('btnCampShop').addEventListener('click', () => { shopBack = 'scrCamp'; renderShop(); show('scrShop'); });
@@ -467,7 +483,9 @@ $('btnCup').addEventListener('click', () => { play('click'); renderCup(); show('
 $('cupBack').addEventListener('click', () => { renderTitle(); show('scrTitle'); });
 $('btnMenu').addEventListener('click', () => {
   const body = $('modalBody');
-  body.innerHTML = '<h2>Pausa</h2><button type="button" class="big" id="mGo">▶ Continuar</button><button type="button" class="link" id="mOut">Sair da partida</button><br><button type="button" class="link" id="mSnd"></button>';
+  body.innerHTML = '<h2>Pausa</h2><button type="button" class="big" id="mGo">▶ Continuar</button><button type="button" class="link" id="mAst"></button><br><button type="button" class="link" id="mOut">Sair da partida</button><br><button type="button" class="link" id="mSnd"></button>';
+  $('mAst').textContent = save.assist ? '🐢 Câmera lenta na rebatida: ligada' : '🐢 Câmera lenta na rebatida: desligada';
+  $('mAst').addEventListener('click', () => { save.assist = !save.assist; persist(); $('mAst').textContent = save.assist ? '🐢 Câmera lenta na rebatida: ligada' : '🐢 Câmera lenta na rebatida: desligada'; });
   $('mSnd').textContent = sound.muted ? '🔇 Ligar o som' : '🔊 Desligar o som';
   $('modal').classList.remove('hidden');
   $('mGo').addEventListener('click', () => $('modal').classList.add('hidden'));
@@ -493,7 +511,7 @@ function frame(/** @type {number} */ now) {
   if (m && $('modal').classList.contains('hidden') && !$('hud').classList.contains('hidden')) {
     meterStep(dt);
     cpu(dt);
-    step(m, dt);
+    step(m, dt * slowMo());
     react();
     swingAnim = Math.max(0, swingAnim - dt * 3);
     ctrlT -= dt;

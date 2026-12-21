@@ -16,7 +16,9 @@ const gauss = (r) => (r() + r() + r() + r() + r() + r() - 3) * 1.41; // ~ normal
 /** Arremesso do computador. @param {import('./match.js').Match} m @param {typeof LEVELS[number]} L @param {() => number} r */
 export function cpuThrow(m, L, r) {
   const [p0, p1] = L.power;
-  return { aimX: gauss(r) * L.aim, power: p0 + r() * (p1 - p0), dev: gauss(r) * L.aim * 0.05, effect: EFFECTS[Math.floor(r() * EFFECTS.length)] };
+  // acertar o verde: o difícil acerta mais vezes (e a bola fica mais difícil de rebater)
+  const perfect = r() < 0.55 - L.aim;
+  return { aimX: gauss(r) * L.aim, power: p0 + r() * (p1 - p0), dev: perfect ? 0 : gauss(r) * L.aim * 0.05, effect: EFFECTS[Math.floor(r() * EFFECTS.length)], perfect };
 }
 
 /**

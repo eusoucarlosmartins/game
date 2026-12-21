@@ -17,11 +17,12 @@ O clássico taco (também chamado de bets): uma dupla defende as casinhas com o 
 **Jogar:** https://eusoucarlosmartins.github.io/game/taco/
 
 - **Arremessar:** arraste para mirar na casinha, escolha o efeito (reta, quicada, curva para um lado ou para o outro) e toque 3 vezes: começa, força e mira (no verde sai certinho).
-- **Rebater:** toque em BATER quando o anel ficar verde em cima da bola. Cedo puxa a bola para um lado, tarde para o outro; tarde demais é "para trás" (3 vezes troca). Curva e quicada são mais difíceis de acertar.
+- **Rebater:** toque em BATER quando o anel ficar verde em cima da bola. Cedo puxa a bola para um lado, tarde para o outro; tarde demais é "para trás" (3 vezes troca). Curva e quicada são mais difíceis de acertar, e o arremesso forte com mira no verde (🔥 bola difícil) também. Ajuda (ligada de início): câmera lenta quando a bola chega no taco e janela um pouco maior; há ainda a opção de janela bem maior para os pequenos.
 - **Correr:** toque em CRUZAR enquanto os outros buscam a bola. Se a bola voltar para a casinha no meio da cruzada, derrubam e troca.
 - **Troca** quando derrubam a casinha, pegam a bola no ar ou você faz 3 "para trás".
 - **Lugares (cada um com o seu chão):** 🏡 Quintal (grama, muro, varal, vaso), 🏘️ Rua (asfalto: a bola rola longe; casas com janelas e carros), 🌳 Praça (terra e grama, árvores, chafariz, pipoqueiro) e 🏖️ Praia (areia fofa que segura a bola, areia molhada que rola, mar).
-- **Obstáculos:** quebrar janela (−4), acertar carro, vaso ou pipoqueiro (−2), bola no mar, no chafariz ou por cima do muro do vizinho tiram pontos de quem rebateu; acertar a lata, o balde, a boia ou os pombos dá bônus, e o "bolão" pelo alto no fim do campo também.
+- **Perca:** como nas regras de rua (bolinha perdida/pátio), bola rebatida que cai num lugar difícil de buscar (mar, quintal do vizinho, bueiro, chafariz, por cima das casas) é ponto para quem rebateu: +2, +4 ou vitória na hora, como combinarem.
+- **Obstáculos:** quebrar janela (−4) e acertar carro, vaso, pipoqueiro ou castelo de areia tiram pontos de quem rebateu; acertar a lata, o balde, a boia ou os pombos dá bônus, e o "bolão" pelo alto no fim do campo também.
 - **Modos:** jogo rápido (contra o computador em 3 níveis ou 2 jogadores no mesmo celular, com as regras da rua liga/desliga e rebatida mais fácil para os pequenos), **campanha** de 30 jogos do quintal à praia com estrelas e moedas, e **Copa do Bairro** (8 duplas, mata-mata).
 - **Equipamentos:** 🏏 Taco (força), 🎯 Pegada (janela da rebatida), ⚾ Braço (arremesso), 🌀 Efeito (curva), 👟 Tênis (corrida) e 🧤 Luva (pegada no ar), 5 níveis cada.
 

@@ -100,13 +100,27 @@ describe('chão e obstáculos', () => {
     expect(m.score[0]).toBe(2);
     expect(m.phase).toBe('dead');
   });
-  it('bola no mar (praia) tira pontos; nunca fica negativo', () => {
+  it('perca: bola no mar é ponto para quem rebateu (+4), ou vitória se combinado', () => {
     const m = newMatch('praia', [team(0), team(1)]);
     m.phase = 'play';
-    Object.assign(m.ball, { x: 9, y: 5, z: 0.5, vx: 15, vy: 0, vz: 0, hit: true });
+    Object.assign(m.ball, { x: 14, y: 5, z: 0.5, vx: 15, vy: 0, vz: 0, hit: true });
     for (let k = 0; k < 120 && m.phase === 'play'; k++) step(m, 1 / 60);
-    expect(m.score[0]).toBe(0);
-    expect(m.events.some((e) => e.e === 'penalty')).toBe(true);
+    expect(m.score[0]).toBe(4);
+    expect(m.phase).toBe('dead');
+    const n = newMatch('quintal', [team(0), team(1)], { perca: 0 });
+    n.phase = 'play';
+    Object.assign(n.ball, { x: 0, y: n.V.L + n.V.D - 0.5, z: 4, vx: 0, vy: 10, vz: 2, hit: true });
+    for (let k = 0; k < 60 && n.phase === 'play'; k++) step(n, 1 / 60);
+    expect(n.phase).toBe('over');
+    expect(n.winner).toBe(0);
+  });
+  it('arremesso forte e no verde é mais difícil de rebater', () => {
+    const win = (power, perfect) => { const m = newMatch('quintal', [team(0), team(1)]); throwBall(m, { aimX: 0, power, perfect }); return m.pitch.hard; };
+    expect(win(1, true)).toBeLessThan(win(1, false));
+    expect(win(1, false)).toBeLessThan(win(0.3, false));
+    // a mesma batida meio torta vira "fraca" em vez de "boa" contra a bola difícil
+    expect(quality(0.9, 1)).toBe('boa');
+    expect(quality(0.9, win(1, true))).not.toBe('boa');
   });
   it('bônus: acertar o balde dá pontos (uma vez por jogada)', () => {
     const m = newMatch('quintal', [team(0), team(1)]);

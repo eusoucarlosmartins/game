@@ -35,9 +35,10 @@ export function rng(seed) {
  * Melhorias de cada dupla (1 = normal).
  * @typedef {{ bat: number, window: number, arm: number, curve: number, run: number, glove: number }} Gear
  * @typedef {{ name: string, color: string, players: [string, string], cpu: number, gear?: Partial<Gear> }} TeamDef
- * @typedef {{ target: number, perCross: number, faltas: number, catchSwap: boolean, bonus: boolean }} Rules
+ * Perca (bola perdida em lugar difícil): quem rebateu ganha `perca` pontos; 0 = vence o jogo na hora.
+ * @typedef {{ target: number, perCross: number, faltas: number, catchSwap: boolean, bonus: boolean, perca: number }} Rules
  */
-export const DEFAULT_RULES = /** @type {Rules} */ ({ target: 10, perCross: 2, faltas: 3, catchSwap: true, bonus: true });
+export const DEFAULT_RULES = /** @type {Rules} */ ({ target: 10, perCross: 2, faltas: 3, catchSwap: true, bonus: true, perca: 4 });
 const GEAR0 = { bat: 1, window: 1, arm: 1, curve: 1, run: 1, glove: 1 };
 
 /**
@@ -52,7 +53,7 @@ export function newMatch(venueId, teams, rules = {}, seed = 1) {
     phase: /** @type {'aim' | 'pitch' | 'play' | 'dead' | 'over'} */ ('aim'),
     t: 0, timer: 0, winner: -1, swapNext: false, rnd: rng(seed), fieldMul: 1,
     ball: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, curve: 0, bounced: false, rolling: false, hit: false, still: false },
-    pitch: { tIdeal: 0, t: 0, swingT: /** @type {number | null} */ (null), effect: 'reta', contact: { x: 0, y: 0, z: 0 }, done: false, quality: '' },
+    pitch: { tIdeal: 0, t: 0, swingT: /** @type {number | null} */ (null), effect: 'reta', contact: { x: 0, y: 0, z: 0 }, done: false, quality: '', hard: 1, fire: false },
     run: { crossing: false, ct: 0, crossings: 0, side: 0 },
     fielders: [{ x: 0, y: 0, home: 0 }, { x: 0, y: 0, home: 1 }],
     owner: -1, pickT: 0, used: /** @type {Set<string>} */ (new Set()), thrown: /** @type {null | { base: 0 | 1, t: number, T: number, x0: number, y0: number }} */ (null),
@@ -84,9 +85,11 @@ export const bowlTeam = (m) => 1 - m.bat;
  * Arremesso. aimX = onde mira (lado, em metros, 0 = no meio da casinha);
  * power de 0 a 1; dev = desvio (radianos) de quem errou o verde;
  * effect: 'reta' | 'quicada' | 'curva-esq' | 'curva-dir'.
- * @param {Match} m @param {{ aimX: number, power: number, dev?: number, effect?: string }} o
+ * perfect = acertou o verde (sem desvio).
+ * @param {Match} m @param {{ aimX: number, power: number, dev?: number, effect?: string, perfect?: boolean }} o
  */
 export function throwBall(m, o) {
+  // quanto mais forte, mais difícil de rebater; força alta + mira no verde = bola difícil
   if (m.phase !== 'aim') return;
   const tb = m.toward, dir = fwd(tb);
   const gear = m.teams[bowlTeam(m)].gear;
@@ -107,7 +110,9 @@ export function throwBall(m, o) {
   const Tz = effect === 'quicada' ? T * 0.62 : T;
   const vz = (zt - z0 + (G * Tz * Tz) / 2) / Tz;
   Object.assign(m.ball, { x: x0, y: y0, z: z0, vx, vy, vz, curve, bounced: false, rolling: false, hit: false, still: false });
-  m.pitch = { tIdeal: 0, t: 0, swingT: null, effect, contact: { x: 0, y: 0, z: 0 }, done: false, quality: '' };
+  const pw = Math.max(0, Math.min(1, o.power));
+  const hard = (1.2 - 0.4 * pw) * (o.perfect && pw > 0.7 ? 0.8 : 1);
+  m.pitch = { tIdeal: 0, t: 0, swingT: null, effect, contact: { x: 0, y: 0, z: 0 }, done: false, quality: '', hard, fire: !!o.perfect && pw > 0.85 };
   // instante ideal: a bola a IDEAL metros da casinha
   const sim = { ...m.ball };
   const yC = ty + dir * IDEAL;
@@ -233,6 +238,18 @@ function finish(m, team) {
   m.events.push({ e: 'over', team });
 }
 
+/**
+ * Perca: a bola rebatida foi parar num lugar difícil de buscar. Como nas
+ * regras de rua, quem rebateu ganha pontos (ou vence, se combinado).
+ * @param {Match} m @param {string} say @param {number} x @param {number} y
+ */
+function perca(m, say, x, y) {
+  m.events.push({ e: 'perca', team: m.bat, x, y, say });
+  if (!m.rules.perca) { m.score[m.bat] = Math.max(m.score[m.bat], m.rules.target); finish(m, m.bat); return; }
+  addPoints(m, m.rules.perca, `${say} +${m.rules.perca}`, x, y);
+  endPlay(m, `${say} +${m.rules.perca}`);
+}
+
 /** Bola contra obstáculos e limites do campo. @param {Match} m */
 function collide(m) {
   const b = m.ball;
@@ -263,7 +280,7 @@ function collide(m) {
       continue;
     }
     if (o.effect === 'penalty') { addPoints(m, -(o.pts || 0), o.say || '', b.x, b.y); endPlay(m, o.say || ''); return; }
-    if (o.effect === 'lost') { if (o.pts) addPoints(m, -o.pts, o.say || '', b.x, b.y); else m.events.push({ e: 'lost', say: o.say, x: b.x, y: b.y }); endPlay(m, o.say || ''); return; }
+    if (o.effect === 'perca') { perca(m, o.say || 'PERCA!', b.x, b.y); return; }
     if (o.effect === 'stuck') { m.events.push({ e: 'stuck', say: o.say, x: b.x, y: b.y }); endPlay(m, o.say || ''); return; }
   }
   const B = bounds(m.V);
@@ -286,10 +303,9 @@ function collide(m) {
       if (ny) { b.vy = Math.abs(b.vy) * ny * 0.4; b.y = ny > 0 ? B.y0 : B.y1; }
       continue;
     }
-    // por cima do muro, no mar, bola perdida: tira pontos de quem rebateu
-    if (s.pts) addPoints(m, -s.pts, s.say || 'Bola perdida!', b.x, b.y);
-    else m.events.push({ e: 'lost', say: s.say || 'Bola perdida!', x: b.x, y: b.y });
-    endPlay(m, s.say || 'Bola perdida!');
+    // por cima do muro ou no mar: perca (bola perdida): ponto para quem rebateu
+    if (m.ball.hit) { perca(m, s.say || 'PERCA!', b.x, b.y); return; }
+    endPlay(m, 'Bola perdida.');
     return;
   }
 }
@@ -398,7 +414,7 @@ function pitchStep(m, dt) {
   if (!P.done && P.swingT !== null) {
     P.done = true;
     const e = (b.y - (ty + dir * IDEAL)) * dir;
-    const q = quality(e, gear.window);
+    const q = quality(e, gear.window * P.hard);
     const reach = Math.abs(b.x) < 1.1 && b.z < 1.7 && (b.y - ty) * dir > 0;
     P.quality = reach ? q : 'errou';
     P.contact = { x: b.x, y: b.y, z: b.z };
