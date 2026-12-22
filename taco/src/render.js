@@ -2,6 +2,7 @@
 // crianças, bola (com sombra mostrando a altura), mira e anel da rebatida.
 import { GROUNDS, bounds } from './venues.js';
 import { baseY, IDEAL, CASINHA } from './match.js';
+import { drawAround, drawDetails, AROUND } from './scenery.js';
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
 export const cam = { x: 0, y: 4, s: 30, w: 0, h: 0, dpr: 1, flip: 1 };
@@ -29,7 +30,7 @@ function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w
 
 /** Desenha o lugar uma vez (em metros, y para cima). @param {import('./venues.js').Venue} V */
 function bake(V) {
-  const B = bounds(V), M = 7;
+  const B = bounds(V), M = 16;
   const x0 = B.x0 - M, y0 = B.y0 - M, W = (B.x1 - B.x0 + 2 * M) * PX, H = (B.y1 - B.y0 + 2 * M) * PX;
   const cv = document.createElement('canvas');
   cv.width = Math.ceil(W); cv.height = Math.ceil(H);
@@ -38,13 +39,13 @@ function bake(V) {
   c.setTransform(PX, 0, 0, -PX, -x0 * PX, H + y0 * PX);
   const G = GROUNDS[V.ground];
   // em volta do campo
-  const around = { quintal: '#7c5a3a', rua: '#9ca3af', praca: '#86a35c', praia: '#e9d29a' }[V.id] || '#555';
-  c.fillStyle = around; c.fillRect(x0, y0, W / PX, H / PX);
+  c.fillStyle = AROUND[V.id] || '#555'; c.fillRect(x0, y0, W / PX, H / PX);
   c.fillStyle = G.color; c.fillRect(B.x0, B.y0, B.x1 - B.x0, B.y1 - B.y0);
   for (const p of V.patches || []) { c.fillStyle = GROUNDS[p.ground].color; c.fillRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h); }
   c.setTransform(1, 0, 0, 1, 0, 0);
   speckle(c, W, H, G.dark, (W * H) / 220, 2);
   c.setTransform(PX, 0, 0, -PX, -x0 * PX, H + y0 * PX);
+  drawDetails(c, V, B);
   // enfeites de cada lugar
   if (V.id === 'quintal') {
     c.fillStyle = '#b45309'; // muro de tijolo em volta
@@ -83,6 +84,7 @@ function bake(V) {
     c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 0.15;
     for (let y = B.y0 - M; y < B.y1 + M; y += 2) { c.beginPath(); c.arc(B.x1 + 0.6, y, 0.6, -Math.PI / 2, Math.PI / 2); c.stroke(); }
   }
+  drawAround(c, V, B, { x0, y0, x1: x0 + W / PX, y1: y0 + H / PX });
   // obstáculos com forma
   for (const o of V.obstacles) {
     if (o.id === 'varal') continue;
@@ -101,6 +103,18 @@ function bake(V) {
   c.setLineDash([0.3, 0.3]); c.beginPath(); c.moveTo(0, 0.7); c.lineTo(0, V.L - 0.7); c.stroke(); c.setLineDash([]);
   c.beginPath(); c.moveTo(-0.6, V.L / 2); c.lineTo(0.6, V.L / 2); c.stroke();
   return { id: V.id, c: cv, x0, y0, w: W / PX, h: H / PX };
+}
+
+/** Espuma do mar indo e voltando. @param {Ctx} c @param {import('./venues.js').Venue} V @param {number} t */
+function drawSurf(c, V, t) {
+  const B = bounds(V);
+  for (let n = 0; n < 2; n++) {
+    const off = 0.25 + Math.sin(t * 1.4 + n * 2.5) * 0.3 + n * 1.6;
+    c.strokeStyle = n ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.85)'; c.lineWidth = Math.max(2, cam.s * 0.14);
+    c.beginPath();
+    for (let y = B.y0 - 8; y <= B.y1 + 8; y += 0.5) { const x = B.x1 + off + Math.sin(y * 1.3 + t * 2 + n) * 0.18; c.lineTo(sx(x, y), sy(y)); }
+    c.stroke();
+  }
 }
 
 /** Casinha (garrafa, lata ou tripé). @param {Ctx} c @param {number} x @param {number} y @param {string} kind @param {number} fallen 0 = em pé, 1 = caída */
@@ -147,7 +161,7 @@ export function render(c, m, o) {
   const k = o.dt > 0 ? 1 - Math.exp(-o.dt * 4) : 1;
   cam.x += (fx - cam.x) * k; cam.y += (fy - cam.y) * k; cam.s += (s - cam.s) * k;
   c.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
-  c.fillStyle = '#1f2937'; c.fillRect(0, 0, cam.w, cam.h);
+  c.fillStyle = AROUND[V.id] || '#1f2937'; c.fillRect(0, 0, cam.w, cam.h);
   // campo (a imagem tem y para cima; com flip, gira 180°)
   c.save();
   c.translate(sx(bk.x0, 0), sy(bk.y0));
@@ -155,6 +169,7 @@ export function render(c, m, o) {
   c.drawImage(bk.c, 0, -bk.h * cam.s, bk.w * cam.s, bk.h * cam.s);
   c.restore();
   const S = cam.s;
+  if (V.id === 'praia') drawSurf(c, V, o.t);
   // emojis dos obstáculos
   c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const ob of V.obstacles) {

@@ -40,6 +40,58 @@ function rr(c, x, y, w, h, r) {
   c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
 }
 
+/** Número "sorteado" fixo para cada casa do mapa. */
+const hash = (/** @type {number} */ x, /** @type {number} */ y) => (((x * 73856093) ^ (y * 19349663)) >>> 3) % 100;
+
+/** Detalhes do piso: grades, manchas, faixas amarelas. @param {Ctx} c */
+function floorDecor(c, x, y, px, py, T) {
+  const h = hash(x, y);
+  if (h < 7) { // grade de ventilação
+    c.fillStyle = '#374151'; c.fillRect(px + T * 0.18, py + T * 0.18, T * 0.64, T * 0.64);
+    c.fillStyle = '#111827'; for (let k = 0; k < 4; k++) c.fillRect(px + T * 0.24, py + T * (0.25 + k * 0.14), T * 0.52, T * 0.06);
+  } else if (h < 14) { // mancha de óleo
+    c.fillStyle = 'rgba(15,23,42,0.35)';
+    c.beginPath(); c.ellipse(px + T * 0.45, py + T * 0.55, T * 0.28, T * 0.17, h, 0, 7); c.arc(px + T * 0.75, py + T * 0.35, T * 0.07, 0, 7); c.fill();
+  } else if (h < 19) { // parafusos e porcas caídos
+    c.strokeStyle = '#9ca3af'; c.lineWidth = T * 0.035;
+    for (const [a, b] of [[0.3, 0.35], [0.62, 0.7], [0.72, 0.28]]) { c.beginPath(); c.arc(px + T * a, py + T * b, T * 0.055, 0, 7); c.stroke(); }
+  } else if (h < 24) { // rachadura
+    c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = T * 0.025;
+    c.beginPath(); c.moveTo(px + T * 0.1, py + T * 0.3); c.lineTo(px + T * 0.38, py + T * 0.48); c.lineTo(px + T * 0.5, py + T * 0.42); c.lineTo(px + T * 0.85, py + T * 0.72); c.stroke();
+  } else if (h < 28) { // faixa de atenção amarela e preta
+    for (let k = 0; k < 6; k++) { c.fillStyle = k % 2 ? '#111827' : '#eab308'; c.fillRect(px + (k * T) / 6, py + T * 0.82, T / 6 + 1, T * 0.12); }
+  }
+}
+
+/** Enfeites na frente das paredes: canos, engrenagens, janelas, luzes. @param {Ctx} c */
+function wallDecor(c, x, y, px, py, T, t) {
+  const h = hash(x, y);
+  if (h < 16) { // cano com emendas
+    c.fillStyle = '#64748b'; c.fillRect(px, py + T * 0.44, T + 1, T * 0.14);
+    c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(px, py + T * 0.46, T + 1, T * 0.03);
+    c.fillStyle = '#334155'; c.fillRect(px + T * 0.42, py + T * 0.4, T * 0.14, T * 0.22);
+    if (h < 4) { // vapor escapando
+      const k = (t * 0.7 + h * 0.3) % 1;
+      c.fillStyle = `rgba(226,232,240,${0.35 * (1 - k)})`;
+      c.beginPath(); c.arc(px + T * 0.5, py + T * (0.4 - k * 0.5), T * (0.06 + k * 0.16), 0, 7); c.fill();
+    }
+  } else if (h < 24) { // engrenagem girando
+    c.save(); c.translate(px + T * 0.5, py + T * 0.34); c.rotate(t * (h % 2 ? 0.8 : -0.8));
+    c.fillStyle = '#a8a29e'; c.beginPath();
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, r = k % 2 ? T * 0.2 : T * 0.27; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    c.closePath(); c.fill();
+    c.fillStyle = '#44403c'; c.beginPath(); c.arc(0, 0, T * 0.07, 0, 7); c.fill(); c.restore();
+  } else if (h < 34) { // janela com a lua lá fora
+    c.fillStyle = '#1e293b'; c.fillRect(px + T * 0.2, py + T * 0.12, T * 0.6, T * 0.42);
+    c.fillStyle = '#60a5fa'; c.globalAlpha = 0.5; c.fillRect(px + T * 0.24, py + T * 0.16, T * 0.52, T * 0.34); c.globalAlpha = 1;
+    c.fillStyle = '#1e293b'; c.fillRect(px + T * 0.48, py + T * 0.14, T * 0.04, T * 0.38);
+  } else if (h < 40) { // luz piscando
+    const on = Math.sin(t * 4 + h) > 0;
+    c.fillStyle = on ? (h % 2 ? '#4ade80' : '#f87171') : '#475569';
+    c.beginPath(); c.arc(px + T * 0.5, py + T * 0.22, T * 0.07, 0, 7); c.fill();
+  }
+}
+
 /** @param {Ctx} c @param {import('./sim.js').Game} g @param {number} t */
 function drawTiles(c, g, t) {
   const W = g.W, T = cam.tile;
@@ -56,6 +108,7 @@ function drawTiles(c, g, t) {
       c.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
       c.fillStyle = 'rgba(255,255,255,0.06)';
       for (const [a, b] of [[0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]]) { c.beginPath(); c.arc(px + a * T, py + b * T, T * 0.035, 0, 7); c.fill(); }
+      if (k === '.') floorDecor(c, x, y, px, py, T);
       if (k === '~') {
         c.fillStyle = '#4d7c0f';
         rr(c, px + 1, py + 1, T - 2, T - 2, T * 0.35); c.fill();
@@ -82,6 +135,7 @@ function drawTiles(c, g, t) {
         c.strokeStyle = 'rgba(0,0,0,0.3)';
         c.beginPath(); c.moveTo(px, py + T * 0.36); c.lineTo(px + T, py + T * 0.36);
         c.moveTo(px + T * (y % 2 ? 0.3 : 0.7), py); c.lineTo(px + T * (y % 2 ? 0.3 : 0.7), py + T * 0.36); c.stroke();
+        if (below) wallDecor(c, x, y, px, py, T, t);
       } else if (k === 'x') {
         c.fillStyle = '#92400e'; rr(c, px + T * 0.08, py + T * 0.08, T * 0.84, T * 0.84, T * 0.08); c.fill();
         c.strokeStyle = '#78350f'; c.lineWidth = T * 0.06;

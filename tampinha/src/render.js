@@ -4,11 +4,12 @@
 import { SURFACES } from './tracks.js';
 import { pointAt, inRange } from './track.js';
 import { checkpointsFor } from './race.js';
+import { drawScenery, themeOf, GROUND } from './scenery.js';
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
 export const cam = { x: 0, y: 0, z: 30, w: 0, h: 0, dpr: 1 };
-const PX = 22; // pixels por unidade na imagem da pista
-/** @type {{ track: any, canvas: HTMLCanvasElement } | null} */
+const MARGIN = 14; // cenário desenhado além da pista (unidades)
+/** @type {{ track: any, canvas: HTMLCanvasElement, area: import('./scenery.js').Box } | null} */
 let baked = null;
 
 /** @param {number} w @param {number} h @param {number} dpr */
@@ -32,17 +33,24 @@ function speckle(c, w, h, col, n, size) {
 
 /** Desenha a pista uma vez. @param {import('./track.js').Track} T */
 function bake(T) {
-  const B = T.bounds;
+  const B = { x0: T.bounds.x0 - MARGIN, y0: T.bounds.y0 - MARGIN, x1: T.bounds.x1 + MARGIN, y1: T.bounds.y1 + MARGIN };
+  // pixels por unidade: menos nas pistas gigantes (o celular limita o tamanho da imagem)
+  const PX = Math.min(22, Math.sqrt(7e6 / ((B.x1 - B.x0) * (B.y1 - B.y0))));
   const W = Math.ceil((B.x1 - B.x0) * PX), H = Math.ceil((B.y1 - B.y0) * PX);
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const c = /** @type {Ctx} */ (cv.getContext('2d'));
   const S = SURFACES[T.def.surface];
-  // chão em volta: calçada para asfalto, terra para barro, gramado para grama
-  const ground = { asfalto: '#9ca3af', grama: '#3f7d32', areia: '#f3e2b3', neve: '#f8fafc', cascalho: '#8b8178' }[T.def.surface] || '#8a5a33';
-  c.fillStyle = ground; c.fillRect(0, 0, W, H);
-  speckle(c, W, H, T.def.surface === 'grama' ? '#2f6326' : T.def.surface === 'neve' ? '#94a3b833' : '#00000055', (W * H) / 260, 2.2);
-  if (T.def.surface === 'asfalto') {
+  // chão em volta, conforme o lugar (rua, praça, praia, autódromo...)
+  const theme = themeOf(T.def);
+  c.fillStyle = GROUND[theme]; c.fillRect(0, 0, W, H);
+  speckle(c, W, H, theme === 'jardim' || theme === 'f1' || theme === 'mato' || theme === 'brasil' ? '#2f6326' : theme === 'neve' ? '#94a3b833' : '#00000055', (W * H) / 260, 2.2);
+  if (theme === 'f1') {
+    // grama cortada em faixas
+    c.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let x = 0; x < W; x += PX * 8) c.fillRect(x, 0, PX * 4, H);
+  }
+  if (theme === 'rua') {
     // placas de cimento da calçada
     c.strokeStyle = 'rgba(0,0,0,0.12)'; c.lineWidth = 2;
     for (let x = 0; x < W; x += PX * 5) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
@@ -51,6 +59,14 @@ function bake(T) {
   c.setTransform(PX, 0, 0, PX, -B.x0 * PX, -B.y0 * PX);
   const pathLine = () => { c.beginPath(); T.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); };
   c.lineJoin = 'round'; c.lineCap = 'round';
+  drawScenery(c, T, B);
+  // sombra em volta: a pista "salta" do chão
+  pathLine(); c.strokeStyle = 'rgba(0,0,0,0.12)'; c.lineWidth = T.def.width + 1.7; c.stroke();
+  if (theme === 'f1' || theme === 'brasil') {
+    // zebras vermelhas e brancas
+    pathLine(); c.strokeStyle = '#f8fafc'; c.lineWidth = T.def.width + 0.95; c.stroke();
+    c.lineCap = 'butt'; c.setLineDash([0.9, 0.9]); c.strokeStyle = '#dc2626'; c.stroke(); c.setLineDash([]); c.lineCap = 'round';
+  }
   // borda de giz (um pouco tremida, como desenhado à mão)
   pathLine(); c.strokeStyle = S.chalk; c.lineWidth = T.def.width + 0.18; c.stroke();
   pathLine(); c.strokeStyle = S.color; c.lineWidth = T.def.width - 0.06; c.stroke();
@@ -165,7 +181,7 @@ function bake(T) {
     c.fillStyle = '#9ca3af'; c.beginPath(); c.ellipse(s.x, s.y, s.r, s.r * 0.85, 0.4, 0, 7); c.fill();
     c.fillStyle = '#d1d5db'; c.beginPath(); c.ellipse(s.x - s.r * 0.3, s.y - s.r * 0.3, s.r * 0.35, s.r * 0.25, 0.4, 0, 7); c.fill();
   }
-  return cv;
+  return { canvas: cv, area: B };
 }
 
 /** Tampinha (tampa de garrafa com serrilha e um adesivo no meio). @param {Ctx} c @param {any} cap @param {number} x @param {number} y @param {number} r @param {number} spin */
@@ -188,13 +204,13 @@ export function drawCap(c, cap, x, y, r, spin = 0) {
  * @param {Ctx} c @param {import('./race.js').Race} R @param {{ aim: number | null, power: number, fx: any[], t: number, follow: {x:number,y:number}, dt: number }} o
  */
 export function render(c, R, o) {
-  if (!baked || baked.track !== R.T) baked = { track: R.T, canvas: bake(R.T) };
+  if (!baked || baked.track !== R.T) baked = { track: R.T, ...bake(R.T) };
   const k = o.dt > 0 ? 1 - Math.exp(-o.dt * 5) : 1;
   cam.x += (o.follow.x - cam.x) * k;
   cam.y += (o.follow.y - cam.y) * k;
   c.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
-  c.fillStyle = '#1f2937'; c.fillRect(0, 0, cam.w, cam.h);
-  const B = R.T.bounds;
+  c.fillStyle = GROUND[themeOf(R.T.def)]; c.fillRect(0, 0, cam.w, cam.h);
+  const B = baked.area;
   c.imageSmoothingEnabled = true;
   c.drawImage(baked.canvas, sx(B.x0), sy(B.y0), (B.x1 - B.x0) * cam.z, (B.y1 - B.y0) * cam.z);
   // rastro e efeitos

@@ -97,6 +97,45 @@ function drawField(c) {
   }
 }
 
+/**
+ * O estádio em volta: pista, placas, arquibancada com torcida e refletores.
+ * @param {Ctx} c @param {number} t
+ */
+function drawStadium(c, t) {
+  const W = FIELD.w, H = FIELD.h, GAP = FIELD.goalDepth + 1.5;
+  c.fillStyle = '#1f6b3a'; c.fillRect(-GAP, -3.5, W + GAP * 2, H + 7);
+  // placas coloridas rente ao gramado
+  const ads = ['#f59e0b', '#2563eb', '#e11d48', '#f8fafc', '#7c3aed'];
+  for (let x = 0, k = 0; x < W; x += 10, k++) {
+    c.fillStyle = ads[k % ads.length]; c.fillRect(x + 0.2, -3.2, 9.6, 1.6); c.fillRect(x + 0.2, H + 1.6, 9.6, 1.6);
+  }
+  // arquibancadas: fileiras de torcedores (os azuis de um lado, os vermelhos do outro)
+  const fans = ['#fde047', '#f8fafc', '#fb923c', '#4ade80', '#e879f9'];
+  for (let row = 0; row < 7; row++) {
+    const off = 3.6 + row * 2.4, offGoal = GAP + row * 2.4;
+    c.fillStyle = row % 2 ? '#334155' : '#3f4d63';
+    c.fillRect(-offGoal - 2.4, -off - 2.4, W + (offGoal + 2.4) * 2, 2.4);
+    c.fillRect(-offGoal - 2.4, H + off, W + (offGoal + 2.4) * 2, 2.4);
+    c.fillRect(-offGoal - 2.4, -off, 2.4, H + off * 2);
+    c.fillRect(W + offGoal, -off, 2.4, H + off * 2);
+    const fan = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ i) => {
+      const seed = (i * 131 + row * 977) % 97;
+      if (seed % 9 === 0) return;
+      const team = x < W / 2 ? TEAM[0] : TEAM[1];
+      c.fillStyle = seed % 3 ? (seed % 2 ? team.main : team.light) : fans[seed % fans.length];
+      const hop = Math.max(0, Math.sin(t * 3 + seed)) * 0.25;
+      c.beginPath(); c.arc(x, y - hop, 0.75, 0, Math.PI * 2); c.fill();
+    };
+    for (let x = -offGoal, i = 0; x <= W + offGoal; x += 2.1, i++) { fan(x, -off - 1.2, i); fan(x, H + off + 1.2, i + 50); }
+    for (let y = -off + 1, i = 0; y <= H + off - 1; y += 2.1, i++) { fan(-offGoal - 1.2, y, i + 100); fan(W + offGoal + 1.2, y, i + 150); }
+  }
+  // refletores nos cantos
+  for (const [x, y] of [[-GAP - 1, -5], [W + GAP + 1, -5], [-GAP - 1, H + 5], [W + GAP + 1, H + 5]]) {
+    c.fillStyle = 'rgba(254,249,195,0.18)'; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#fef9c3'; c.beginPath(); c.arc(x, y, 1.6, 0, Math.PI * 2); c.fill();
+  }
+}
+
 /** Monstrinho (o jogador). @param {Ctx} c @param {string} id @param {number} t @param {number} [dx] */
 function drawCreature(c, id, t, dx = -2.4) {
   const cr = CREATURE_BY_ID[id];
@@ -225,6 +264,7 @@ export function render(c, m) {
   c.fillRect(0, 0, w, h);
   const [a, b, cc, d, e, f] = matrix();
   c.setTransform(a * dpr, b * dpr, cc * dpr, d * dpr, e * dpr, f * dpr);
+  drawStadium(c, m.t);
   drawField(c);
   drawVines(c, m);
   const t = m.t;
