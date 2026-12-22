@@ -4,6 +4,7 @@ export const pad = { jx: 0, jy: 0, run: false };
 /** @type {Set<string>} */
 const keys = new Set();
 let useQueued = false;
+let toyQueued = false;
 
 /** Comando atual (o "usar" dispara uma vez por toque). */
 export function readInput() {
@@ -11,15 +12,15 @@ export function readInput() {
   const kx = (keys.has('arrowright') || keys.has('d') ? 1 : 0) - (keys.has('arrowleft') || keys.has('a') ? 1 : 0);
   const ky = (keys.has('arrowdown') || keys.has('s') ? 1 : 0) - (keys.has('arrowup') || keys.has('w') ? 1 : 0);
   if (kx || ky) { const d = Math.hypot(kx, ky); x = kx / d; y = ky / d; }
-  const out = { x, y, run: pad.run || keys.has('shift'), use: useQueued };
-  useQueued = false;
+  const out = { x, y, run: pad.run || keys.has('shift'), use: useQueued, toy: toyQueued };
+  useQueued = toyQueued = false;
   return out;
 }
 
-export function clearInput() { keys.clear(); pad.jx = pad.jy = 0; pad.run = false; useQueued = false; }
+export function clearInput() { keys.clear(); pad.jx = pad.jy = 0; pad.run = false; useQueued = toyQueued = false; }
 
-/** @param {HTMLElement} stick @param {HTMLElement} knob @param {HTMLElement} base @param {HTMLElement} runBtn @param {HTMLElement} useBtn */
-export function attachInput(stick, knob, base, runBtn, useBtn) {
+/** @param {HTMLElement} stick @param {HTMLElement} knob @param {HTMLElement} base @param {HTMLElement} runBtn @param {HTMLElement} useBtn @param {HTMLElement} toyBtn */
+export function attachInput(stick, knob, base, runBtn, useBtn, toyBtn) {
   let id = -1, cx = 0, cy = 0;
   const R = 56;
   const move = (/** @type {PointerEvent} */ e) => {
@@ -53,11 +54,13 @@ export function attachInput(stick, knob, base, runBtn, useBtn) {
   runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); pad.run = true; runBtn.classList.add('down'); });
   for (const t of ['pointerup', 'pointercancel', 'pointerleave']) runBtn.addEventListener(t, () => { pad.run = false; runBtn.classList.remove('down'); });
   useBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); useQueued = true; });
+  toyBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); toyQueued = true; });
 
   window.addEventListener('keydown', (e) => {
     if (/** @type {HTMLElement} */ (e.target).closest('input, .modal')) return;
     const k = e.key.toLowerCase();
     if (k === ' ' || k === 'e' || k === 'enter') { e.preventDefault(); useQueued = true; }
+    else if (k === 'q') toyQueued = true;
     else keys.add(k);
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));

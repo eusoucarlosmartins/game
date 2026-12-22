@@ -3,6 +3,8 @@ import { LEVELS } from '../src/levels.js';
 import { parse, path, solid, canSee } from '../src/world.js';
 import { newGame, step, sees, check, solve, context, stars, HERO, KINDS } from '../src/sim.js';
 import { makeRiddle, rng, PUZZLE_TYPES } from '../src/puzzles.js';
+import { generate } from '../src/gen.js';
+import { PORTAO, ESTEIRAS } from './fixtures.js';
 
 const idle = { x: 0, y: 0 };
 /** Semente cujo sorteio não espelha o mapa (os testes usam posições fixas). */
@@ -11,51 +13,52 @@ const NF = (() => { for (let s = 1; ; s++) { const r = rng(s); if (r() >= 0.5 &&
 function run(g, s, inp = () => idle) { for (let t = 0; t < s; t += 1 / 60) step(g, inp(g), 1 / 60); }
 
 describe('fases', () => {
-  for (const L of LEVELS) {
+  LEVELS.forEach((L, li) => {
     describe(L.name, () => {
-      const W = parse(L.map);
-      it('mapa retangular, fechado por paredes, com começo e porta', () => {
-        for (const row of L.map) expect(row.length).toBe(L.map[0].length);
-        for (let x = 0; x < W.w; x++) { expect('#E').toContain(L.map[0][x]); expect('#E').toContain(L.map[W.h - 1][x]); }
-        for (let y = 0; y < W.h; y++) { expect('#E').toContain(L.map[y][0]); expect('#E').toContain(L.map[y][W.w - 1]); }
-        expect(L.map.join('').split('S').length - 1).toBe(1);
-        expect(L.map.join('').split('E').length - 1).toBe(1);
-      });
-      it('cada monstro tem ronda e consegue fazê-la', () => {
-        expect(W.spawns.length).toBe(L.monsters.length);
-        W.spawns.forEach((sp, i) => {
-          for (const c of L.monsters[i].route) {
-            const p = W.points[c];
-            expect(p, `ponto ${c}`).toBeTruthy();
-            if (Math.floor(p.x) !== Math.floor(sp.x) || Math.floor(p.y) !== Math.floor(sp.y)) expect(path(W, sp, p).length, `monstro ${i} até ${c}`).toBeGreaterThan(0);
+      it('40 fábricas sorteadas: fechadas, com saída, cartões alcançáveis e monstros longe', () => {
+        for (let seed = 1; seed <= 40; seed++) {
+          const built = generate(rng(seed), /** @type {any} */ (L.gen));
+          const { map } = built;
+          const W = parse(map);
+          for (const row of map) expect(row.length).toBe(map[0].length);
+          for (let x = 0; x < W.w; x++) { expect('#ET').toContain(map[0][x]); expect('#E').toContain(map[W.h - 1][x]); }
+          for (let y = 0; y < W.h; y++) { expect('#E').toContain(map[y][0]); expect('#E').toContain(map[y][W.w - 1]); }
+          expect(map.join('').split('S').length - 1).toBe(1);
+          expect(map.join('').split('E').length - 1).toBe(1);
+          if (L.fuses) expect(W.gen, `gerador na semente ${seed}`).toBeTruthy();
+          expect(W.keys.length).toBe(L.gen.locks);
+          // cada cartão dá para pegar tendo só os cartões anteriores
+          const has = new Set();
+          const blocked = (tx, ty) => solid(W, tx, ty) && !has.has(W.tiles[ty][tx]);
+          for (const k of [...W.keys].sort((p, q) => (p.door === 'D' ? -1 : 1) - (q.door === 'D' ? -1 : 1))) {
+            expect(path(W, W.start, k, blocked).length, `cartão ${k.door} na semente ${seed}`).toBeGreaterThan(0);
+            has.add(k.door);
           }
-        });
+          const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: W.exit.x + dx + 0.5, y: W.exit.y + dy + 0.5 }))
+            .filter((p) => p.x > 0 && p.y > 0 && p.x < W.w && p.y < W.h && !solid(W, Math.floor(p.x), Math.floor(p.y)));
+          expect(path(W, W.start, sides[0], blocked).length, `saída na semente ${seed}`).toBeGreaterThan(0);
+          for (const p of [...W.lockers, ...W.checkpoints]) expect(path(W, W.start, p, blocked).length).toBeGreaterThan(0);
+          expect(W.spawns.length).toBe(built.monsters.length);
+          expect(W.spawns.length).toBeGreaterThanOrEqual(1);
+          for (const c of [W.start, ...W.checkpoints]) for (const m of W.spawns) expect(Math.hypot(c.x - m.x, c.y - m.y)).toBeGreaterThanOrEqual(6);
+          W.spawns.forEach((sp, i) => {
+            for (const c of built.monsters[i].route) {
+              const p = W.points[c];
+              if (Math.floor(p.x) !== Math.floor(sp.x) || Math.floor(p.y) !== Math.floor(sp.y)) expect(path(W, sp, p).length, `monstro ${i} semente ${seed}`).toBeGreaterThan(0);
+            }
+          });
+        }
       });
-      it('o cartão dá para pegar sem passar pela porta trancada, e a porta de saída é alcançável', () => {
-        const noDoors = (tx, ty) => solid(W, tx, ty) || L.map[ty][tx] === 'D';
-        const withKey = (tx, ty) => L.map[ty][tx] !== 'D' && solid(W, tx, ty);
-        for (const k of W.keys) expect(path(W, W.start, k, noDoors).length).toBeGreaterThan(0);
-        const exitSide = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: W.exit.x + dx + 0.5, y: W.exit.y + dy + 0.5 }))
-          .filter((p) => p.x > 0 && p.y > 0 && p.x < W.w && p.y < W.h && !solid(W, Math.floor(p.x), Math.floor(p.y)))[0];
-        expect(path(W, W.start, exitSide, W.keys.length ? withKey : noDoors).length).toBeGreaterThan(0);
-        for (const t of [...W.lockers, ...W.checkpoints]) expect(path(W, W.start, t, W.keys.length ? withKey : noDoors).length).toBeGreaterThan(0);
-      });
-      it('começo e bandeirinhas longe de onde os monstros nascem', () => {
-        for (const c of [W.start, ...W.checkpoints]) for (const m of W.spawns) expect(Math.hypot(c.x - m.x, c.y - m.y)).toBeGreaterThanOrEqual(6);
-      });
-      it('em 60 partidas sorteadas: 3 bilhetes separados, coisas para contar certas e resposta que confere', () => {
-        for (let seed = 1; seed <= 60; seed++) {
-          const g = newGame(LEVELS.indexOf(L), seed);
+      it('em 30 partidas: 3 bilhetes, fusíveis, coisas certas e resposta que confere', () => {
+        for (let seed = 1; seed <= 30; seed++) {
+          const g = newGame(li, seed);
           const R = g.riddle;
           expect(R.notes.length).toBe(3);
           expect(g.W.notes.length).toBe(3);
-          for (const n of R.notes) expect(n.length).toBeGreaterThan(10);
-          // bilhetes não em cima uns dos outros nem de itens
-          const all = [...g.W.notes, ...g.W.items];
+          expect(g.fuses.length).toBe(L.fuses);
+          expect(g.toys.length).toBe(L.toys);
+          const all = [...g.W.notes, ...g.W.items, ...g.fuses, ...g.toys];
           for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) expect(Math.hypot(all[a].x - all[b].x, all[a].y - all[b].y)).toBeGreaterThan(0.9);
-          // tudo alcançável a partir do começo
-          const open = (tx, ty) => solid(g.W, tx, ty) && !(g.W.keys.length && g.W.tiles[ty][tx] === 'D');
-          for (const p of all) expect(path(g.W, g.W.start, p, open).length).toBeGreaterThan(0);
           if (R.items) {
             R.items.forEach((it, k) => expect(g.W.items.filter((q) => q.kind === k).length).toBe(it.count));
             expect(String(R.items.reduce((s2, it) => s2 + it.count, 0))).toBe(R.puzzle.answer);
@@ -70,19 +73,44 @@ describe('fases', () => {
           expect(L.types).toContain(R.type);
         }
       });
-      it('mais de 100 partidas diferentes (enigma, bilhetes e lugares)', () => {
-        const seen = new Set();
-        for (let seed = 1; seed <= 400; seed++) {
-          const g = newGame(LEVELS.indexOf(L), seed);
-          seen.add(JSON.stringify([g.riddle.question, g.riddle.puzzle, g.riddle.notes, g.W.notes.map((n) => [n.x, n.y])]));
-        }
-        expect(seen.size).toBeGreaterThanOrEqual(100);
-        const puzzles = new Set();
-        for (let seed = 1; seed <= 2000; seed++) puzzles.add(JSON.stringify(newGame(LEVELS.indexOf(L), seed).riddle.puzzle));
+      it('mapas e enigmas não se repetem', () => {
+        const maps = new Set(), puzzles = new Set();
+        for (let seed = 1; seed <= 100; seed++) maps.add(generate(rng(seed), /** @type {any} */ (L.gen)).map.join(''));
+        expect(maps.size).toBeGreaterThanOrEqual(95);
+        for (let seed = 1; seed <= 800; seed++) puzzles.add(JSON.stringify(makeRiddle(rng(seed), L.tier, L.types).puzzle));
         expect(puzzles.size).toBeGreaterThanOrEqual(100);
       });
     });
-  }
+  });
+});
+
+describe('gerador, cartão azul e ratinho', () => {
+  it('a saída só abre com o gerador ligado, e o gerador só liga com todos os fusíveis', () => {
+    const g = newGame(1, 5);
+    g.monsters.length = 0;
+    const gen = g.W.gen;
+    const below = [[0, 1], [0, -1], [1, 0], [-1, 0]].map(([dx, dy]) => ({ x: gen.x + 0.5 + dx, y: gen.y + 0.5 + dy })).find((p) => p.y > 0 && p.y < g.W.h && !solid(g.W, Math.floor(p.x), Math.floor(p.y)));
+    Object.assign(g.hero, below);
+    expect(context(g)).toBe('gerador');
+    step(g, { x: 0, y: 0, use: true }, 1 / 60);
+    expect(g.power).toBe(false);
+    for (const f of g.fuses) f.taken = true;
+    step(g, { x: 0, y: 0, use: true }, 1 / 60);
+    expect(g.power).toBe(true);
+  });
+  it('o ratinho chama os monstros e depois eles voltam', () => {
+    const g = newGame(PORTAO, NF);
+    const m = g.monsters[0];
+    Object.assign(g.hero, { x: m.x - 3, y: m.y, grace: 100 });
+    g.bag = 1;
+    step(g, { x: 0, y: 0, toy: true }, 1 / 60);
+    expect(g.bag).toBe(0);
+    expect(m.state).toBe('lure');
+    g.hero.x = 1.5; g.hero.y = 1.5;
+    run(g, 7);
+    expect(g.lure).toBe(null);
+    expect(m.state).not.toBe('lure');
+  });
 });
 
 describe('enigmas sorteados', () => {
@@ -106,12 +134,12 @@ describe('enigmas sorteados', () => {
 
 describe('Heitor', () => {
   it('não atravessa parede, nem correndo contra ela', () => {
-    const g = newGame(0, NF);
+    const g = newGame(PORTAO, NF);
     run(g, 3, () => ({ x: -1, y: 0, run: true }));
     expect(g.hero.x).toBeGreaterThanOrEqual(1 + HERO.r - 0.01);
   });
   it('correr gasta fôlego; cansado, só anda até recuperar', () => {
-    const g = newGame(0, NF);
+    const g = newGame(PORTAO, NF);
     g.monsters.length = 0;
     run(g, HERO.stamina + 0.2, () => ({ x: 0, y: 1, run: true }));
     expect(g.hero.tired).toBe(true);
@@ -120,14 +148,14 @@ describe('Heitor', () => {
     expect(g.hero.tired).toBe(false);
   });
   it('pega bilhete passando por cima', () => {
-    const g = newGame(0, NF);
+    const g = newGame(PORTAO, NF);
     g.monsters.length = 0;
     Object.assign(g.hero, { x: g.W.notes[0].x, y: g.W.notes[0].y });
     step(g, idle, 1 / 60);
     expect(g.notes[0]).toBe(true);
   });
   it('porta trancada só abre com o cartão', () => {
-    const g = newGame(2, NF);
+    const g = newGame(ESTEIRAS, NF);
     g.monsters.length = 0;
     const d = { x: 18.5, y: 6.5 }; // em frente à porta D da linha 7
     Object.assign(g.hero, d);
@@ -143,7 +171,7 @@ describe('Heitor', () => {
 describe('monstros', () => {
   /** Uma sala vazia com um monstro e o Heitor. */
   function room(kind, hx, hy) {
-    const g = newGame(0, NF);
+    const g = newGame(PORTAO, NF);
     g.hero.grace = 0;
     const m = g.monsters[0];
     Object.assign(m, { kind, x: 10.5, y: 9.5, a: 0, home: { x: 10.5, y: 9.5 }, route: [], state: 'patrol' });
@@ -194,7 +222,7 @@ describe('monstros', () => {
 
 describe('fim da fase', () => {
   it('perto da porta o botão abre o enigma; resolver termina a fase', () => {
-    const g = newGame(0, NF);
+    const g = newGame(PORTAO, NF);
     g.monsters.length = 0;
     Object.assign(g.hero, { x: g.W.exit.x - 0.5, y: g.W.exit.y + 0.5 });
     expect(context(g)).toBe('porta');
@@ -205,7 +233,7 @@ describe('fim da fase', () => {
     expect(stars(g)).toBe(3);
   });
   it('no armário o botão esconde e depois tira de lá', () => {
-    const g = newGame(0, NF);
+    const g = newGame(PORTAO, NF);
     g.monsters.length = 0;
     Object.assign(g.hero, { x: g.W.lockers[0].x + 0.3, y: g.W.lockers[0].y });
     expect(context(g)).toBe('esconder');

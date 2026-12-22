@@ -88,6 +88,8 @@ h2 { font-size: 1.8rem; line-height: 1.1; margin: 8px 0; }
 .btn span { font-size: 1.8rem; line-height: 1; }
 .btn small { font-size: 0.75rem; line-height: 1.2; }
 .btn-run { width: 80px; height: 80px; background: #2563eb; }
+.btn-toy { width: 64px; height: 64px; background: #be185d; }
+.btn-toy.hidden { display: none; }
 .btn-use { width: 96px; height: 96px; background: #475569; }
 .btn-use.ready { background: var(--orange); animation: ready 0.9s infinite; }
 @keyframes ready { 50% { box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.3), 0 6px 0 rgba(0, 0, 0, 0.3); } }
@@ -96,7 +98,7 @@ h2 { font-size: 1.8rem; line-height: 1.1; margin: 8px 0; }
 .stamina i { display: block; height: 100%; width: 100%; background: #4ade80; }
 .stamina.tired i { background: #f87171; }
 
-.toast { position: fixed; z-index: 40; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 64px); transform: translateX(-50%); background: rgba(2, 6, 23, 0.9); color: #fff; padding: 8px 16px; border-radius: 14px; font-weight: 700; max-width: min(380px, 88vw); text-align: center; pointer-events: none; }
+.toast { position: fixed; z-index: 40; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 190px); transform: translateX(-50%); background: rgba(2, 6, 23, 0.9); color: #fff; padding: 8px 16px; border-radius: 14px; font-weight: 700; max-width: min(380px, 88vw); text-align: center; pointer-events: none; }
 
 /* ---------- janelas (bilhete, caderno, enigma) ---------- */
 .modal { position: fixed; inset: 0; z-index: 50; background: rgba(2, 6, 23, 0.7); display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto; touch-action: pan-y; }

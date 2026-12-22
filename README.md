@@ -58,14 +58,18 @@ Na tela do jogo, **💾 Cópia do progresso** baixa um arquivo com a campanha, o
 
 # Heitor e a Fábrica Misteriosa
 
-O Heitor entrou numa fábrica velha atrás da bola e a porta fechou. Em 5 fases, ele foge das **Gosmas** (lentas: andando você escapa) e dos **Robôs Lata** (mais rápidos que andar, mais lentos que correr; a lanterna amarela mostra para onde olham), acha os bilhetes 📜 com as pistas e resolve o enigma da porta.
+O Heitor entrou numa fábrica velha atrás da bola e a porta fechou. Em 8 fases, em fábricas grandes e sorteadas a cada partida, ele foge das **Gosmas** (lentas: andando você escapa) e dos **Robôs Lata** (mais rápidos que andar, mais lentos que correr; a lanterna amarela mostra para onde olham), acha os bilhetes 📜 com as pistas e resolve o enigma da porta.
 
 **Jogar:** https://eusoucarlosmartins.github.io/game/fabrica/
 
 - **Andar:** joystick na esquerda. **Correr:** segure 👟 (o fôlego acaba e volta).
-- **Usar:** esconder no armário, sair dele e abrir a porta do enigma.
+- **Usar:** esconder no armário, sair dele, ligar o gerador e abrir a porta do enigma.
+- **Cartões:** o vermelho 🔴 e o azul 🔵 abrem as portas da mesma cor.
+- **Gerador ⚡:** em algumas fases a saída só tem energia depois de achar os fusíveis e ligar o gerador.
+- **Ratinho de corda 🐭:** solte para os monstros irem atrás dele por alguns segundos (tecla Q no computador).
+- **Ajuda:** o mapinha no canto mostra por onde você passou; muito tempo sem achar nada, uma seta amarela mostra o rumo. Pego várias vezes seguidas, os monstros dormem um pouco 💤.
 - **Pego?** Volta para a última bandeirinha 🚩, sem perder o que já pegou. Os monstros cansam de perseguir depois de alguns segundos.
-- **Enigmas sorteados:** a cada partida o jogo sorteia o tipo de enigma (cores na ordem, contar coisas espalhadas, charadas de números, alavancas, o que vem depois na fila, adivinha), as cores, os números e os textos dos bilhetes. Os bilhetes e as coisas para contar mudam de lugar, e o mapa pode vir espelhado. Cada fase tem mais de 100 combinações diferentes. Depois de errar 2 vezes aparece o botão de dica.
+- **Enigmas sorteados:** a cada partida o jogo sorteia o tipo de enigma (cores na ordem, contar coisas espalhadas, charadas de números, alavancas, o que vem depois na fila, adivinha), as cores, os números e os textos dos bilhetes. As salas, as passagens, os bilhetes e as coisas mudam de lugar (`fabrica/src/gen.js`). Depois de errar 2 vezes aparece o botão de dica.
 - **Estrelas:** 3 se nenhum monstro te pegar.
 
 ## Pega-pega online (2 jogadores)

@@ -1,6 +1,6 @@
 // render.js — desenha a fábrica vista de cima, com a câmera seguindo o Heitor,
 // escuridão com a luz da lanterna e das lâmpadas, e os monstros.
-import { KINDS } from './sim.js';
+import { KINDS, objective } from './sim.js';
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
 export const cam = { x: 0, y: 0, tile: 48, w: 0, h: 0, dpr: 1 };
@@ -101,8 +101,9 @@ function drawTiles(c, g, t) {
     for (let x = x0; x <= x1; x++) {
       const k = W.tiles[y][x];
       const px = sx(x), py = sy(y);
-      // piso: placas de metal
-      c.fillStyle = (x + y) % 2 ? '#5d6675' : '#57606f';
+      // piso: placas de metal (cada fase tem a sua cor)
+      const floor = g.level?.floor || ['#5d6675', '#57606f'];
+      c.fillStyle = floor[(x + y) % 2];
       c.fillRect(px, py, T + 1, T + 1);
       c.strokeStyle = 'rgba(0,0,0,0.18)'; c.lineWidth = 1;
       c.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
@@ -127,11 +128,11 @@ function drawTiles(c, g, t) {
         const below = y + 1 < W.h && W.tiles[y + 1][x] !== '#';
         c.fillStyle = '#0f172a';
         c.fillRect(px, py, T + 1, T + 1);
-        c.fillStyle = '#7c5a3a';
+        c.fillStyle = g.level?.wall || '#7c5a3a';
         c.fillRect(px, py, T + 1, below ? T * 0.66 : T + 1);
         c.fillStyle = 'rgba(255,255,255,0.12)';
         c.fillRect(px, py, T + 1, T * 0.06);
-        if (below) { c.fillStyle = '#3f2a1a'; c.fillRect(px, py + T * 0.66, T + 1, T * 0.34); }
+        if (below) { c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(px, py + T * 0.66, T + 1, T * 0.34); }
         c.strokeStyle = 'rgba(0,0,0,0.3)';
         c.beginPath(); c.moveTo(px, py + T * 0.36); c.lineTo(px + T, py + T * 0.36);
         c.moveTo(px + T * (y % 2 ? 0.3 : 0.7), py); c.lineTo(px + T * (y % 2 ? 0.3 : 0.7), py + T * 0.36); c.stroke();
@@ -140,8 +141,16 @@ function drawTiles(c, g, t) {
         c.fillStyle = '#92400e'; rr(c, px + T * 0.08, py + T * 0.08, T * 0.84, T * 0.84, T * 0.08); c.fill();
         c.strokeStyle = '#78350f'; c.lineWidth = T * 0.06;
         c.beginPath(); c.moveTo(px + T * 0.15, py + T * 0.15); c.lineTo(px + T * 0.85, py + T * 0.85); c.moveTo(px + T * 0.85, py + T * 0.15); c.lineTo(px + T * 0.15, py + T * 0.85); c.stroke();
-      } else if (k === 'D') {
-        c.fillStyle = '#b91c1c'; c.fillRect(px, py, T + 1, T + 1);
+      } else if (k === 'T') {
+        // gerador: apagado pede fusíveis; ligado fica verde
+        c.fillStyle = '#334155'; rr(c, px + 1, py + 1, T - 2, T - 2, T * 0.12); c.fill();
+        c.fillStyle = g.power ? '#22c55e' : '#64748b'; rr(c, px + T * 0.14, py + T * 0.14, T * 0.72, T * 0.5, T * 0.08); c.fill();
+        c.font = `${T * 0.4}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⚡', px + T / 2, py + T * 0.4);
+        const n = g.fuses?.length || 0;
+        for (let i = 0; i < n; i++) { c.fillStyle = g.power || g.fuses[i].taken ? '#facc15' : '#0f172a'; c.fillRect(px + T * (0.5 - n * 0.09 + i * 0.18), py + T * 0.72, T * 0.13, T * 0.18); }
+        if (!g.power && Math.sin(t * 5) > 0) { c.strokeStyle = '#f87171'; c.lineWidth = 2; c.strokeRect(px + 1, py + 1, T - 2, T - 2); }
+      } else if (k === 'D' || k === 'Q') {
+        c.fillStyle = k === 'D' ? '#b91c1c' : '#1d4ed8'; c.fillRect(px, py, T + 1, T + 1);
         c.fillStyle = '#fde047';
         for (let i = -1; i < 4; i++) { c.beginPath(); c.moveTo(px + i * T * 0.3, py + T); c.lineTo(px + i * T * 0.3 + T * 0.15, py + T); c.lineTo(px + i * T * 0.3 + T * 0.45, py); c.lineTo(px + i * T * 0.3 + T * 0.3, py); c.fill(); }
         c.fillStyle = '#0f172a'; rr(c, px + T * 0.3, py + T * 0.32, T * 0.4, T * 0.36, T * 0.06); c.fill();
@@ -205,9 +214,71 @@ function drawItems(c, g, t) {
   });
   g.W.keys.forEach((n, i) => {
     if (g.keysTaken[i]) return;
-    c.fillStyle = 'rgba(56,189,248,0.3)'; c.beginPath(); c.arc(sx(n.x), sy(n.y), T * 0.42, 0, 7); c.fill();
-    c.font = `${T * 0.55}px system-ui`; c.fillText('🔑', sx(n.x), sy(n.y) + Math.sin(t * 4) * T * 0.05);
+    const x = sx(n.x), y = sy(n.y) + Math.sin(t * 4) * T * 0.05;
+    const col = n.door === 'Q' ? '#3b82f6' : '#ef4444';
+    c.fillStyle = n.door === 'Q' ? 'rgba(59,130,246,0.3)' : 'rgba(239,68,68,0.3)'; c.beginPath(); c.arc(x, y, T * 0.45, 0, 7); c.fill();
+    c.fillStyle = col; rr(c, x - T * 0.26, y - T * 0.17, T * 0.52, T * 0.34, T * 0.06); c.fill();
+    c.fillStyle = '#fff'; c.fillRect(x - T * 0.19, y - T * 0.09, T * 0.13, T * 0.1); c.fillRect(x - T * 0.19, y + T * 0.06, T * 0.38, T * 0.045);
   });
+  for (const f of g.fuses || []) {
+    if (f.taken) continue;
+    const x = sx(f.x), y = sy(f.y) + Math.sin(t * 3 + f.x) * T * 0.05;
+    c.fillStyle = 'rgba(250,204,21,0.25)'; c.beginPath(); c.arc(x, y, T * 0.38, 0, 7); c.fill();
+    c.fillStyle = '#fde68a'; c.fillRect(x - T * 0.09, y - T * 0.18, T * 0.18, T * 0.36);
+    c.fillStyle = '#94a3b8'; c.fillRect(x - T * 0.13, y - T * 0.24, T * 0.26, T * 0.09); c.fillRect(x - T * 0.13, y + T * 0.15, T * 0.26, T * 0.09);
+    c.fillStyle = '#ea580c'; c.fillRect(x - T * 0.02, y - T * 0.14, T * 0.04, T * 0.28);
+  }
+  for (const f of g.toys || []) {
+    if (f.taken) continue;
+    c.fillStyle = 'rgba(244,114,182,0.25)'; c.beginPath(); c.arc(sx(f.x), sy(f.y), T * 0.38, 0, 7); c.fill();
+    c.font = `${T * 0.48}px system-ui`; c.fillText('🐭', sx(f.x), sy(f.y));
+  }
+  if (g.lure) {
+    // o ratinho de corda rodando e fazendo barulho
+    const x = sx(g.lure.x), y = sy(g.lure.y);
+    for (const k of [0, 0.5]) {
+      const p = (t * 1.2 + k) % 1;
+      c.strokeStyle = `rgba(244,114,182,${1 - p})`; c.lineWidth = 2; c.beginPath(); c.arc(x, y, T * (0.3 + p * 1.2), 0, 7); c.stroke();
+    }
+    c.font = `${T * 0.55}px system-ui`; c.fillText('🐭', x + Math.cos(t * 9) * T * 0.14, y + Math.sin(t * 9) * T * 0.1);
+    c.font = `${T * 0.35}px system-ui`; c.fillText('🎵', x + T * 0.4, y - T * (0.4 + ((t * 0.8) % 0.4)));
+  }
+}
+
+/** Mapinha no canto: o que já foi visto. @param {Ctx} c @param {any} g @param {number} t */
+function minimap(c, g, t) {
+  const W = g.W;
+  const s = Math.min(3.2, 128 / W.w, 100 / W.h);
+  const x0 = cam.w - W.w * s - 10, y0 = 74;
+  c.fillStyle = 'rgba(8,12,24,0.72)'; rr(c, x0 - 4, y0 - 4, W.w * s + 8, W.h * s + 8, 6); c.fill();
+  const COLOR = /** @type {Record<string, string>} */ ({ D: '#ef4444', Q: '#3b82f6', T: g.power ? '#22c55e' : '#f59e0b', E: '#2dd4bf', H: '#60a5fa', C: '#a3e635' });
+  for (let y = 0; y < W.h; y++) {
+    for (let x = 0; x < W.w; x++) {
+      if (!g.seen[y * W.w + x]) continue;
+      const k = W.tiles[y][x];
+      c.fillStyle = COLOR[k] || (k === '#' ? '#a8a29e' : k === 'x' ? '#78716c' : '#334155');
+      c.fillRect(x0 + x * s, y0 + y * s, s + 0.4, s + 0.4);
+    }
+  }
+  // a saída aparece sempre, para saber o rumo
+  c.fillStyle = '#2dd4bf'; c.fillRect(x0 + W.exit.x * s - 1, y0 + W.exit.y * s - 1, s + 2, s + 2);
+  c.fillStyle = Math.sin(t * 8) > 0 ? '#fff' : '#f97316';
+  c.beginPath(); c.arc(x0 + g.hero.x * s, y0 + g.hero.y * s, s * 0.9 + 0.6, 0, 7); c.fill();
+}
+
+let helpAt = -1;
+/** @type {{x:number,y:number} | null} */
+let helpTo = null;
+/** Muito tempo sem achar nada: uma setinha mostra o rumo. @param {Ctx} c @param {any} g @param {number} t */
+function helpArrow(c, g, t) {
+  if (g.t - g.lastProgress < 40) return;
+  if (!helpTo || Math.abs(t - helpAt) > 1) { helpAt = t; helpTo = objective(g); }
+  const a = Math.atan2(helpTo.y - g.hero.y, helpTo.x - g.hero.x);
+  const d = cam.tile * (1.05 + Math.sin(t * 6) * 0.08);
+  c.save(); c.translate(sx(g.hero.x), sy(g.hero.y)); c.rotate(a); c.translate(d, 0);
+  c.fillStyle = 'rgba(250,204,21,0.9)';
+  c.beginPath(); c.moveTo(cam.tile * 0.3, 0); c.lineTo(-cam.tile * 0.12, -cam.tile * 0.22); c.lineTo(-cam.tile * 0.12, cam.tile * 0.22); c.fill();
+  c.restore();
 }
 
 /** Cone da lanterna do robô (para a criança ver para onde ele olha). @param {Ctx} c @param {import('./sim.js').Monster} m @param {string} col */
@@ -314,7 +385,9 @@ function drawDark(c, g) {
   d.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
   d.globalCompositeOperation = 'source-over';
   d.clearRect(0, 0, cam.w, cam.h);
-  d.fillStyle = `rgba(3,6,15,${g.levelIndex === 0 ? 0.72 : 0.86})`;
+  // com o gerador ligado, a fábrica fica um pouco mais clara
+  const lit = g.power && g.fuses?.length;
+  d.fillStyle = `rgba(3,6,15,${g.levelIndex === 0 ? 0.72 : lit ? 0.62 : 0.86})`;
   d.fillRect(0, 0, cam.w, cam.h);
   d.globalCompositeOperation = 'destination-out';
   const hole = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r, /** @type {number} */ a = 1) => {
@@ -344,7 +417,13 @@ export function render(c, g, t, dt) {
   drawDark(c, g);
   // olhos dos monstros brilham no escuro
   for (const m of g.monsters) drawMonster(c, m, g, t, true);
+  for (const m of g.monsters) {
+    if (!(m.sleep && m.sleep > 0)) continue;
+    c.font = `${cam.tile * 0.45}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('💤', sx(m.x) + cam.tile * 0.3, sy(m.y) - cam.tile * (0.6 + ((t * 0.6) % 0.35)));
+  }
   if (g.hero.hidden) drawPerson(c, g.hero, t);
+  if (g.seen) { helpArrow(c, g, t); minimap(c, g, t); }
   // barulho de quem corre (o Caçador ouve os passos mesmo no escuro)
   for (const o of g.others || []) {
     if (!o.noise || o.visible) continue;

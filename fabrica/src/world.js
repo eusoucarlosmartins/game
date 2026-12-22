@@ -3,11 +3,11 @@
 
 /** @typedef {{ w: number, h: number, tiles: string[][], start: {x:number,y:number},
  *   exit: {x:number,y:number}, notes: {x:number,y:number}[], items: {x:number,y:number,kind:number}[],
- *   keys: {x:number,y:number}[], checkpoints: {x:number,y:number}[], lockers: {x:number,y:number}[],
+ *   keys: {x:number,y:number,door:'D'|'Q'}[], gen: {x:number,y:number} | null, checkpoints: {x:number,y:number}[], lockers: {x:number,y:number}[],
  *   lamps: {x:number,y:number}[], spawns: {x:number,y:number,kind:'gosma'|'robo'}[],
  *   points: Record<string, {x:number,y:number}> }} World */
 
-const SOLID = new Set(['#', 'x', 'D', 'E', 'P']); // P: porta com enigma (pega-pega)
+const SOLID = new Set(['#', 'x', 'D', 'Q', 'T', 'E', 'P']); // P: porta com enigma (pega-pega)
 
 /**
  * Espelha o mapa (para a fase não ficar decorada).
@@ -23,7 +23,7 @@ export function flip(map, fx, fy) {
 export function parse(map) {
   const h = map.length, w = map[0].length;
   /** @type {World} */
-  const W = { w, h, tiles: [], start: { x: 1, y: 1 }, exit: { x: 0, y: 0 }, notes: [], items: [], keys: [], checkpoints: [], lockers: [], lamps: [], spawns: [], points: {} };
+  const W = { w, h, tiles: [], start: { x: 1, y: 1 }, exit: { x: 0, y: 0 }, notes: [], items: [], keys: [], gen: null, checkpoints: [], lockers: [], lamps: [], spawns: [], points: {} };
   for (let y = 0; y < h; y++) {
     const row = [];
     for (let x = 0; x < w; x++) {
@@ -33,7 +33,9 @@ export function parse(map) {
       if (c === 'S') { W.start = at; t = '.'; }
       else if (c === 'E') W.exit = { x, y };
       else if (c === 'N' || c === 'G') t = '.'; // sorteados a cada partida
-      else if (c === 'K') { W.keys.push(at); t = '.'; }
+      else if (c === 'K') { W.keys.push({ ...at, door: 'D' }); t = '.'; }
+      else if (c === 'J') { W.keys.push({ ...at, door: 'Q' }); t = '.'; }
+      else if (c === 'T') W.gen = { x, y };
       else if (c === 'C') { W.checkpoints.push(at); t = 'C'; }
       else if (c === 'H') { W.lockers.push(at); t = 'H'; }
       else if (c === 'L') { W.lamps.push(at); t = '.'; }

@@ -39,11 +39,14 @@ function toast(text, ms = 2200) {
 }
 
 const TIPS = [
-  'Dica: os bilhetes 📜 brilham no chão. Passe por cima para ler.',
-  'Dica: o Robô Lata tem uma lanterna amarela. Fique fora da luz dele!',
-  'Dica: a porta vermelha só abre com o cartão-chave 🔑.',
+  'Dica: os bilhetes 📜 brilham no chão. Passe por cima para ler. O mapinha no canto mostra por onde você já andou.',
+  'Dica: ache os fusíveis e use o gerador ⚡ para a porta da saída ter energia. O ratinho 🐭 distrai os monstros!',
+  'Dica: a porta vermelha só abre com o cartão vermelho.',
   'Dica: a poça de gosma deixa você lento. Dê a volta!',
-  'Dica: as bandeirinhas 🚩 guardam o seu lugar se um monstro te pegar.',
+  'Dica: primeiro o cartão vermelho, depois o azul. As bandeirinhas 🚩 guardam o seu lugar.',
+  'Dica: o Robô Lata tem uma lanterna amarela. Fique fora da luz dele!',
+  'Dica: solte o ratinho 🐭 e passe enquanto os monstros olham para ele.',
+  'Dica: a fábrica é enorme. Se ficar perdido um tempo, uma seta amarela mostra o rumo.',
 ];
 
 /** @type {ReturnType<typeof newGame> | null} */
@@ -61,7 +64,7 @@ function renderLevels() {
     const st = progress.stars[L.id] || 0;
     b.innerHTML = `<span class="n">${i + 1}</span><span><b></b><small></small></span><span class="st">${b.disabled ? '🔒' : '★'.repeat(st) + '☆'.repeat(3 - st)}</span>`;
     /** @type {HTMLElement} */ (b.querySelector('b')).textContent = L.name;
-    /** @type {HTMLElement} */ (b.querySelector('small')).textContent = ['Enigma sorteado a cada partida', 'Conte, combine e descubra', 'Cartão-chave e enigma', 'Poças de gosma', 'A grande fuga'][i] || '';
+    /** @type {HTMLElement} */ (b.querySelector('small')).textContent = L.desc;
     b.addEventListener('click', () => { play('click'); openIntro(i); });
     list.appendChild(b);
   });
@@ -359,15 +362,24 @@ function react(g) {
       const c = itemCounts(g)[it.kind];
       toast(`${c.icon} ${c.got}`, 1200);
     }
-    else if (ev.e === 'key') { play('key'); toast('🔑 Você pegou o cartão-chave! Ele abre a porta vermelha.', 3000); }
+    else if (ev.e === 'key') { play('key'); toast('🔴 Cartão vermelho! Ele abre a porta vermelha.', 3000); }
+    else if (ev.e === 'bluekey') { play('key'); toast('🔵 Cartão azul! Ele abre a porta azul.', 3000); }
+    else if (ev.e === 'fuse') { play('gear'); const n = g.fuses.filter((f) => f.taken).length; toast(n === g.fuses.length ? '⚡ Todos os fusíveis! Agora vá até o gerador.' : `⚡ Fusível ${n} de ${g.fuses.length}`, 2200); }
+    else if (ev.e === 'toy') { play('key'); toast('🐭 Ratinho de corda! Aperte o botão rosa para distrair os monstros.', 3000); }
+    else if (ev.e === 'lure') { play('gear'); toast('🎵 Os monstros foram atrás do ratinho!', 2000); }
+    else if (ev.e === 'power') { play('unlock'); toast('⚡ Energia ligada! Agora corra para a saída 🚪', 3200); }
+    else if (ev.e === 'needfuse') { play('locked'); toast(`Faltam fusíveis: ${g.fuses.filter((f) => f.taken).length} de ${g.fuses.length} ⚡`, 2200); }
+    else if (ev.e === 'nopower') { play('locked'); toast('A porta está sem energia! Ligue o gerador ⚡', 2600); }
+    else if (ev.e === 'lockedblue') { if (g.t - lastLocked > 3) { lastLocked = g.t; play('locked'); toast('Trancada! Precisa do cartão azul 🔵'); } }
     else if (ev.e === 'unlock') { play('unlock'); toast('A porta abriu! 🔓'); }
-    else if (ev.e === 'locked') { if (g.t - lastLocked > 3) { lastLocked = g.t; play('locked'); toast('Trancada! Precisa do cartão-chave 🔑'); } }
+    else if (ev.e === 'locked') { if (g.t - lastLocked > 3) { lastLocked = g.t; play('locked'); toast('Trancada! Precisa do cartão vermelho 🔴'); } }
     else if (ev.e === 'alert') {
       play('alert');
       if (navigator.vibrate) navigator.vibrate(120);
       if (g.t - lastAlert > 6) toast('Um monstro te viu! Corra 👟 ou se esconda num armário!', 2600);
       lastAlert = g.t;
     } else if (ev.e === 'caught') { play('caught'); if (navigator.vibrate) navigator.vibrate([80, 60, 80]); toast('Pego! Voltando para a bandeirinha 🚩', 2400); }
+    else if (ev.e === 'sleepy') toast('😴 Os monstros ficaram com sono. Aproveite para passar!', 3200);
     else if (ev.e === 'hide') { play('hide'); toast('Escondido! 🤫 Os monstros não te veem.', 1800); }
     else if (ev.e === 'unhide') play('unhide');
     else if (ev.e === 'checkpoint') { play('checkpoint'); toast('🚩 Lugar salvo!', 1500); }
@@ -377,14 +389,17 @@ function react(g) {
   g.events.length = 0;
 }
 
-const USE = { esconder: ['🚪', 'Esconder'], sair: ['🏃', 'Sair'], porta: ['🔐', 'Abrir'] };
+const USE = { esconder: ['🚪', 'Esconder'], sair: ['🏃', 'Sair'], porta: ['🔐', 'Abrir'], gerador: ['⚡', 'Ligar'] };
 let hudKey = '';
 /** @param {NonNullable<typeof game>} g */
 function hud(g) {
   const n = g.notes.filter(Boolean).length;
   const parts = [`📜 ${n}/${g.notes.length}`];
   for (const c of itemCounts(g)) parts.push(`${c.icon} ${c.got}`);
-  if (g.W.keys.length) parts.push(g.hasKey ? '🔑 ✔' : '🔑 ✘');
+  for (const k of g.W.keys) parts.push(`${k.door === 'Q' ? '🔵' : '🔴'}${(k.door === 'Q' ? g.hasBlue : g.hasKey) ? '✔' : '✘'}`);
+  if (g.fuses.length) parts.push(g.power ? '⚡✔' : `⚡${g.fuses.filter((f) => f.taken).length}/${g.fuses.length}`);
+  $('btnToy').classList.toggle('hidden', g.bag === 0);
+  $('toyCount').textContent = String(g.bag);
   const c = context(g);
   const key = `${g.level.name}|${parts.join('  ')}|${c}|${n}`;
   if (key !== hudKey) {
@@ -440,6 +455,7 @@ function mpStart(seed, hostRole) {
   mp.again = { me: false, them: false };
   mp.remote = { x: 0, y: 0, run: false, useN: 0, seen: 0 };
   game = null;
+  $('btnToy').classList.add('hidden');
   closeModal();
   clearInput();
   show(null);
@@ -723,7 +739,7 @@ function frame(/** @type {number} */ now) {
 requestAnimationFrame(frame);
 
 // ---------- botões ----------
-attachInput($('stick'), $('stickKnob'), $('stickBase'), $('btnRun'), $('btnUse'));
+attachInput($('stick'), $('stickKnob'), $('stickBase'), $('btnRun'), $('btnUse'), $('btnToy'));
 document.addEventListener('pointerdown', unlock, { capture: true });
 $('btnPlay').addEventListener('click', () => {
   play('click');

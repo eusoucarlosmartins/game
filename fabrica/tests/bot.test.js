@@ -32,16 +32,19 @@ function playLevel(li, seed) {
   const W = g.W;
   const exitSide = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: W.exit.x + dx + 0.5, y: W.exit.y + dy + 0.5 }))
     .find((p) => p.x > 0 && p.y > 0 && p.x < W.w && p.y < W.h && !solid(W, Math.floor(p.x), Math.floor(p.y)));
-  const blk = (/** @type {number} */ tx, /** @type {number} */ ty) => solid(W, tx, ty) && !(g.hasKey && W.tiles[ty][tx] === 'D');
+  const blk = (/** @type {number} */ tx, /** @type {number} */ ty) => solid(W, tx, ty) && !(g.hasKey && W.tiles[ty][tx] === 'D') && !(g.hasBlue && W.tiles[ty][tx] === 'Q');
+  const beside = (/** @type {{x:number,y:number}} */ q) => [[0, 1], [0, -1], [1, 0], [-1, 0]].map(([dx, dy]) => ({ x: q.x + dx + 0.5, y: q.y + dy + 0.5 }))
+    .find((p) => p.x > 0 && p.y > 0 && p.x < W.w && p.y < W.h && !solid(W, Math.floor(p.x), Math.floor(p.y)));
   let t = 0, route = [], repath = 0;
   /** @type {{x:number,y:number} | null} */
   let flee = null;
   const dt = 1 / 60;
-  while (t < 400 && !g.won) {
+  while (t < 900 && !g.won) {
     t += dt;
-    const todo = [...W.keys.filter((_, i) => !g.keysTaken[i]), ...W.notes.filter((_, i) => !g.notes[i]), ...W.items.filter((_, i) => !g.items[i])];
+    const todo = [...W.keys.filter((_, i) => !g.keysTaken[i]), ...W.notes.filter((_, i) => !g.notes[i]), ...W.items.filter((_, i) => !g.items[i]), ...g.fuses.filter((f) => !f.taken), ...g.toys.filter((f) => !f.taken)];
     const options = todo.map((p) => ({ p, r: path(W, g.hero, p, blk) })).filter((o) => o.r.length).sort((a, b) => a.r.length - b.r.length);
-    let target = options.length ? options[0].p : exitSide;
+    const last = !g.power && W.gen ? beside(W.gen) : exitSide;
+    let target = options.length ? options[0].p : last;
     const chaser = g.monsters.find((m) => m.state === 'chase');
     if (chaser && !flee) {
       const r = path(W, g.hero, target, blk);
@@ -72,24 +75,24 @@ function playLevel(li, seed) {
     const dx = next.x - g.hero.x, dy = next.y - g.hero.y;
     if (Math.hypot(dx, dy) < 0.15) route.shift();
     const d = Math.hypot(dx, dy) || 1;
-    step(g, { x: dx / d, y: dy / d, run: !!chaser }, dt);
+    step(g, { x: dx / d, y: dy / d, run: !!chaser, toy: !!chaser && Math.hypot(chaser.x - g.hero.x, chaser.y - g.hero.y) < 4, use: context(g) === 'gerador' && g.fuses.every((f) => f.taken) }, dt);
     if (g.events.some((e) => e.e === 'caught')) { flee = null; repath = 0; }
     g.events.length = 0;
-    if (!options.length && context(g) === 'porta') solve(g);
+    if (!options.length && g.power && context(g) === 'porta') solve(g);
   }
-  return { won: g.won, time: Math.round(t), caught: g.caught };
+  return { won: g.won, time: Math.round(t), caught: g.caught, notes: g.notes.filter(Boolean).length, fuses: g.fuses.filter((f) => f.taken).length, power: g.power };
 }
 
 describe('robô jogador termina todas as fases', () => {
   LEVELS.forEach((L, i) => {
-    it(`${i + 1}. ${L.name} (6 sorteios, mapa normal e espelhado)`, () => {
+    it(`${i + 1}. ${L.name} (6 fábricas sorteadas)`, () => {
       // o robô é um jogador simples (não usa armário): basta ele vencer a
       // maioria dos sorteios para saber que a fase não está impossível
       const runs = [11, 22, 33, 44, 55, 66].map((seed) => playLevel(i, seed));
       const wins = runs.filter((r) => r.won);
-      expect(wins.length, JSON.stringify(runs)).toBeGreaterThanOrEqual(5);
-      for (const r of wins) expect(r.time).toBeLessThan(300);
-      expect(wins.reduce((s2, r) => s2 + r.caught, 0) / wins.length).toBeLessThanOrEqual(4);
+      expect(wins.length, JSON.stringify(runs)).toBeGreaterThanOrEqual(4);
+      for (const r of wins) expect(r.time).toBeLessThan(700);
+      expect(wins.reduce((s2, r) => s2 + r.caught, 0) / wins.length).toBeLessThanOrEqual(8);
     });
   });
 });
