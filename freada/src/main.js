@@ -1,5 +1,5 @@
 // main.js — menu, pedais, painel e o laço do jogo.
-import { CARS } from './cars.js';
+import { CARS, physics } from './cars.js';
 import { CIRCUITS, buildCircuit, STEP } from './track.js';
 import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, targetSpeed, lineAt, DT } from './sim.js';
 import { createScene, LANES } from './scene.js';
@@ -18,8 +18,8 @@ const LEVELS = [
 const NAMES = ['Tião', 'Nanda', 'Juca'];
 const LENS = [{ id: 'trecho', name: '3 curvas' }, { id: 'volta', name: 'Volta inteira' }];
 
-/** @type {{ car: string, track: string, len: 'trecho' | 'volta', level: string, help: boolean, assist: boolean }} */
-const cfg = { car: 'gol', track: 'interlagos', len: 'trecho', level: 'facil', help: true, assist: true };
+/** @type {{ car: string, track: string, len: 'trecho' | 'volta', level: string, help: boolean }} */
+const cfg = { car: 'gol', track: 'interlagos', len: 'trecho', level: 'facil', help: true };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('freada-opcoes') || '{}')); } catch { /* opções padrão */ }
 
 /** @type {any} */
@@ -38,28 +38,42 @@ function chooser(id, list, key, html) {
   }
 }
 
+/** Medalha pelo tempo, comparado com a volta perfeita. @param {number} time @param {number} best */
+const medal = (time, best) => (time <= best * 1.04 ? '🥇' : time <= best * 1.08 ? '🥈' : time <= best * 1.15 ? '🥉' : '');
+
+/** @type {Record<string, number>} */
+const perfectCache = {};
+/** Tempo da volta perfeita na combinação escolhida. */
+function perfect() {
+  const k = recordKey(cfg.car, cfg.track, cfg.len);
+  if (!perfectCache[k]) {
+    const I = ideal(course(buildCircuit(cfg.track), cfg.len), physics(carById(cfg.car)));
+    perfectCache[k] = I.t[I.t.length - 1];
+  }
+  return perfectCache[k];
+}
+
 function menu() {
-  chooser('cars', CARS, 'car', (c) => `<i style="background:#${c.color.toString(16).padStart(6, '0')}"></i>${c.name}<small>${c.cv} cv</small>`);
+  const card = (/** @type {any} */ c) => `<i style="background:#${c.color.toString(16).padStart(6, '0')}"></i>${c.name}<small>${c.cv} cv</small>`;
+  chooser('cars', CARS.filter((c) => !c.race), 'car', card);
+  chooser('raceCars', CARS.filter((c) => c.race), 'car', card);
   chooser('tracks', CIRCUITS, 'track');
   chooser('lens', LENS, 'len');
   chooser('levels', LEVELS, 'level');
   const c = carById(cfg.car);
-  $('carInfo').textContent = `${c.desc} ${c.kg} kg · 0 a 100 em ${String(c.t100).replace('.', ',')} s · máxima ${c.vmax} km/h · 100 a 0 em ${String(c.brake100).replace('.', ',')} m${c.id === 'sandero' ? '' : ' (estimado)'}`;
+  $('carInfo').textContent = `${c.desc} ${c.kg} kg · 0 a 100 em ${String(c.t100).replace('.', ',')} s · máxima ${c.vmax} km/h · 100 a 0 em ${String(c.brake100).replace('.', ',')} m${c.id === 'sandero' ? '' : c.race ? ' (só potência e peso são oficiais; o resto é estimado)' : ' (frenagem estimada)'}`;
   const r = getRecord(recordKey(cfg.car, cfg.track, cfg.len));
-  $('record').textContent = r ? `🏆 Seu recorde aqui: ${fmt(r.time)} (aparece como carro transparente)` : 'Sem recorde nesta combinação ainda.';
+  $('record').textContent = r ? `${medal(r.time, perfect()) || '🏁'} Seu recorde aqui: ${fmt(r.time)} · volta perfeita ${fmt(perfect())} (o recorde aparece como carro transparente)` : `Sem recorde aqui ainda. Volta perfeita: ${fmt(perfect())}`;
   /** @type {HTMLInputElement} */ ($('help')).checked = cfg.help;
-  /** @type {HTMLInputElement} */ ($('assist')).checked = cfg.assist;
 }
 
 function start() {
   cfg.help = /** @type {HTMLInputElement} */ ($('help')).checked;
-  cfg.assist = /** @type {HTMLInputElement} */ ($('assist')).checked;
   try { localStorage.setItem('freada-opcoes', JSON.stringify(cfg)); } catch { /* sem espaço */ }
   game?.scene.dispose();
   const C = course(buildCircuit(cfg.track), cfg.len);
   const level = LEVELS.find((l) => l.id === cfg.level) || LEVELS[0];
   const me = driver(cfg.car, 'Você', true);
-  me.assist = cfg.assist;
   const rivals = level.skill.map(([early, lazy], i) => driver(cfg.car, NAMES[i], false, { early: early + Math.random() * 8, lazy: lazy + Math.random() * 6 }));
   const race = newRace(C, [me, ...rivals], 3 + Math.random());
   const scene = createScene(canvas, C);
@@ -68,7 +82,7 @@ function start() {
   const rec = getRecord(key);
   const color = carById(cfg.car).color;
   const paints = [color, 0xff4b33, 0x2563eb, 0xf59e0b].map((c, i) => (i && c === color ? 0x7c3aed : c));
-  const cars = race.drivers.map((_, i) => scene.car(paints[i]));
+  const cars = race.drivers.map((_, i) => scene.car(paints[i], false, !!carById(cfg.car).race));
   const tags = race.drivers.map((d, i) => tag(i ? d.name : 'EU', i ? '' : 'me'));
   const ghost = rec ? { car: scene.car(0x93c5fd, true), tag: tag('RECORDE', 'ghost'), rec } : null;
   $('tags').replaceChildren(...tags, ...(ghost ? [ghost.tag] : []));
@@ -173,11 +187,13 @@ function cue() {
     else if (dist <= 0 && me.s >= c.apex) { state = 'go'; title = 'ACELERE!'; sub = 'a curva está abrindo'; }
     else if (fast && (dist <= 0 || (bp >= 0 && me.s > bp - me.v * 0.3))) {
       state = 'stop'; title = 'FREIE!'; sub = `reduza até ${limit} km/h`;
-    } else if (!fast && (dist <= 0 || me.brake)) {
-      state = 'ok'; title = `✓ MANTENHA ${limit}`; sub = dist > 0 ? `já pode soltar o freio · faltam ${Math.round(dist)} m` : 'espere o meio da curva para acelerar';
+    } else if (!fast && me.brake) {
+      state = 'go'; title = 'SOLTE O FREIO!'; sub = `já chegou a ${limit} km/h · segurando, o carro para`;
+    } else if (!fast && dist <= 0) {
+      state = 'ok'; title = `✓ MANTENHA ${limit}`; sub = 'espere o meio da curva para acelerar';
     } else {
       title = `CURVA ${c.side > 0 ? '↱' : '↰'} em ${Math.max(0, Math.round(dist / 5) * 5)} m`;
-      sub = kmh > limit ? `entre a ${limit} km/h` : `pode acelerar até a linha verde`;
+      sub = kmh > limit ? `entre a ${limit} km/h` : 'pode acelerar até a linha verde';
     }
     if (!cfg.help && state === 'stop') { state = ''; title = `CURVA em ${Math.max(0, Math.round(dist))} m`; }
     $('nextKmh').textContent = String(limit);
@@ -253,7 +269,8 @@ function finish() {
   const isRecord = saveRecord(game.key, total(me), game.path);
   const order = ranking(race);
   const pos = order.indexOf(me) + 1;
-  $('endTitle').textContent = pos === 1 ? '🏆 Você venceu!' : `${pos}º lugar`;
+  const best = race.ideals[0].t[race.ideals[0].t.length - 1], m = medal(total(me), best);
+  $('endTitle').textContent = `${pos === 1 ? '🏆 Você venceu!' : `${pos}º lugar`}${m ? ` · ${m}` : ''}`;
   $('endSub').textContent = `Seu tempo: ${fmt(total(me))}${me.penalty ? ` (com +${me.penalty} s de largada queimada)` : ''} · volta perfeita: ${fmt(race.ideals[0].t[race.ideals[0].t.length - 1])}${isRecord ? ' · NOVO RECORDE!' : ''}`;
   $('rank').replaceChildren(...order.map((d, i) => {
     const li = document.createElement('li');

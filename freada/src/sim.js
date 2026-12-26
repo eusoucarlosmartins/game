@@ -45,10 +45,7 @@ export function limitAt(C, p, s) {
   return Infinity;
 }
 
-/**
- * Velocidade (m/s) em que o freio para de reduzir: a da curva que vem. Segurar
- * o freio nunca para o carro antes da curva. @param {Course} C @param {Driver} d
- */
+/** Velocidade (m/s) certa para a curva que vem (ou para o ponto atual dela). @param {Course} C @param {Driver} d */
 export function targetSpeed(C, d) {
   const c = C.corners[d.corner];
   if (!c) return 0;
@@ -103,7 +100,6 @@ export function driver(carId, name, human = false, skill) {
     s: 0, v: 0, gas: false, brake: false, time: 0, done: false,
     off: 0, // segundos ainda na grama
     penalty: 0, jumped: false, braking: false,
-    assist: true, // freio para de reduzir na velocidade da curva
     thr: 0, brk: 0, // quanto cada pedal já está apertado (0 a 1)
     gear: 1, shift: 0, rpm: 0.14,
     wide: 0, wideSide: 1, slid: false, // quanto abriu na curva (m) e para que lado
@@ -183,12 +179,9 @@ function move(R, d, i) {
     d.grip = 1.3;
     if (d.off <= 0) d.wide = WIDE_MAX * 0.8;
   } else {
-    const floor = d.assist ? targetSpeed(C, d) : 0;
     let a = -resist(d.p, d.v) - (d.v > 3 ? engineBrake(gear) * (1 - d.thr) : 0);
     let long = 0;
-    const holding = d.brake && d.assist && d.v <= floor;
-    if (holding) a = 0;
-    else if (d.brk > 0) {
+    if (d.brk > 0) { // segurando o freio, o carro vai até parar
       const f = d.p.brake * d.brk * gripLeft(d.v, lim, BRAKE_FLOOR);
       a -= f; long = f / d.p.brake;
     }
@@ -204,8 +197,7 @@ function move(R, d, i) {
       a -= over * 10 + d.wide * 0.9; // pneu arrastando de lado também freia
       d.grip = Math.hypot((d.v / lim) ** 2, long);
     } else d.grip = Math.abs(long) * 0.8;
-    const next = Math.max(0, d.v + a * DT);
-    d.v = d.brake && d.assist && v0 > floor ? Math.max(floor, next) : next;
+    d.v = Math.max(0, d.v + a * DT);
     // passou do limite: o carro abre para fora; dentro do limite, volta
     const rate = (over * 1.3 + push * 0.6) * d.v;
     d.wide = Math.max(0, d.wide + (rate > 0.05 ? rate : -2.2) * DT);

@@ -182,8 +182,8 @@ export function createScene(canvas, course) {
   marker.visible = false;
   scene.add(marker);
 
-  /** @param {number} color @param {boolean} [ghost] */
-  function car(color, ghost = false) {
+  /** @param {number} color @param {boolean} [ghost] @param {boolean} [wing] carro de corrida: asa traseira */
+  function car(color, ghost = false, wing = false) {
     const g = new THREE.Group();
     const paint = new THREE.MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.32, transparent: ghost, opacity: ghost ? 0.35 : 1 });
     const glass = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.15, transparent: ghost, opacity: ghost ? 0.3 : 1 });
@@ -209,6 +209,20 @@ export function createScene(canvas, course) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.02, 0.16), stripe);
       b.position.set(1.28, 1.11, z); b.rotation.z = -0.13;
       g.add(a, b);
+    }
+    if (wing) {
+      const dark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5 });
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 1.75), dark);
+      blade.position.set(-1.95, 1.72, 0);
+      g.add(blade);
+      for (const z of [-0.6, 0.6]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.62, 0.06), dark);
+        post.position.set(-1.9, 1.4, z);
+        g.add(post);
+      }
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 1.9), dark);
+      lip.position.set(2.05, 0.4, 0);
+      g.add(lip);
     }
     const tyre = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.8 });
     const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 14).rotateX(Math.PI / 2);

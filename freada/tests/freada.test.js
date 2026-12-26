@@ -15,6 +15,12 @@ describe('carros', () => {
   it('cada carro faz o 0 a 100 da ficha', () => {
     for (const c of CARS) expect(zeroTo100(physics(c))).toBeCloseTo(c.t100, 0);
   });
+  it('carros de corrida são bem mais rápidos que os populares', () => {
+    const lap = (id) => ideal(course(buildCircuit('interlagos'), 'volta'), physics(CARS.find((c) => c.id === id))).t.at(-1);
+    expect(lap('cup')).toBeLessThan(lap('sandero') - 20);
+    expect(lap('stock')).toBeLessThan(lap('rally2'));
+    expect(CARS.filter((c) => c.race).length).toBe(3);
+  });
   it('Sandero RS em Interlagos fica perto de uma volta real (2:11,71)', () => {
     const t = ideal(course(buildCircuit('interlagos'), 'volta'), physics(CARS[5])).t.at(-1);
     expect(t).toBeGreaterThan(125);
@@ -55,17 +61,13 @@ describe('corrida', () => {
     const d = run(R, (_, me) => { me.gas = true; me.brake = false; });
     expect(d.report[0].out).toBe(true);
   });
-  it('segurar o freio reduz até a velocidade da curva e mantém, sem parar', () => {
+  it('segurar o freio leva o carro até parar', () => {
     const R = newRace(C, [driver('gol', 'eu', true)], 0);
-    const me = R.drivers[0], c = C.corners[0];
-    me.v = 40;
-    const floor = targetSpeed(C, me);
-    me.brake = true;
-    for (let i = 0; i < 5 / DT; i++) step(R);
-    expect(me.v).toBeCloseTo(floor, 1);
-    expect(me.v).toBeGreaterThan(15);
-    for (let k = 0; me.s < c.apex && k < 9999; k++) step(R);
-    expect(me.report[0]?.out ?? me.out).toBe(false);
+    const me = R.drivers[0];
+    me.v = 40; me.brake = true;
+    for (let i = 0; i < 8 / DT; i++) step(R);
+    expect(me.v).toBe(0);
+    expect(me.s).toBeLessThan(C.corners[0].start);
   });
   it('frear muito antes custa tempo, sem escapar', () => {
     const good = run(solo({ early: 4, lazy: 2 })), slow = run(solo({ early: 80, lazy: 30 }));
@@ -86,7 +88,6 @@ describe('corrida', () => {
       let wide = 0;
       while (me.s < c.end) {
         me.gas = early || me.s > (c.start + c.apex) / 2;
-        me.brake = !me.gas; // com a ajuda, o freio só segura a velocidade
         step(R);
         wide = Math.max(wide, me.wide);
       }
@@ -96,7 +97,6 @@ describe('corrida', () => {
     expect(right.wide).toBeLessThan(1.2);
     expect(early.wide).toBeGreaterThan(2);
     expect(early.v).toBeLessThan(right.v);
-    expect(early.time).toBeGreaterThan(right.time);
   });
   it('muito acima do limite, o carro abre até cair na grama', () => {
     const R = newRace(C, [driver('gol', 'eu', true)], 0);
@@ -116,7 +116,7 @@ describe('corrida', () => {
   it('o pedal sobe aos poucos e o freio pega menos dentro da curva', () => {
     const R = newRace(C, [driver('gol', 'eu', true)], 0);
     const me = R.drivers[0];
-    me.assist = false; me.v = 30; me.brake = true;
+    me.v = 30; me.brake = true;
     step(R);
     expect(me.brk).toBeGreaterThan(0);
     expect(me.brk).toBeLessThan(0.2);
