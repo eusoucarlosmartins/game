@@ -21,10 +21,10 @@ export const BOTS = {
 /** @typedef {'perfeita' | 'patinou' | 'afogou'} Launch */
 /** @typedef {'perfeita' | 'cedo' | 'tarde'} ShiftQ */
 
-/** @param {string} carId @param {string} name @param {boolean} human */
-function racer(carId, name, human) {
+/** @param {string} carId @param {string} name @param {boolean} human @param {import('./cars.js').Car} [car] */
+function racer(carId, name, human, car = carById(carId)) {
   return {
-    p: physics(carById(carId)), name, human,
+    p: physics(car), name, human,
     remote: false, gaveUp: false, gasAmt: 1, brakeAmt: 1, brake: false,
     /** @type {import('./sim.js').Net | null} */ net: null,
     s: 0, v: 0, gear: 1, rpm: 0.14, gas: false, shift: false, cut: 0, limiter: 0,
@@ -38,9 +38,12 @@ function racer(carId, name, human) {
 }
 /** @typedef {ReturnType<typeof racer>} Racer */
 
-/** @param {string} carId @param {string} level @param {() => number} [rand] */
-export function newDrag(carId, level, rand = Math.random) {
-  const me = racer(carId, 'Você', true), bot = racer(carId, 'Tião', false);
+/**
+ * @param {string} carId carro do adversário (e o seu, se não vier `car`) @param {string} level @param {() => number} [rand]
+ * @param {import('./cars.js').Car} [car] o seu carro, com melhorias (campanha)
+ */
+export function newDrag(carId, level, rand = Math.random, car = carById(carId)) {
+  const me = racer(carId, 'Você', true, car), bot = racer(carId, 'Tião', false);
   const B = BOTS[level] || BOTS.facil;
   bot.ai = { react: B.react * (0.8 + rand() * 0.4), good: rand() < B.launch, targets: bot.p.tops.map(() => 0.96 - rand() * B.jitter) };
   return {

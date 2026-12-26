@@ -7,6 +7,7 @@ import { createSound } from './sound.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
 import { hostRoom, joinRoom } from '../../futebol/src/net.js';
 import { PREFIX, SEND_EVERY, cleanName, startMsg, readStart, posMsg, readPos, readDone, pedalForce } from './online.js';
+import { CHAPTERS, STAGES, PRICE, PARTS, MAX_LEVEL, cleanSave, tunedCar, rivalCar, rivalSkills, dragLevel, upgradeCost, chapterOpen, blocked, nextStage, starsFor, award, buyCar, buyUpgrade } from './campaign.js';
 import { newDrag, stepDrag, QUARTER, LAUNCH, SHIFT_ZONE } from './drag.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -20,7 +21,7 @@ const LEVELS = [
 ];
 const NAMES = ['Tião', 'Nanda', 'Juca'];
 const LENS = [{ id: 'trecho', name: '3 curvas' }, { id: 'volta', name: 'Volta inteira' }];
-const MODES = [{ id: 'circuito', name: '🏁 Circuito' }, { id: 'arrancada', name: '🚦 Arrancada 402 m' }];
+const MODES = [{ id: 'campanha', name: '🏆 Campanha' }, { id: 'circuito', name: '🏁 Circuito' }, { id: 'arrancada', name: '🚦 Arrancada 402 m' }];
 const START = 60; // onde os carros ficam parados na reta da arrancada (m)
 
 /** @type {{ mode: string, car: string, track: string, len: 'trecho' | 'volta', level: string, help: boolean }} */
@@ -59,9 +60,14 @@ function perfect() {
 }
 
 function menu() {
-  const drag = cfg.mode === 'arrancada';
-  chooser('modes', MODES, 'mode');
+  if (room.link && cfg.mode === 'campanha') cfg.mode = 'circuito'; // a campanha é só para um jogador
+  const drag = cfg.mode === 'arrancada', camp = cfg.mode === 'campanha';
+  chooser('modes', room.link ? MODES.slice(1) : MODES, 'mode');
   $('circuitOpts').hidden = drag;
+  $('helpBox').hidden = drag;
+  $('freeOpts').hidden = camp;
+  $('campaign').hidden = !camp;
+  if (camp) campaignView();
   const card = (/** @type {any} */ c) => `<i style="background:#${c.color.toString(16).padStart(6, '0')}"></i>${c.name}<small>${c.cv} cv</small>`;
   chooser('cars', CARS.filter((c) => !c.race), 'car', card);
   chooser('raceCars', CARS.filter((c) => c.race), 'car', card);
@@ -78,30 +84,32 @@ function menu() {
 }
 
 /** O que está valendo nesta corrida: a escolha do menu ou, online, a de quem criou a sala. */
-let play = { ...cfg };
+/** @type {typeof cfg & { stage: import('./campaign.js').Stage | null }} */
+let play = { ...cfg, stage: null };
 
-/** @param {{ mode: string, car: string, track: string, len: 'trecho' | 'volta' }} [conf] @param {number} [wait] segundos até as luzes apagarem */
+/** @param {{ mode: string, car: string, track: string, len: 'trecho' | 'volta', stage?: import('./campaign.js').Stage }} [conf] @param {number} [wait] segundos até as luzes apagarem */
 function start(conf, wait = 3 + Math.random()) {
   cfg.help = /** @type {HTMLInputElement} */ ($('help')).checked;
   try { localStorage.setItem('freada-opcoes', JSON.stringify(cfg)); } catch { /* sem espaço */ }
-  play = { ...cfg, ...conf };
+  play = { ...cfg, stage: null, ...conf };
+  const st = play.stage;
   game?.scene.dispose();
   $('hud').classList.toggle('drag', play.mode === 'arrancada');
   $('brakeLabel').textContent = play.mode === 'arrancada' ? 'MARCHA' : 'FREIO';
   $('zone').style.width = '0';
   if (play.mode === 'arrancada') { startDrag(wait); return; }
-  const C = course(buildCircuit(play.track), play.len);
+  const C = course(buildCircuit(play.track, st?.part), play.len);
   const level = LEVELS.find((l) => l.id === play.level) || LEVELS[0];
-  const me = driver(play.car, 'Você', true);
-  const rivals = room.link ? [other()] : level.skill.map(([early, lazy], i) => driver(play.car, NAMES[i], false, { early: early + Math.random() * 8, lazy: lazy + Math.random() * 6 }));
+  const me = driver(play.car, 'Você', true, undefined, st ? tunedCar(save, play.car) : undefined);
+  const rivals = room.link ? [other()] : st ? rivalSkills(st).map((s, i) => driver(st.rival, NAMES[i], false, { early: s.early + Math.random() * 8, lazy: s.lazy + Math.random() * 6 }, rivalCar(st))) : level.skill.map(([early, lazy], i) => driver(play.car, NAMES[i], false, { early: early + Math.random() * 8, lazy: lazy + Math.random() * 6 }));
   const race = newRace(C, [me, ...rivals], wait);
   const scene = createScene(canvas, C);
   scene.resize();
-  const key = recordKey(play.car, play.track, play.len);
-  const rec = getRecord(key);
+  const key = st ? '' : recordKey(play.car, play.track, play.len); // o recorde vale só para o carro original
+  const rec = key ? getRecord(key) : null;
   const color = carById(play.car).color;
   const paints = [color, 0xff4b33, 0x2563eb, 0xf59e0b].map((c, i) => (i && c === color ? 0x7c3aed : c));
-  const cars = race.drivers.map((_, i) => scene.car(paints[i], false, !!carById(play.car).race));
+  const cars = race.drivers.map((_, i) => scene.car(paints[i], false, !!carById(i && st ? st.rival : play.car).race));
   const tags = race.drivers.map((d, i) => tag(i ? d.name : 'EU', i ? '' : 'me'));
   const ghost = rec && !room.link ? { car: scene.car(0x93c5fd, true), tag: tag('RECORDE', 'ghost'), rec } : null;
   $('tags').replaceChildren(...tags, ...(ghost ? [ghost.tag] : []));
@@ -303,18 +311,19 @@ function lights(left) {
 
 // ---------------- Arrancada ----------------
 function startDrag(/** @type {number} */ wait) {
-  const D = newDrag(play.car, play.level);
+  const st = play.stage;
+  const D = st ? newDrag(st.rival, dragLevel(st), Math.random, tunedCar(save, play.car)) : newDrag(play.car, play.level);
   D.lights = wait;
   if (room.link) { D.bot.ai = null; D.bot.remote = true; D.bot.name = room.name; }
   const scene = createScene(canvas, { T: buildStrip(START + QUARTER + 300), len: 'trecho', finish: START + QUARTER + 2, corners: [], startLine: START + 3 });
   scene.resize();
   const color = carById(play.car).color, wing = !!carById(play.car).race;
-  const cars = [scene.car(color, false, wing), scene.car(color === 0xff4b33 ? 0x7c3aed : 0xff4b33, false, wing)];
+  const cars = [scene.car(color, false, wing), scene.car(color === 0xff4b33 ? 0x7c3aed : 0xff4b33, false, st ? !!carById(st.rival).race : wing)];
   const tags = [tag('EU', 'me'), tag(D.bot.name, '')];
   $('tags').replaceChildren(...tags);
   $('lights').replaceChildren(...Array.from({ length: 5 }, () => document.createElement('i')));
   $('lights').hidden = false;
-  game = { online: !!room.link, remote: room.link ? D.bot : null, send: 0, drag: true, D, me: D.me, scene, cars, tags, key: `${play.car}|arrancada`, lit: 0, acc: 0, last: 0, bannerT: 0, over: 0 };
+  game = { online: !!room.link, remote: room.link ? D.bot : null, send: 0, drag: true, D, me: D.me, scene, cars, tags, key: st ? '' : `${play.car}|arrancada`, lit: 0, acc: 0, last: 0, bannerT: 0, over: 0 };
   $('menu').hidden = true; $('end').hidden = true; $('hud').hidden = false;
   banner('');
   release();
@@ -418,7 +427,7 @@ function results() {
   const again = /** @type {HTMLButtonElement} */ ($('again'));
   again.hidden = !!room.link && !room.host;
   again.disabled = !!room.link && waiting;
-  $('toMenu').textContent = room.link && !room.host ? 'Voltar (quem criou a sala dá a próxima largada)' : 'Trocar carro ou pista';
+  $('toMenu').textContent = play.stage ? 'Garagem e fases' : room.link && !room.host ? 'Voltar (quem criou a sala dá a próxima largada)' : 'Trocar carro ou pista';
 }
 
 function dragFinish() {
@@ -426,8 +435,9 @@ function dragFinish() {
   let guard = 0;
   while (!game.online && !D.over && guard++ < 60 * 120) stepDrag(D);
   sound.stop();
-  const isRecord = saveRecord(game.key, me.time, [0]);
+  const isRecord = !!game.key && saveRecord(game.key, me.time, [0]);
   results();
+  stageResult(me.time <= D.bot.time ? 1 : 2, me.time - D.bot.time);
   $('endSub').textContent = `Seu tempo nos 402 m: ${fmt(me.time)} s · chegou a ${Math.round(me.top * 3.6)} km/h${isRecord ? ' · NOVO RECORDE!' : ''}`;
   $('endH').textContent = 'Largada e trocas de marcha';
   const cls = (/** @type {string} */ q) => (q === 'perfeita' ? 'ok' : 'bad');
@@ -444,8 +454,9 @@ function finish() {
   while (!game.online && !race.over && guard++ < 60 * 900) step(race);
   sound.stop();
   game.path.push(race.C.finish);
-  const isRecord = saveRecord(game.key, total(me), game.path);
+  const isRecord = !!game.key && saveRecord(game.key, total(me), game.path);
   results();
+  stageResult(ranking(race).indexOf(me) + 1);
   $('endSub').textContent = `Seu tempo: ${fmt(total(me))}${me.penalty ? ` (com +${me.penalty} s de largada queimada)` : ''} · volta perfeita: ${fmt(race.ideals[0].t[race.ideals[0].t.length - 1])}${isRecord ? ' · NOVO RECORDE!' : ''}`;
   $('endH').textContent = 'Curva a curva (perto da volta perfeita)';
   $('corners').innerHTML = '<tr><th>Curva</th><th>Freada</th><th>Perdeu</th></tr>' + me.report.map((r) => {
@@ -461,6 +472,120 @@ function quit() {
   if (game?.online && !game.me.done) room.link?.send({ t: 'quit' });
   $('hud').hidden = true; $('end').hidden = true; $('menu').hidden = false; $('tags').replaceChildren();
   menu();
+}
+
+// ---------------- Campanha ----------------
+const SAVE = 'freada-campanha';
+let save = cleanSave((() => { try { return JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch { return null; } })());
+const keep = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch { /* sem espaço */ } };
+const coins = (/** @type {number} */ n) => `🪙 ${n.toLocaleString('pt-BR')}`;
+let note = '';
+
+/** @param {string} tagName @param {string} [cls] @param {string} [text] */
+function el(tagName, cls = '', text = '') {
+  const e = document.createElement(tagName);
+  e.className = cls; e.textContent = text;
+  return e;
+}
+
+/** @param {import('./campaign.js').Stage} st */
+function startStage(st) {
+  const why = blocked(save, st);
+  if (why) { say(why); return; }
+  start({ mode: st.mode, car: save.car, track: st.track, len: st.len, stage: st });
+}
+/** @param {string} text */
+function say(text) { note = text; menu(); $('campNote').scrollIntoView({ block: 'center' }); }
+
+function campaignView() {
+  const box = $('campaign'), kids = [el('p', 'coins', coins(save.coins))];
+  const msg = el('p', 'info', note); msg.id = 'campNote'; msg.setAttribute('role', 'status');
+  note = '';
+  kids.push(msg, el('h2', '', 'Garagem'));
+  const cars = el('div', 'cards');
+  for (const c of CARS) {
+    const mine = save.cars.includes(c.id), b = el('button', `${save.car === c.id ? 'on' : ''}${mine ? '' : ' locked'}`);
+    const paint = el('i'); paint.style.background = `#${c.color.toString(16).padStart(6, '0')}`;
+    b.append(paint, c.name, el('small', mine ? '' : 'price', mine ? `${tunedCar(save, c.id).cv} cv` : coins(PRICE[c.id])));
+    b.setAttribute('aria-checked', String(save.car === c.id));
+    b.setAttribute('role', 'radio');
+    b.onclick = () => {
+      if (mine) { save.car = c.id; keep(); menu(); return; }
+      const ok = save.coins >= PRICE[c.id];
+      if (ok && !confirm(`Comprar ${c.name} por ${PRICE[c.id].toLocaleString('pt-BR')} moedas?`)) return;
+      if (buyCar(save, c.id)) { keep(); say(`${c.name} é seu!`); } else say(`Faltam ${(PRICE[c.id] - save.coins).toLocaleString('pt-BR')} moedas para o ${c.name}.`);
+    };
+    cars.append(b);
+  }
+  kids.push(cars, el('h2', '', `Oficina · ${carById(save.car).name}`));
+  const parts = el('div', 'parts');
+  for (const p of PARTS) {
+    const lv = save.up[save.car]?.[p.id] || 0, full = lv >= MAX_LEVEL, cost = upgradeCost(save.car, lv);
+    const b = /** @type {HTMLButtonElement} */ (el('button', '', `${p.emoji} ${p.name}`));
+    b.append(el('span', 'lv', '●'.repeat(lv) + '○'.repeat(MAX_LEVEL - lv)), el('small', '', p.desc), el('small', 'price', full ? 'no máximo' : coins(cost)));
+    b.disabled = full || save.coins < cost;
+    b.onclick = () => { if (buyUpgrade(save, p.id)) { keep(); menu(); } };
+    parts.append(b);
+  }
+  kids.push(parts);
+  const next = STAGES.find((s) => !save.stars[s.id] && chapterOpen(save, s.chapter));
+  CHAPTERS.forEach((c, i) => {
+    const open = chapterOpen(save, i);
+    kids.push(el('h2', '', `${open ? c.emoji : '🔒'} ${i + 1}. ${c.name}`));
+    if (!open) { kids.push(el('p', 'info', 'Passe 4 fases do capítulo anterior para abrir.')); return; }
+    kids.push(el('p', 'info', `Adversários de ${carById(c.rival).name}. Aceita: ${c.allowed.map((id) => carById(id).name).join(', ')}.`));
+    for (const st of STAGES.filter((s) => s.chapter === i)) {
+      const stars = save.stars[st.id] || 0, b = el('button', `stage${st === next ? ' next' : ''}`);
+      const label = el('span', '', `${st.n + 1}. ${st.name}`);
+      label.append(el('small', '', st.mode === 'arrancada' ? 'reta de 402 m, contra 1' : CIRCUITS.find((t) => t.id === st.track)?.name));
+      b.append(label, el('b', '', stars ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : coins(st.prize)));
+      b.onclick = () => startStage(st);
+      kids.push(b);
+    }
+  });
+  const copy = el('div', 'backup'), out = el('button', 'ghost', '⬇️ Baixar progresso'), load = el('button', 'ghost', '⬆️ Carregar');
+  out.onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(save)], { type: 'application/json' }));
+    a.download = 'ponto-de-freada.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  load.onclick = () => {
+    const f = document.createElement('input');
+    f.type = 'file'; f.accept = '.json,application/json';
+    f.onchange = async () => {
+      try {
+        const d = JSON.parse(await /** @type {File} */ (f.files?.[0]).text());
+        if (!Array.isArray(d?.cars) || typeof d.stars !== 'object') throw new Error('outro arquivo');
+        if (!confirm('Trocar o progresso deste aparelho pelo do arquivo?')) return;
+        save = cleanSave(d); keep(); say('Progresso carregado.');
+      } catch { say('Esse arquivo não é um progresso do Ponto de Freada.'); }
+    };
+    f.click();
+  };
+  copy.append(out, load);
+  kids.push(el('h2', '', 'Cópia do progresso'), copy);
+  box.replaceChildren(...kids);
+}
+
+/** Fim de uma fase: estrelas, moedas e próxima fase. @param {number} place @param {number} [behind] */
+function stageResult(place, behind = 0) {
+  const st = play.stage;
+  $('prize').hidden = !st;
+  $('nextStage').hidden = true;
+  if (!st) return;
+  const wasOpen = chapterOpen(save, st.chapter + 1), firstWin = !STAGES.every((s) => save.stars[s.id]);
+  const stars = starsFor(st, place, behind), won = award(save, st, stars);
+  keep();
+  const opened = st.chapter + 1 < CHAPTERS.length && !wasOpen && chapterOpen(save, st.chapter + 1);
+  const all = firstWin && STAGES.every((s) => save.stars[s.id]);
+  $('prize').textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}  +${won} moedas (total ${save.coins.toLocaleString('pt-BR')})`
+    + (stars ? '' : ' · fase não passada: tente de novo ou melhore o carro')
+    + (opened ? ` · abriu o capítulo ${st.chapter + 2}: ${CHAPTERS[st.chapter + 1].name}!` : '')
+    + (all ? ' · 🏆 Campanha completa! Parabéns!' : '');
+  const n = nextStage(save, st);
+  if (stars && n && !blocked(save, n)) { $('nextStage').hidden = false; $('nextStage').onclick = () => startStage(n); }
 }
 
 // ---------------- Online: sala com código e senha ----------------
@@ -624,7 +749,7 @@ window.addEventListener('blur', release);
 window.addEventListener('resize', () => game?.scene.resize());
 
 $('start').onclick = go;
-$('again').onclick = go;
+$('again').onclick = () => { if (play.stage && !room.link) startStage(play.stage); else go(); };
 $('roomOpen').onclick = () => { $('roomFields').hidden = !$('roomFields').hidden; };
 $('roomCreate').onclick = createRoom;
 $('roomJoin').onclick = enterRoom;

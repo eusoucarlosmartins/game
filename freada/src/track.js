@@ -34,8 +34,34 @@ function spline(pts) {
 
 /** @typedef {{ start: number, apex: number, end: number, radius: number, side: number }} Corner */
 
-/** @param {string} id */
-export function buildCircuit(id) {
+/**
+ * @param {string} id
+ * @param {number} [part] 0 = largada oficial; 1 a 3 = começa em outra reta da
+ * pista (a maior de cada terço), para os trechos curtos não serem sempre iguais
+ * @returns {ReturnType<typeof buildFrom>}
+ */
+export function buildCircuit(id, part = 0) {
+  const T = buildFrom(id, 0);
+  if (!part) return T;
+  const third = T.length / 3;
+  let best = 0, gap = -1;
+  T.corners.forEach((c, i) => {
+    if (Math.min(2, Math.floor(c.end / third)) !== part - 1) return;
+    const next = T.corners[i + 1];
+    const g = (next ? next.start : T.length + T.corners[0].start) - c.end;
+    if (g > gap) { gap = g; best = c.end; }
+  });
+  // anda um pouco mais se a largada ainda pegar o rabo da curva
+  let out = T;
+  for (let k = 6; k <= 60; k += 6) {
+    out = buildFrom(id, (Math.round(best / STEP) + k) % T.n);
+    if (out.corners[0].start > 60) break;
+  }
+  return out;
+}
+
+/** @param {string} id @param {number} shift quantos pontos a largada anda para a frente */
+function buildFrom(id, shift) {
   const def = CIRCUITS.find((c) => c.id === id) || CIRCUITS[0];
   const raw = spline(F1_SHAPES[def.shape]);
   const cum = [0];
@@ -66,6 +92,7 @@ export function buildCircuit(id) {
       pts[i] = { x: x / sum, y: y / sum };
     }
   }
+  pts.push(...pts.splice(0, shift));
   const dir = (/** @type {number} */ i) => Math.atan2(at(i + 1).y - at(i - 1).y, at(i + 1).x - at(i - 1).x);
   const heading = pts.map((_, i) => dir(i));
   const W = 7; // pontos para cada lado (~20 m) ao medir a curvatura

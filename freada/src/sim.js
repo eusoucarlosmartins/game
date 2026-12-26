@@ -103,11 +103,12 @@ export const carById = (carId) => CARS.find((c) => c.id === carId) || CARS[0];
 
 /**
  * @param {string} carId @param {string} name @param {boolean} [human]
+ * @param {import('./cars.js').Car} [car] carro com melhorias (campanha)
  * @param {{ early: number, lazy: number }} [skill] robô: freia `early` m antes e demora `lazy` m para acelerar
  */
-export function driver(carId, name, human = false, skill) {
+export function driver(carId, name, human = false, skill, car = carById(carId)) {
   return {
-    p: physics(carById(carId)), name, human, skill: skill || { early: 20, lazy: 10 },
+    p: physics(car), name, human, skill: skill || { early: 20, lazy: 10 },
     s: 0, v: 0, gas: false, brake: false, time: 0, done: false,
     off: 0, // segundos ainda na grama
     penalty: 0, jumped: false, braking: false,

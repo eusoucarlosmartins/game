@@ -120,3 +120,19 @@ td.bad { color: #ff7a66; } td.ok { color: #c8f31d; }
   #gas .pad { height: 84px; } #brake .pad { height: 58px; }
   #banner { bottom: 132px; font-size: 22px; }
 }
+
+/* campanha */
+.coins { font: 800 30px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #ffd54a; margin: 12px 0 0; }
+.cards button.on { border-color: #c8f31d; background: #25301a; }
+.cards button.locked { opacity: 0.6; }
+.cards button small.price { color: #ffd54a; }
+.parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.parts button { padding: 10px 6px; border-radius: 10px; border: 2px solid #262c3b; background: #171b26; color: #f8fafc; font-size: 14px; font-weight: 700; }
+.parts small { display: block; font-weight: 400; color: #94a3b8; margin-top: 2px; }
+.parts .lv { display: block; letter-spacing: 3px; color: #c8f31d; }
+.stage { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; text-align: left; margin-top: 7px; padding: 11px 12px; border-radius: 10px; border: 2px solid #262c3b; background: #171b26; color: #f8fafc; font-size: 15px; font-weight: 700; }
+.stage small { display: block; font-weight: 400; color: #94a3b8; }
+.stage.next { border-color: #c8f31d; }
+.stage > b { flex: none; font-size: 17px; color: #ffd54a; text-align: right; }
+.backup { display: flex; gap: 8px; }
+#prize { font: 800 26px/1.15 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #ffd54a; margin: 6px 0; }

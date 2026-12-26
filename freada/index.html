@@ -37,6 +37,8 @@
     <div id="choices">
     <h2>Modo</h2>
     <div id="modes" class="chips"></div>
+    <div id="campaign" hidden></div>
+    <div id="freeOpts">
     <h2>Carros populares</h2>
     <div id="cars" class="cards"></div>
     <h2>Carros de corrida</h2>
@@ -47,14 +49,15 @@
     <div id="tracks" class="chips"></div>
     <h2>Percurso</h2>
     <div id="lens" class="chips"></div>
+    </div>
     <div id="levelBox">
     <h2>Adversários</h2>
     <div id="levels" class="chips"></div>
     </div>
-    <label class="check"><input type="checkbox" id="help" checked /> Linha de corrida na pista</label>
-    </div>
     <p id="record" class="info"></p>
     <button id="start" class="big">LARGAR 🏁</button>
+    </div>
+    <label class="check" id="helpBox"><input type="checkbox" id="help" checked /> Linha de corrida na pista</label>
     </div>
     <details>
       <summary>Como jogar</summary>
@@ -63,6 +66,7 @@
         <li><b>Linha na pista:</b> 🟢 verde, pode acelerar; 🟡 amarelo, velocidade certa, só mantenha; 🔴 vermelho, está rápido demais para aquele ponto: freie até a linha mudar de cor.</li>
         <li><b>Freada:</b> segure FREIO antes da curva e <b>solte quando chegar na velocidade da placa</b>. Se continuar segurando, o carro vai até parar. Cedo demais perde tempo; tarde demais escapa para a grama.</li>
         <li><b>Saída:</b> volte a acelerar no meio da curva. Cedo demais o carro escorrega para fora e perde velocidade; se abrir demais, cai na grama.</li>
+        <li><b>Campanha:</b> 6 capítulos com 5 fases. O pódio dá estrelas e moedas; com elas você compra carros e melhora motor, freio e pneu. Passe 4 fases para abrir o capítulo seguinte. Repetir uma fase também rende moedas.</li>
         <li><b>Força do pedal:</b> em cima do pedal é força total; na parte de baixo, meia força. Use meia força no ACELERA para manter a velocidade no meio da curva.</li>
         <li><b>Online:</b> um cria a sala e passa o código de 4 números e a senha; o outro entra. Quem criou escolhe carro e pista e dá a largada.</li>
         <li><b>Pneu:</b> a barra PNEU mostra quanto da aderência está em uso. Freie em linha reta: dentro da curva o freio pega menos.</li>
@@ -105,9 +109,11 @@
   <section id="end" class="screen" hidden>
     <h1 id="endTitle"></h1>
     <p id="endSub" class="sub"></p>
+    <p id="prize" hidden></p>
     <ol id="rank"></ol>
     <h2 id="endH">Curva a curva (perto da volta perfeita)</h2>
     <table id="corners"></table>
+    <button id="nextStage" class="big" hidden>Próxima fase ▶</button>
     <button id="again" class="big">De novo</button>
     <button id="toMenu" class="ghost">Trocar carro ou pista</button>
   </section>
