@@ -213,7 +213,7 @@ Cada push em `main` publica o jogo no GitHub Pages. A versão anterior do jogo (
 
 ## Chupão de Areia (`chupao/`)
 
-Jogo incremental em 3D: esvaziar um areal de ~90 mil m³. Cavar com o dedo → peneira → pátio → caminhões. Abaixo do nível da água a cava vira lagoa e entram os chupões (dragas de sucção). `terrain.js` é a grade de alturas com desmoronamento, `sim.js` as regras, `items.js` os preços, `scene.js` o desenho. `tests/bot.js` joga a partida inteira para conferir o ritmo.
+Jogo incremental em 3D: esvaziar um areal de ~90 mil m³. Cavar com o dedo → peneira → pátio → caminhões. Abaixo do nível da água a cava vira lagoa e entram os chupões (dragas de sucção). `terrain.js` é a grade de alturas com desmoronamento, `sim.js` as regras, `items.js` os preços, `scene.js` o desenho. `places.js` define os quatro lugares (areal, rio, praia, deserto), cada um com progresso próprio. `online.js` cuida da dupla: quem cria a sala roda a simulação e manda só o que mudou no terreno. `tests/bot.js` joga a partida inteira para conferir o ritmo.
 
 ## Ponto de Freada (`freada/`)
 

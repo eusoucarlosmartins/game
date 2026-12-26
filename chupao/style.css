@@ -39,3 +39,11 @@ h1 { font: 800 42px/1 'Baloo 2', system-ui, sans-serif; color: #ffe27a; } h2 { f
 #album div { background: #46331a; border-radius: 12px; padding: 8px 2px; text-align: center; font-size: 11px; color: #ead9b8; } #album span { display: block; font-size: 27px; } #album .no span { filter: brightness(0); opacity: 0.45; }
 .ghost { width: 100%; margin-top: 10px; background: none; border: 2px solid #8a6b3c; border-radius: 14px; padding: 11px; font-weight: 700; }
 details { margin-top: 14px; } summary { font-weight: 700; padding: 6px 0; } ul { padding-left: 18px; font-size: 14px; line-height: 1.5; color: #f1e3c6; } li { margin: 5px 0; }
+
+.big.drive { background: #2563eb; } footer .big { padding: 14px 6px; font-size: 17px; }
+#driver { margin-bottom: 8px; } #driverName { flex: 1; min-width: 0; text-align: center; background: rgba(30, 64, 175, 0.92); border-radius: 14px; padding: 5px 8px; font-weight: 700; font-size: 14px; line-height: 1.25; } #driverName small { display: block; font-weight: 500; font-size: 12px; color: #dbeafe; } #park { background: #7a2b1c; }
+#places { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #places button { border: 2px solid #46331a; border-radius: 14px; background: #38270f; padding: 10px; text-align: left; } #places button.sel { border-color: #ffe27a; background: #4a3512; }
+#places b { display: block; font-size: 15px; } #places small { display: block; font-size: 12px; color: #d9c6a0; margin-top: 2px; } #places em { display: block; font-style: normal; font-weight: 700; font-size: 12px; color: #ffe27a; margin-top: 4px; }
+#roomStatus { margin: 6px 0; line-height: 1.4; } #roomStatus.bad { color: #ffab91; } #roomCode { display: block; text-align: center; font: 800 64px/1.1 'Baloo 2', system-ui, sans-serif; letter-spacing: 0.12em; color: #ffe27a; }
+#roomFields label { display: block; margin-top: 12px; font-weight: 700; font-size: 14px; } #roomFields input { display: block; width: 100%; margin-top: 4px; padding: 11px; border-radius: 12px; border: 2px solid #8a6b3c; background: #1d1306; color: #fff; font: 500 17px Inter, system-ui, sans-serif; user-select: text; -webkit-user-select: text; }
+footer .big { min-height: 54px; padding: 6px; white-space: nowrap; } #sell small { display: block; font: 600 12px/1.2 Inter, system-ui, sans-serif; opacity: 0.9; }

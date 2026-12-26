@@ -129,7 +129,7 @@ describe('cartões', () => {
   it('obra paga prêmio se entregar no prazo, e nada se não aceitar', () => {
     const S = rich(); S.card = { type: 'obra', left: 20, need: 0.4, got: 0, bonus: 777, on: false };
     S.raw = 2; const m = S.money; G.sellCart(S); expect(S.money - m).toBeLessThan(100);
-    G.acceptCard(S); S.cart = 0; G.sellCart(S);
+    G.acceptCard(S); G.sellCart(S, 2);
     expect(S.money - m).toBeGreaterThan(777); expect(S.card).toBeNull();
   });
   it('capivara dobra e caminhão atolado volta a andar', () => {

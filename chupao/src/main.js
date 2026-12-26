@@ -1,6 +1,10 @@
 // main.js — liga a simulação à tela: toque, painel, loja, cartões e progresso.
 import * as G from './sim.js';
-import { TOOLS, FINDS, CART } from './items.js';
+import { TOOLS, YARDS, MACHINES } from './items.js';
+import { PLACES, placeOf } from './places.js';
+import { N, cell } from './terrain.js';
+import { PREFIX, SNAP_EVERY, INPUT_EVERY, cleanName, newFeed, snapshot, apply, glide, inputMsg, obey } from './online.js';
+import { hostRoom, joinRoom } from '../../futebol/src/net.js';
 import { createScene } from './scene.js';
 import { createSound } from './sound.js';
 
@@ -20,21 +24,36 @@ function short(v) {
 const qty = (/** @type {number} */ v) => v.toLocaleString('pt-BR', { maximumFractionDigits: v < 10 ? 1 : 0 });
 const clock = (/** @type {number} */ s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.max(1, Math.round(s / 60))} min`);
 
-// ---------- progresso ----------
-let S = G.newGame(Math.floor(Math.random() * 1e6) + 1);
+// ---------- progresso: um por lugar ----------
+const keyOf = (/** @type {string} */ id) => (id === 'areal' ? SAVE : `${SAVE}-${id}`);
+const seed = () => Math.floor(Math.random() * 1e6) + 1;
+/** @param {string} id @returns {any} */
+function stored(id) { try { return JSON.parse(localStorage.getItem(keyOf(id)) || 'null'); } catch { return null; } }
+let S = G.newGame(seed());
 let started = false;
 /** @type {string} */ let welcome = '';
-try {
-  const d = JSON.parse(localStorage.getItem(SAVE) || 'null'), old = G.unpack(d);
-  if (old) {
+/** Abre o jogo guardado de um lugar, ou um novo. @param {string} id */
+function openPlace(id) {
+  const d = stored(id), old = G.unpack(d);
+  welcome = '';
+  if (old && old.place.id === id) {
     S = old; started = true;
     const away = (Date.now() - Number(d.at)) / 1000;
     if (away > 60 && S.units.length && S.hauls.length && !S.over) { const got = G.offline(S, away); if (got > 0) welcome = `Enquanto você estava fora, a turma vendeu ${money(got)} de areia.`; }
-  }
-} catch { /* progresso ilegível: começa do zero */ }
-const save = () => { try { localStorage.setItem(SAVE, JSON.stringify({ ...G.pack(S), at: Date.now() })); } catch { /* sem espaço */ } };
+  } else { S = G.newGame(seed(), 0, id); started = false; }
+  try { localStorage.setItem(`${SAVE}-lugar`, id); } catch { /* sem espaço */ }
+}
+{ let id = 'areal'; try { id = placeOf(localStorage.getItem(`${SAVE}-lugar`)).id; } catch { /* sem acesso */ } openPlace(id); }
+/** Visita não salva: o progresso é de quem criou a sala. */
+const save = () => { if (guest() || !started) return; try { localStorage.setItem(keyOf(S.place.id), JSON.stringify({ ...G.pack(S), left: S.left / S.T.total, at: Date.now() })); } catch { /* sem espaço */ } };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); fingers.clear(); } });
 window.addEventListener('pagehide', save);
+
+// ---------- dupla: estado ----------
+/** @type {{ link: import('../../futebol/src/net.js').Link | null, room: { code: string, close: () => void } | null, host: boolean, name: string, busy: boolean, finger: { x: number, z: number } | null, feed: ReturnType<typeof newFeed> | null, t: number, events: any[] }} */
+const room = { link: null, room: null, host: false, name: '', busy: false, finger: null, feed: null, t: 0, events: [] };
+function guest() { return !!room.link && !room.host; }
+const me = () => (guest() ? 2 : 1);
 
 // ---------- avisos ----------
 let toastT = 0;
@@ -107,7 +126,8 @@ function drawShop() {
     mid.append(name, desc); price.append(own); b.append(icon, mid, price);
     b.onclick = () => {
       sound.start();
-      if (G.buy(S, o.id)) { sound.buy(); toast(o.id === 'licenca' ? 'Licença aprovada! Agora dá para cavar dentro d\'água.' : `${o.name}: comprado!`); drawShop(); save(); } else if (!o.done) toast(o.lock || `Faltam ${money(o.price - S.money)}.`);
+      if (can && guest()) room.link?.send({ t: 'buy', id: o.id }); // quem criou a sala confirma
+      else if (G.buy(S, o.id)) { drawShop(); save(); } else if (!o.done) toast(o.lock || `Faltam ${money(o.price - S.money)}.`);
     };
     return b;
   }));
@@ -115,11 +135,37 @@ function drawShop() {
 }
 $('shopBtn').onclick = () => openShop(G.bottleneck(S));
 for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('flow').querySelectorAll('button'))) b.onclick = () => openShop(b.dataset.tab || 'cavar');
-$('sell').onclick = () => { sound.start(); const v = G.sellCart(S); if (v) { sound.coin(); toast(`+${money(v)}`, 0.8); } };
+$('sell').onclick = () => {
+  sound.start();
+  const v = G.sellCart(S, me()); // na visita é só a prévia: o valor certo chega em seguida
+  if (!v) return;
+  if (guest()) room.link?.send({ t: 'sell' });
+  sound.coin(); toast(`+${money(v)}`, 0.8);
+};
+
+// ---------- dirigir ----------
+const mine = () => S.units.find((u) => u.drive === me());
+/** Índice da máquina que a visita quer dirigir (-1: nenhuma). */
+let wish = -1;
+/** @param {number} dir 1 próxima, -1 anterior, 0 começa pela mais forte */
+function takeWheel(dir) {
+  const list = S.units.filter((u) => u.k !== 'ajudante' && (!u.drive || u.drive === me()));
+  if (!list.length) return;
+  const strong = (/** @type {{ k: string }} */ u) => MACHINES.find((m) => m.id === u.k)?.rate || 0, now = mine();
+  const u = dir && now ? list[(list.indexOf(now) + dir + list.length) % list.length] : list.reduce((a, b) => (strong(b) > strong(a) ? b : a));
+  if (guest()) wish = S.units.indexOf(u);
+  G.drive(S, me(), u);
+  if (!dir) { scene.view.dist = Math.min(scene.view.dist, 110); toast('Segure o dedo aonde a máquina deve ir.', 4); }
+  panel(); layout();
+}
+function leaveWheel() { wish = -1; G.drive(S, me(), null); scene.home(); panel(); layout(); }
+$('driveBtn').onclick = () => { sound.start(); takeWheel(0); };
+$('next').onclick = () => takeWheel(1); $('prev').onclick = () => takeWheel(-1); $('park').onclick = leaveWheel;
 
 // ---------- cartões ----------
 $('card').onclick = () => {
   const type = S.card?.type;
+  if (guest()) room.link?.send({ t: 'card' });
   G.acceptCard(S);
   if (type === 'capivara') { sound.find(); toast('Capivara da sorte! Tudo em dobro por 20 s.'); } else if (type === 'atolou') { sound.buy(); toast('Desatolou! Bora.'); }
 };
@@ -131,6 +177,8 @@ function drawCard() {
   const left = Math.ceil(c.left), text = {
     obra: c.on ? [`🏗️ Entregue ${qty(Math.min(c.got, c.need))} de ${qty(c.need)} m³`, `${left} s · prêmio ${money(c.bonus)}`] : [`🏗️ Uma obra quer ${qty(c.need)} m³ em 60 s`, `prêmio ${money(c.bonus)} · toque para aceitar (${left} s)`],
     chuva: ['🌧️ Chuva forte!', `máquinas de terra mais lentas, chupões mais rápidos · ${left} s`],
+    cheia: ['🌊 Cheia do rio!', `a água trouxe ${qty(c.got)} m³ de areia nova · ${left} s`],
+    vento: ['🌪️ Tempestade de areia!', `o vento empurra as dunas e atrasa as máquinas · ${left} s`],
     capivara: ['🦫 Uma capivara apareceu!', `toque para fazer carinho e render em dobro (${left} s)`],
     atolou: ['🚚 Um caminhão atolou!', `toque para empurrar (${left} s)`],
   }[c.type];
@@ -144,31 +192,49 @@ function drawCard() {
 // ---------- menu e fim ----------
 function openMenu() {
   const t = S.over;
+  const others = room.link || room.room;
   $('menuTitle').textContent = t ? '🏆 Você chupou tudo!' : 'Chupão de Areia';
   $('menuText').textContent = t
-    ? `O areal de ${qty(S.T.total)} m³ acabou e virou um lago com árvores e capivaras.\nTempo: ${clock(S.time)} · Faturamento: ${money(S.earned)} · Achados: ${S.finds.filter((f) => f.got).length} de ${FINDS.length}`
-    : `${welcome ? welcome + '\n' : ''}${started ? `Faltam ${qty(Math.min(S.left, S.T.total))} de ${qty(S.T.total)} m³ · jogando há ${clock(S.time)}${S.prestige ? ` · areal nº ${S.prestige + 1} (+${S.prestige * 25}% no preço)` : ''}` : `Um areal com ${qty(S.T.total)} m³ de areia é seu. Você tem as mãos e um carrinho. Tire tudo!`}`;
+    ? `${S.place.end} Foram ${qty(S.T.total)} m³.\nTempo: ${clock(S.time)} · Faturamento: ${money(S.earned)} · Achados: ${S.finds.filter((f) => f.got).length} de ${S.finds.length}`
+    : `${welcome ? welcome + '\n' : ''}${started ? `${S.place.emoji} ${S.place.name}: faltam ${qty(Math.min(S.left, S.T.total))} de ${qty(S.T.total)} m³ · jogando há ${clock(S.time)}${S.prestige ? ` · rodada ${S.prestige + 1} (+${S.prestige * 25}% no preço)` : ''}` : `${S.place.start}\nSão ${qty(S.T.total)} m³ de areia.`}`;
   welcome = '';
-  $('play').textContent = t ? `Novo areal (+25% no preço)` : started ? 'Continuar' : 'Começar a cavar';
-  $('again').hidden = !started;
+  $('play').textContent = t ? 'Cavar de novo aqui (+25% no preço)' : started ? 'Continuar' : 'Começar a cavar';
+  $('again').hidden = !started || guest(); $('where').hidden = !!others; $('files').hidden = guest();
+  /** @type {HTMLButtonElement} */ ($('play')).disabled = t && guest();
+  if (guest()) $('play').textContent = t ? `Esperando ${room.name}…` : 'Jogar';
+  drawPlaces(); roomView();
   $('again').textContent = t ? 'Ver o lago' : 'Começar de novo';
   $('album').replaceChildren(...S.finds.map((f) => {
     const d = document.createElement('div'), s = document.createElement('span');
-    d.className = f.got ? '' : 'no'; s.textContent = FINDS[f.id].emoji;
-    d.append(s, f.got ? FINDS[f.id].name : '???');
+    d.className = f.got ? '' : 'no'; s.textContent = S.place.finds[f.id].emoji;
+    d.append(s, f.got ? S.place.finds[f.id].name : '???');
     return d;
   }));
   $('menu').hidden = false; $('menu').scrollTop = 0;
 }
+function drawPlaces() {
+  $('places').replaceChildren(...PLACES.map((p) => {
+    const b = document.createElement('button'), name = document.createElement('b'), desc = document.createElement('small'), state = document.createElement('em');
+    const here = p.id === S.place.id, d = here ? null : stored(p.id), old = here ? S : d && Array.isArray(d.h) ? d : null, round = Math.floor(Number(old?.prestige)) || 0;
+    const left = here ? S.left / S.T.total : Number(d?.left);
+    name.textContent = `${p.emoji} ${p.name}`; desc.textContent = p.desc;
+    state.textContent = !old || (here && !started) ? 'novo' : `${old.over ? '🏆 vazio' : left >= 0 ? `${Math.floor((1 - left) * 100)}% cavado` : 'em andamento'}${round ? ` · ⭐ ${round}` : ''}`;
+    b.className = here ? 'sel' : ''; b.append(name, desc, state);
+    b.onclick = () => { if (here) return; save(); leaveWheel(); openPlace(p.id); show(); openMenu(); };
+    return b;
+  }));
+}
+/** Mostra na tela o jogo que está em S. */
+function show() { S.events.length = 0; scene.place(S.place.id); scene.home(); scene.land(S.T); shown = ''; panel(); layout(); }
 /** @param {number} prestige */
-function fresh(prestige) { S = G.newGame(Math.floor(Math.random() * 1e6) + 1, prestige); started = true; openShop(null); scene.home(); scene.land(S.T); save(); }
+function fresh(prestige) { S = G.newGame(seed(), prestige, S.place.id); started = true; openShop(null); show(); save(); if (room.link) greet(); }
 $('more').onclick = openMenu;
-$('play').onclick = () => { sound.start(); if (S.over) fresh(S.prestige + 1); if (!started || S.time < 1) toast('Segure o dedo na areia para cavar.', 6); started = true; $('menu').hidden = true; };
-$('again').onclick = () => { if (S.over) { $('menu').hidden = true; return; } if (confirm('Apagar este areal e começar outro do zero?')) { fresh(0); $('menu').hidden = true; } };
+$('play').onclick = () => { sound.start(); if (S.over && !guest()) fresh(S.prestige + 1); if (!started || S.time < 1) toast('Segure o dedo na areia para cavar.', 6); started = true; $('menu').hidden = true; };
+$('again').onclick = () => { if (S.over) { $('menu').hidden = true; return; } if (confirm(`Apagar o progresso em ${S.place.name} e começar do zero?`)) { fresh(0); $('menu').hidden = true; } };
 $('mute').onclick = () => { sound.start(); $('mute').textContent = sound.toggle() ? '🔊' : '🔇'; };
 $('save').onclick = () => {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...G.pack(S), at: Date.now() })], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ jogo: SAVE, lugares: PLACES.map((p) => (p.id === S.place.id ? { ...G.pack(S), left: S.left / S.T.total, at: Date.now() } : stored(p.id))).filter(Boolean) })], { type: 'application/json' }));
   a.download = 'chupao-de-areia.json'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
@@ -177,10 +243,13 @@ $('load').onclick = () => {
   f.type = 'file'; f.accept = '.json,application/json';
   f.onchange = async () => {
     try {
-      const got = G.unpack(JSON.parse(await /** @type {File} */ (f.files?.[0]).text()));
-      if (!got) throw new Error('outro arquivo');
+      const d = JSON.parse(await /** @type {File} */ (f.files?.[0]).text()), list = (Array.isArray(d?.lugares) ? d.lugares.slice(0, 9) : [d]).map((/** @type {any} */ x) => ({ x, g: G.unpack(x) })).filter((/** @type {any} */ o) => o.g);
+      if (!list.length) throw new Error('outro arquivo');
       if (!confirm('Trocar o progresso deste aparelho pelo do arquivo?')) return;
-      S = got; started = true; scene.land(S.T); save(); openMenu();
+      for (const { x, g } of list) localStorage.setItem(keyOf(g.place.id), JSON.stringify({ ...G.pack(g), left: g.left / g.T.total, at: Number(x.at) || Date.now() }));
+      const same = list.find((/** @type {any} */ o) => o.g.place.id === S.place.id) || list[0];
+      openPlace(same.g.place.id); show(); openMenu();
+      if (room.link) greet();
     } catch { alert('Esse arquivo não é um progresso do Chupão de Areia.'); }
   };
   f.click();
@@ -198,8 +267,16 @@ function panel() {
   $('yardBar').style.width = `${Math.min(100, (stock / cap) * 100)}%`;
   for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('flow').querySelectorAll('button'))) b.classList.toggle('jam', b.id !== 'yardBox' && b.dataset.tab === jam && S.time > 20);
   /** @type {HTMLButtonElement} */ ($('sell')).disabled = stock < 0.05;
-  $('sell').hidden = S.hauls.length >= 3; // com frota rodando, o carrinho se aposenta
-  $('sell').textContent = `🛒 Vender ${qty(Math.min(CART.cap, stock))} m³`;
+  $('sell').textContent = '🛒 Vender';
+  { const small = document.createElement('small'); small.textContent = `${qty(Math.min(YARDS[S.yard].cart, stock))} m³`; $('sell').append(small); }
+  const u = mine(), can = S.units.some((x) => x.k !== 'ajudante');
+  $('driveBtn').hidden = !can || !!u;
+  if ($('driver').hidden === !!u) { $('driver').hidden = !u; layout(); }
+  if (u) {
+    const m = MACHINES.find((x) => x.id === u.k), small = document.createElement('small');
+    small.textContent = stock >= cap - 0.01 ? 'pátio cheio: venda areia!' : u.hold ? `no volante: rende ${G.DRIVE_BOOST.toLocaleString('pt-BR')}× mais` : 'segure o dedo aonde ela deve ir';
+    $('driverName').replaceChildren(`${m?.emoji} ${m?.name}`, small);
+  }
   const n = G.shop(S).filter((o) => !o.done && !o.lock && S.money >= o.price).length;
   $('badge').hidden = !n; $('badge').textContent = String(n);
   drawShop(); drawCard();
@@ -208,43 +285,138 @@ function layout() { scene.resize($('top').offsetHeight, $('shop').hidden ? $('bo
 window.addEventListener('resize', layout);
 
 // ---------- laço ----------
-const WHY = { cheio: 'Pátio cheio! Venda areia ou compre mais caminhões.', fundo: 'Aqui já acabou a areia. Tente outro ponto.', licenca: 'Chegou no nível da água. Tire a licença ambiental (Loja → Extras).', mangote: 'Fundo demais para a pá: compre o mangote (Loja → Cavar).' };
+const surface = (/** @type {number} */ x, /** @type {number} */ z) => Math.max(S.T.level, S.T.h[cell(z) * N + cell(x)]);
+const WHY = { cheio: 'Pátio cheio! Venda areia ou compre mais caminhões.', fundo: 'Aqui já acabou a areia. Tente outro ponto.', licenca: 'Aqui só dá para ir mais fundo com licença. Tire a licença ambiental (Loja → Extras).', mangote: 'Fundo demais para a pá: compre o mangote (Loja → Cavar).' };
 let digging = false, last = 0, acc = 0, ui = 0, saveT = 0, tip = 0;
+/** Avisa e toca o som do que aconteceu na simulação. @param {any[]} list */
+function tell(list) {
+  for (const e of list) {
+    if (e.e === 'sale') sound.coin();
+    if (e.e === 'buy') { sound.buy(); toast(e.id === 'licenca' ? 'Licença aprovada! Agora dá para cavar mais fundo.' : e.who !== me() && room.name ? `${room.name} comprou: ${e.name}` : `${e.name}: comprado!`); }
+    if (e.e === 'slump') { sound.slump(e.v); scene.burst(e.x, surface(e.x, e.z), e.z, 8, 0xe8c98f); }
+    if (e.e === 'find') { const f = S.place.finds[e.id]; sound.find(); scene.find(e.id, S); toast(`${f.emoji} Achou: ${f.name}! +${money(e.money)}`, 4); }
+    if (e.e === 'obra') { sound.find(); toast(`🏗️ Obra entregue! +${money(e.money)}`, 3); }
+    if (e.e === 'perdeu') toast('O prazo da obra acabou.', 3);
+    if (e.e === 'end') { sound.end(); save(); openShop(null); scene.home(); setTimeout(openMenu, 3500); }
+  }
+}
 function frame(/** @type {number} */ now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - (last || now)) / 1000);
   last = now;
   if (document.hidden) return;
-  if (!$('menu').hidden && !S.over) { scene.draw(S, dt); return; } // menu aberto: jogo parado
-  const f = fingers.size === 1 ? [...fingers.values()][0] : null, at = f && !f.pan && !S.over ? scene.pick(f.x, f.y, S.T) : null;
-  acc += dt;
-  while (acc >= G.DT) {
-    acc -= G.DT;
-    if (at) {
-      const r = G.dig(S, at.x, at.z, G.DT);
-      digging = r === 'ok';
-      if (r !== 'ok' && tip <= 0) { toast(WHY[r]); tip = 2.5; }
-      if (digging) scene.burst(at.x, Math.max(0, S.T.h[Math.round(at.z / 2 + 31.5) * 64 + Math.round(at.x / 2 + 31.5)]), at.z, 2, TOOLS[S.tool].wet ? 0xbfe9f5 : 0xe8c07a);
+  const menu = !$('menu').hidden;
+  if (menu && !S.over && !room.link) { scene.draw(S, dt); return; } // sozinho, o menu pausa o jogo
+  const f = fingers.size === 1 && !menu ? [...fingers.values()][0] : null, at = f && !f.pan && !S.over ? scene.pick(f.x, f.y, S.T) : null, u = mine(), tool = TOOLS[S.tool];
+  let result = '';
+  if (guest()) {
+    glide(S, dt);
+    S.cart = S.cart.map((c) => Math.max(0, c - dt));
+    G.steer(S, 2, at);
+    if ((room.t -= dt) <= 0) { room.t = INPUT_EVERY; room.link?.send(inputMsg(at, wish)); }
+    if (at && !u) result = G.room(S) <= 0.01 ? 'cheio' : 'ok';
+  } else {
+    acc += dt;
+    while (acc >= G.DT) {
+      acc -= G.DT;
+      if (u) G.steer(S, 1, at); else if (at) result = G.dig(S, at.x, at.z, G.DT);
+      if (room.link) { if (S.units.some((x) => x.drive === 2)) G.steer(S, 2, room.finger); else if (room.finger) G.dig(S, room.finger.x, room.finger.z, G.DT); }
+      G.step(S);
+      scene.land(S.T);
     }
-    G.step(S);
-    scene.land(S.T);
+    const events = S.events.splice(0);
+    tell(events);
+    if (room.link && room.feed) {
+      room.events.push(...events);
+      if ((room.t -= dt) <= 0) { room.t = SNAP_EVERY; room.link.send(snapshot(S, room.feed, at, room.events.splice(0))); }
+    }
   }
-  if (!at) digging = false;
-  sound.dig(digging, TOOLS[S.tool].wet);
-  scene.brush(at ? { ...at, r: TOOLS[S.tool].radius } : null, S.T);
-  for (const e of S.events.splice(0)) {
-    if (e.e === 'sale') sound.coin();
-    if (e.e === 'slump') { sound.slump(e.v); scene.burst(e.x, Math.max(S.T.level, S.T.h[Math.round(e.z / 2 + 31.5) * 64 + Math.round(e.x / 2 + 31.5)]), e.z, 8, 0xe8c98f); }
-    if (e.e === 'find') { sound.find(); scene.find(e.id, S); toast(`${FINDS[e.id].emoji} Achou: ${FINDS[e.id].name}! +${money(e.money)}`, 4); }
-    if (e.e === 'obra') { sound.find(); toast(`🏗️ Obra entregue! +${money(e.money)}`, 3); }
-    if (e.e === 'perdeu') toast('O prazo da obra acabou.', 3);
-    if (e.e === 'end') { sound.end(); save(); openShop(null); scene.home(); setTimeout(openMenu, 3500); }
+  if (result) {
+    digging = result === 'ok';
+    if (!digging && tip <= 0) { toast(WHY[/** @type {keyof typeof WHY} */ (result)]); tip = 2.5; }
   }
+  if (!at || u) digging = !!u && u.busy && u.hold;
+  if (digging && at && !u && Math.random() < dt * 20) scene.burst(at.x, surface(at.x, at.z), at.z, 2, tool.wet ? 0xbfe9f5 : 0xe8c07a);
+  if (u && !fingers.size) scene.follow(u, dt);
+  sound.dig(digging, u ? u.k.startsWith('chupao') : tool.wet);
+  scene.brush(at ? { ...at, r: u ? 3 : tool.radius } : null, S.T);
+  scene.brush(room.link && room.finger ? { ...room.finger, r: tool.radius } : null, S.T, 1);
   tip -= dt;
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').hidden = true;
   if ((ui -= dt) <= 0) { ui = 0.2; panel(); }
-  if ((saveT -= dt) <= 0) { saveT = 5; if (started) save(); }
+  if ((saveT -= dt) <= 0) { saveT = 5; save(); }
   scene.draw(S, dt);
 }
-scene.land(S.T); panel(); layout(); openMenu();
+
+// ---------- sala ----------
+const field = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ ($(id));
+try { field('myName').value = localStorage.getItem(`${SAVE}-nome`) || ''; } catch { /* sem nome salvo */ }
+/** @param {string} text @param {boolean} [bad] */
+function roomSay(text, bad = false) { $('roomStatus').hidden = !text; $('roomStatus').textContent = text; $('roomStatus').classList.toggle('bad', bad); }
+function roomView() {
+  $('roomForm').hidden = !!(room.link || room.room); $('roomLeave').hidden = !(room.link || room.room);
+  $('roomCode').hidden = !room.room || !!room.link; $('roomCode').textContent = room.room?.code || '';
+  for (const id of ['roomCreate', 'roomJoin']) /** @type {HTMLButtonElement} */ ($(id)).disabled = room.busy;
+}
+/** Manda o areal inteiro para quem entrou. */
+function greet() { room.feed = newFeed(S); room.events.length = 0; room.finger = null; room.link?.send({ t: 'map', save: G.pack(S) }); }
+function saveName() { const n = cleanName(field('myName').value); try { localStorage.setItem(`${SAVE}-nome`, n); } catch { /* sem espaço */ } return n; }
+/** @param {string} why */
+function onClose(why) {
+  const wasGuest = guest(), saved = S.place.id;
+  room.link = null; room.finger = null; room.feed = null;
+  for (const u of S.units) if (u.drive === 2) { u.drive = 0; u.hold = false; }
+  if (wasGuest) { wish = -1; scene.iam(1); let id = saved; try { id = placeOf(localStorage.getItem(`${SAVE}-lugar`)).id; } catch { /* sem acesso */ } openShop(null); openPlace(id); show(); openMenu(); }
+  roomSay(room.room ? `${why} A sala continua aberta.` : why, true); toast(why, 4); roomView();
+}
+async function createRoom() {
+  const name = saveName(), senha = field('roomPass').value.trim();
+  room.busy = true; roomSay('Criando a sala…'); roomView();
+  try {
+    room.room = await hostRoom({
+      senha, prefix: PREFIX, onError: (why) => roomSay(why, true),
+      onGuest: (link, hello) => {
+        room.link = link; room.name = cleanName(hello.name); started = true;
+        link.send({ t: 'welcome', name }); greet();
+        roomSay(`🟢 ${room.name} está cavando com você.`); toast(`${room.name} entrou na sala!`, 4); $('menu').hidden = !S.over;
+        return { onMessage: (m) => { const r = obey(S, m); if (r) room.finger = r.finger; }, onClose };
+      },
+    });
+    room.host = true;
+    roomSay(`Passe este código para a outra pessoa${senha ? ` e a senha: ${senha}` : ' (sala sem senha)'}. Pode ir jogando enquanto espera.`);
+  } catch { roomSay('Não deu para criar a sala. Confira a internet.', true); }
+  room.busy = false; openMenu();
+}
+async function enterRoom() {
+  const name = saveName(), code = field('roomJoinCode').value.replace(/\D/g, '');
+  if (code.length !== 4) { roomSay('O código tem 4 números.', true); return; }
+  save(); room.busy = true; roomSay('Entrando na sala…'); roomView();
+  let ready = false;
+  /** @type {any} */ let first = null;
+  const open = (/** @type {any} */ m) => {
+    const got = G.unpack(m.save);
+    if (!got) { roomSay('Versões diferentes do jogo: atualizem a página nos dois aparelhos.', true); return; }
+    leaveWheel(); S = got; wish = -1; scene.iam(2); show(); $('menu').hidden = !S.over;
+    roomSay(`🟢 Você está no areal de ${room.name}. O progresso fica no aparelho de ${room.name}.`); roomView();
+    toast(`Você entrou no jogo de ${room.name}!`, 4);
+  };
+  try {
+    room.host = false;
+    room.link = await joinRoom(code, { name, senha: field('roomPass').value.trim() }, {
+      onMessage: (m) => {
+        if (m?.t === 'welcome') room.name = cleanName(m.name);
+        else if (m?.t === 'map') { if (ready) open(m); else first = m; } else if (m?.t === 'snap' && ready) { room.finger = apply(S, m); scene.land(S.T); tell(S.events.splice(0)); }
+      },
+      onClose,
+    }, PREFIX);
+    ready = true;
+    if (first) open(first);
+  } catch (e) { roomSay(/** @type {Error} */ (e).message, true); }
+  room.busy = false; roomView();
+}
+$('roomOpen').onclick = () => { $('roomFields').hidden = !$('roomFields').hidden; };
+$('roomCreate').onclick = createRoom; $('roomJoin').onclick = enterRoom;
+$('roomLeave').onclick = () => { const link = room.link; room.room?.close(); room.room = null; if (link) { link.close(); onClose('Você saiu da sala.'); } else roomSay(''); room.host = false; openMenu(); };
+
+show(); openMenu();
 requestAnimationFrame(frame);

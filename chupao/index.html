@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'self'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Chupão de Areia</title>
   <meta name="description" content="Cave, sugue e venda um areal inteiro: da pá ao chupão gigante." />
@@ -29,6 +29,12 @@
   </header>
   <div id="zoom"><button id="zin" class="round" aria-label="Aproximar">+</button><button id="zout" class="round" aria-label="Afastar">−</button></div>
   <footer id="bottom">
+    <div id="driver" class="row" hidden>
+      <button id="prev" class="round" aria-label="Máquina anterior">‹</button>
+      <div id="driverName"></div>
+      <button id="next" class="round" aria-label="Próxima máquina">›</button>
+      <button id="park" class="round" aria-label="Parar de dirigir">✕</button>
+    </div>
     <div id="flow">
       <button data-tab="cavar"><small>⛏️ Cavar</small><b id="fDig"></b></button>
       <button data-tab="peneira"><small>💦 Peneira</small><b id="fWash"></b></button>
@@ -36,7 +42,8 @@
       <button data-tab="caminhao"><small>🚚 Venda</small><b id="fSell"></b></button>
     </div>
     <div class="row">
-      <button id="sell" class="big">🛒 Vender carrinho</button>
+      <button id="sell" class="big">🛒 Vender</button>
+      <button id="driveBtn" class="big drive" hidden>🎮 Dirigir</button>
       <button id="shopBtn" class="big shop">🏪 Loja <span id="badge" hidden></span></button>
     </div>
   </footer>
@@ -48,14 +55,33 @@
   <section id="menu" class="screen" hidden>
     <h1 id="menuTitle">Chupão de Areia</h1>
     <p id="menuText"></p>
-    <h2>Achados na areia</h2>
-    <div id="album"></div>
     <button id="play" class="big">Continuar</button>
     <button id="again" class="ghost">Começar de novo</button>
-    <div class="row"><button id="save" class="ghost">⬇️ Baixar progresso</button><button id="load" class="ghost">⬆️ Carregar</button></div>
+    <div id="where"><h2>Onde cavar</h2><div id="places"></div></div>
+    <h2>Jogar em dupla (online)</h2>
+    <p id="roomStatus" hidden></p>
+    <b id="roomCode" hidden></b>
+    <div id="roomForm">
+      <button id="roomOpen" class="ghost">👥 Criar ou entrar numa sala</button>
+      <div id="roomFields" hidden>
+        <label>Seu nome <input id="myName" maxlength="12" autocomplete="off" /></label>
+        <label>Senha da sala <input id="roomPass" maxlength="12" autocomplete="off" placeholder="combinem uma senha" /></label>
+        <button id="roomCreate" class="ghost">Criar sala com o meu jogo</button>
+        <label>Código da sala <input id="roomJoinCode" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="4 números" /></label>
+        <button id="roomJoin" class="ghost">Entrar na sala</button>
+      </div>
+    </div>
+    <button id="roomLeave" class="ghost" hidden>Sair da sala</button>
+    <h2>Achados neste lugar</h2>
+    <div id="album"></div>
+    <div id="files" class="row"><button id="save" class="ghost">⬇️ Baixar progresso</button><button id="load" class="ghost">⬆️ Carregar</button></div>
     <details><summary>Como jogar</summary>
       <ul>
         <li><b>Cavar:</b> segure e arraste o dedo na areia. Com dois dedos você move e aproxima a câmera.</li>
+        <li><b>Vender:</b> o botão verde vende na hora, sem esperar caminhão. Quanto maior o pátio, mais vai por toque.</li>
+        <li><b>Dirigir:</b> toque em 🎮 e segure o dedo aonde a máquina deve ir. Com você no volante ela anda mais rápido e rende 2,5 vezes mais.</li>
+        <li><b>Em dupla:</b> quem cria a sala joga no próprio areal; quem entra ajuda a cavar, vender, comprar e dirigir. O dinheiro é dos dois e o progresso fica no aparelho de quem criou.</li>
+        <li><b>Lugares:</b> cada um guarda o seu progresso separado.</li>
         <li><b>Caminho da areia:</b> cavar → peneira → pátio → caminhões. O painel de baixo pinta de vermelho onde está travando: melhore essa parte.</li>
         <li><b>Areia suja</b> vende barato. Lavada, vale bem mais.</li>
         <li><b>Água:</b> o buraco vira lagoa quando passa do nível da água. Para continuar, tire a licença ambiental e compre mangote e chupões.</li>
@@ -70,6 +96,7 @@
         <li>Quando a cava passa do lençol freático, ela enche e vira um lago: é a <b>cava submersa</b>.</li>
         <li>É preciso licença, distância de rios e estradas, margem com inclinação suave e um plano para recuperar a área no fim.</li>
         <li>Um metro cúbico de areia pesa perto de 1,5 tonelada. Um caminhão toco leva uns 5 m³.</li>
+        <li>Rio, praia e deserto do jogo são inspirados na realidade: a cheia do rio traz areia nova, canal de porto precisa ser dragado, e a areia do deserto é redonda demais para um bom concreto, por isso vale menos.</li>
         <li>Preços e velocidades aqui são de brincadeira.</li>
       </ul>
     </details>

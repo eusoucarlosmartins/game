@@ -20,15 +20,17 @@ export const SIEVES = [
   { name: 'Classificadora', emoji: '🌀', price: 380000, rate: 45, value: 120, desc: 'separa fina, média e grossa' },
   { name: 'Usina de areia', emoji: '🏭', price: 1500000, rate: 160, value: 140, desc: 'areia seca e ensacada' },
 ];
+/** cap: quanto guarda; cart: quanto você vende por toque. */
 export const YARDS = [
-  { name: 'Canto do terreno', price: 0, cap: 8 }, { name: 'Pátio de terra', price: 120, cap: 40 },
-  { name: 'Pátio com baias', price: 3000, cap: 250 }, { name: 'Pátio drenado', price: 40000, cap: 1200 },
-  { name: 'Silos', price: 280000, cap: 5000 }, { name: 'Porto de areia', price: 1100000, cap: 20000 },
+  { name: 'Canto do terreno', price: 0, cap: 8, cart: 0.5 }, { name: 'Pátio de terra', price: 120, cap: 40, cart: 0.8 },
+  { name: 'Pátio com baias', price: 3000, cap: 250, cart: 1.5 }, { name: 'Pátio drenado', price: 40000, cap: 1200, cart: 3 },
+  { name: 'Silos', price: 280000, cap: 5000, cart: 7 }, { name: 'Porto de areia', price: 1100000, cap: 20000, cart: 15 },
 ];
-export const CART = { cap: 0.5, wait: 0.7 };
-export const RAW_VALUE = SIEVES[0].value;
+/** Segundos entre um carrinho e outro (o tamanho dele cresce com o pátio: `cart`, em m³). */
+export const CART_WAIT = 0.7;
 
-/** @typedef {{ id: string, name: string, emoji: string, price: number, grow: number, max: number, rate: number, kind: 'dry' | 'wet', radius: number, licence?: boolean, desc: string }} Machine */
+/** @typedef {{ id: string, name: string, emoji: string, price: number, grow: number, max: number, rate: number, kind: 'dry' | 'wet', radius: number, licence?: boolean, only?: string, desc: string }} Machine
+ * only: máquina de um lugar só */
 /** @type {Machine[]} */
 export const MACHINES = [
   { id: 'ajudante', name: 'Ajudante', emoji: '👷', price: 110, grow: 1.4, max: 8, rate: 0.16, kind: 'dry', radius: 3, desc: 'cava sozinho com a pá' },
@@ -37,6 +39,10 @@ export const MACHINES = [
   { id: 'chupao6', name: 'Chupão de 6"', emoji: '🚤', price: 7000, grow: 1.45, max: 5, rate: 2, kind: 'wet', radius: 5, licence: true, desc: 'balsa com bomba: suga areia com água' },
   { id: 'chupao12', name: 'Chupão de 12"', emoji: '⛴️', price: 90000, grow: 1.4, max: 5, rate: 7, kind: 'wet', radius: 7, licence: true, desc: 'draga de sucção e recalque' },
   { id: 'chupaorei', name: 'Chupão Rei de 24"', emoji: '👑', price: 700000, grow: 1.5, max: 3, rate: 24, kind: 'wet', radius: 10, licence: true, desc: 'engole a lagoa' },
+  // no deserto não tem água para bombear: o serviço pesado é destas
+  { id: 'carregadeira', name: 'Pá carregadeira', emoji: '🚜', price: 7000, grow: 1.45, max: 5, rate: 2, kind: 'dry', radius: 5, licence: true, only: 'deserto', desc: 'concha larga na frente' },
+  { id: 'dragline', name: 'Dragline', emoji: '🏗️', price: 90000, grow: 1.4, max: 5, rate: 7, kind: 'dry', radius: 7, licence: true, only: 'deserto', desc: 'guindaste que arrasta um balde enorme' },
+  { id: 'roda', name: 'Roda de caçambas', emoji: '🎡', price: 700000, grow: 1.5, max: 3, rate: 24, kind: 'dry', radius: 10, licence: true, only: 'deserto', desc: 'a maior máquina que anda no mundo' },
 ];
 /** @typedef {{ id: string, name: string, emoji: string, price: number, grow: number, max: number, cap: number, trip: number, desc: string }} Truck */
 /** @type {Truck[]} trip: segundos de ida e volta */
@@ -56,8 +62,5 @@ export const PERKS = [
   { id: 'freguesia', name: 'Freguesia', emoji: '🤝', price: 700, grow: 3.4, max: 6, desc: 'areia vale 6% a mais' },
   { id: 'mudas', name: 'Replantio da margem', emoji: '🌳', price: 900, grow: 2.1, max: 8, desc: 'planta mudas em volta; obra séria paga 3% a mais' },
 ];
-/** Achados enterrados na areia. value: quanto valem, em segundos de faturamento. */
-export const FINDS = [
-  ['🐚', 'Concha gigante'], ['🍾', 'Garrafa antiga'], ['🪙', 'Moeda de réis'], ['🦴', 'Osso de preguiça-gigante'], ['⚓', 'Âncora enferrujada'],
-  ['🏺', 'Pote de barro'], ['⚽', 'Bola de 1970'], ['🚗', 'Fusca enterrado'], ['📻', 'Rádio de pilha'], ['💍', 'Aliança perdida'], ['🗿', 'Pedra com cara'], ['🧰', 'Baú do pirata'],
-].map(([emoji, name]) => ({ emoji, name }));
+/** As máquinas que servem num lugar: onde não há água, saem os chupões. @param {string} place */
+export const machinesFor = (place) => MACHINES.filter((m) => (m.only ? m.only === place : place !== 'deserto' || m.kind === 'dry'));

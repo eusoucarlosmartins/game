@@ -12,9 +12,9 @@ export function play(S, stop) {
   const log = [];
   while (!S.over && !stop(S) && S.time < 3 * 3600) {
     const wet = TOOLS[S.tool].wet;
-    if (!spot || n % 30 === 0) spot = findSpot(S.T, wet ? 'wet' : 'dry', wet ? -99 : 0.3, S.rand);
+    if (!spot || n % 30 === 0) spot = findSpot(S.T, wet && S.place.id !== 'deserto' ? 'wet' : 'dry', G.handLow(S), S.rand);
     if (spot && G.dig(S, spot.x, spot.z, G.DT) !== 'ok') spot = null;
-    if (S.hauls.length < 3) G.sellCart(S);
+    if (S.hauls.length < 3) G.sellCart(S); // joga sem vender na mão depois disso: é o caso mais lento
     if (n % 20 === 0) G.acceptCard(S);
     if (n % 10 === 0) {
       const jam = G.bottleneck(S), o = G.shop(S).filter((x) => !x.done && !x.lock && x.price <= S.money && (x.tab === jam || x.tab === 'melhorias'));

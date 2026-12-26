@@ -1,11 +1,12 @@
 // terrain.js — o areal: uma grade de alturas onde a areia sai e desmorona.
 // Medidas em metros; o nível da água do subsolo é a altura 0.
+import { PLACES } from './places.js';
+
 export const N = 64; // células por lado
 export const CELL = 2; // metros
 export const AREA = CELL * CELL;
 export const GROUND = 1.5; // altura do terreno em volta
 export const RADIUS = 44; // raio da área licenciada
-const DEPTH = 14; // até onde dá para cavar abaixo do terreno
 const TALUDE = 0.5; // inclinação final das margens (a lei pede talude suave)
 // Ângulo de repouso (tangente): areia seca ~34°; úmida, logo acima da água, segura
 // mais (~43°, como castelo de areia); encharcada escorrega com ~29°.
@@ -31,8 +32,8 @@ export const cell = (x) => Math.max(0, Math.min(N - 1, Math.round(x / CELL + (N 
  * @typedef {{ h: Float32Array, floor: Float32Array, inside: number[], total: number, level: number, moving: Uint8Array, delta: Float32Array }} Terrain
  */
 
-/** @param {number} seed @returns {Terrain} */
-export function makeTerrain(seed) {
+/** @param {number} seed @param {import('./places.js').Place} [place] @returns {Terrain} */
+export function makeTerrain(seed, place = PLACES[0]) {
   const r = rng(seed), h = new Float32Array(N * N), floor = new Float32Array(N * N), inside = [];
   const bumps = Array.from({ length: 7 }, () => { const a = r() * 6.28, d = r() * 30; return { x: Math.cos(a) * d, z: Math.sin(a) * d, s: 11 + r() * 10, k: 4 + r() * 5 }; });
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -40,12 +41,12 @@ export function makeTerrain(seed) {
     h[k] = floor[k] = GROUND;
     if (edge <= 0) continue;
     inside.push(k);
-    floor[k] = GROUND - Math.min(DEPTH, edge * TALUDE);
+    floor[k] = GROUND - Math.min(place.depth, edge * TALUDE);
     let up = 0;
-    for (const b of bumps) up += b.k * Math.exp(-((x - b.x) ** 2 + (z - b.z) ** 2) / (2 * b.s * b.s));
-    h[k] = GROUND + Math.min(15, up) * Math.min(1, edge / 16);
+    for (const b of bumps) up += place.lift * b.k * Math.exp(-((x - b.x) ** 2 + (z - b.z) ** 2) / (2 * b.s * b.s));
+    h[k] = GROUND + Math.min(place.tall, up) * Math.min(1, edge / Math.max(16, place.tall * 1.4 - 5));
   }
-  const T = { h, floor, inside, total: 0, level: 0, moving: new Uint8Array(N * N), delta: new Float32Array(N * N) };
+  const T = { h, floor, inside, total: 0, level: place.level, moving: new Uint8Array(N * N), delta: new Float32Array(N * N) };
   for (let i = 0; i < 300; i++) relax(T);
   T.total = remaining(T);
   return T;
@@ -129,6 +130,27 @@ export function take(T, x, z, radius, amount, low, mode = 'raspa') {
     });
   }
   return amount - Math.max(0, left);
+}
+
+/** Vento: leva um pouco do alto de cada duna para o lado, sem criar nem sumir areia. @param {Terrain} T @param {number} dt */
+export function wind(T, dt) {
+  const { h, floor, inside, delta } = T;
+  delta.fill(0);
+  for (const k of inside) {
+    if (floor[k + 1] === GROUND) continue;
+    const calm = Math.min(1, Math.max(0, RADIUS - 4 - Math.hypot(pos(k % N), pos(Math.floor(k / N)))) / 14); // perto da margem não empilha
+    const q = Math.min(h[k] - floor[k], Math.max(0, h[k] - GROUND - 1) * 0.02 * calm * dt);
+    delta[k] -= q; delta[k + 1] += q;
+  }
+  for (const k of inside) h[k] += delta[k];
+}
+
+/** Cheia do rio: assenta areia nova no fundo da cava. Devolve quantos m³ chegaram. @param {Terrain} T @param {number} up metros */
+export function silt(T, up) {
+  let v = 0;
+  for (const k of T.inside) if (T.floor[k] < GROUND - 2 && T.h[k] < T.level - 1.5) { T.h[k] += up; v += up * AREA; }
+  T.total += v;
+  return v;
 }
 
 /** A cava já tem água para uma balsa? Devolve a área alagada em m². @param {Terrain} T */
