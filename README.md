@@ -211,6 +211,10 @@ O código fica em `src/`. Todas as posições são medidas em células da grade:
 
 Cada push em `main` publica o jogo no GitHub Pages. A versão anterior do jogo (Tapuia) está guardada no branch `backup/tapuia-2026-12`.
 
+## Chupão de Areia (`chupao/`)
+
+Jogo incremental em 3D: esvaziar um areal de ~90 mil m³. Cavar com o dedo → peneira → pátio → caminhões. Abaixo do nível da água a cava vira lagoa e entram os chupões (dragas de sucção). `terrain.js` é a grade de alturas com desmoronamento, `sim.js` as regras, `items.js` os preços, `scene.js` o desenho. `tests/bot.js` joga a partida inteira para conferir o ritmo.
+
 ## Ponto de Freada (`freada/`)
 
 Corrida em 3D (three.js): a curva é automática e o jogador só acelera e freia. Física com pedais progressivos, marchas, círculo de aderência (frear ou acelerar dentro da curva usa o mesmo pneu) e escorregão gradual até a grama. Traçados reais (os mesmos das Tampinhas) em metros, seis carros populares com 0–100 e máxima de fichas publicadas (frenagem estimada, exceto Sandero RS), três carros de corrida (Rally2, Stock Car e Porsche Cup; só potência e peso oficiais), medalhas pelo tempo, campanha de 30 fases (moedas, garagem e oficina), modo Arrancada de 402 m (largada pelo giro e troca de marcha manual) pedais com meia força conforme a altura do dedo e corrida online 1x1 por sala com código e senha (cada aparelho calcula o próprio carro), três adversários, volta perfeita para comparar curva a curva e fantasma do recorde.

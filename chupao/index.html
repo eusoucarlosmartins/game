@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Chupão de Areia</title>
+  <meta name="description" content="Cave, sugue e venda um areal inteiro: da pá ao chupão gigante." />
+  <meta name="theme-color" content="#3a2a14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="../icon-192.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Inter:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="view" aria-label="Areal: segure o dedo na areia para cavar"></canvas>
+  <header id="top">
+    <div class="row">
+      <a id="home" class="round" href="../" aria-label="Voltar aos jogos">←</a>
+      <div class="cash"><b id="money">R$ 0</b><span id="perSec"></span></div>
+      <button id="mute" class="round" aria-label="Som">🔊</button>
+      <button id="more" class="round" aria-label="Menu">☰</button>
+    </div>
+    <div id="left"><i id="leftBar"></i><span id="leftText"></span></div>
+    <button id="card" hidden></button>
+    <p id="toast" role="status" hidden></p>
+  </header>
+  <div id="zoom"><button id="zin" class="round" aria-label="Aproximar">+</button><button id="zout" class="round" aria-label="Afastar">−</button></div>
+  <footer id="bottom">
+    <div id="flow">
+      <button data-tab="cavar"><small>⛏️ Cavar</small><b id="fDig"></b></button>
+      <button data-tab="peneira"><small>💦 Peneira</small><b id="fWash"></b></button>
+      <button data-tab="peneira" id="yardBox"><small>🏔️ Pátio</small><b id="fYard"></b><i id="yardBar"></i></button>
+      <button data-tab="caminhao"><small>🚚 Venda</small><b id="fSell"></b></button>
+    </div>
+    <div class="row">
+      <button id="sell" class="big">🛒 Vender carrinho</button>
+      <button id="shopBtn" class="big shop">🏪 Loja <span id="badge" hidden></span></button>
+    </div>
+  </footer>
+  <section id="shop" hidden>
+    <nav id="tabs"></nav>
+    <p id="hint"></p>
+    <div id="offers"></div>
+  </section>
+  <section id="menu" class="screen" hidden>
+    <h1 id="menuTitle">Chupão de Areia</h1>
+    <p id="menuText"></p>
+    <h2>Achados na areia</h2>
+    <div id="album"></div>
+    <button id="play" class="big">Continuar</button>
+    <button id="again" class="ghost">Começar de novo</button>
+    <div class="row"><button id="save" class="ghost">⬇️ Baixar progresso</button><button id="load" class="ghost">⬆️ Carregar</button></div>
+    <details><summary>Como jogar</summary>
+      <ul>
+        <li><b>Cavar:</b> segure e arraste o dedo na areia. Com dois dedos você move e aproxima a câmera.</li>
+        <li><b>Caminho da areia:</b> cavar → peneira → pátio → caminhões. O painel de baixo pinta de vermelho onde está travando: melhore essa parte.</li>
+        <li><b>Areia suja</b> vende barato. Lavada, vale bem mais.</li>
+        <li><b>Água:</b> o buraco vira lagoa quando passa do nível da água. Para continuar, tire a licença ambiental e compre mangote e chupões.</li>
+        <li><b>Cartões no alto:</b> obra com prazo, capivara da sorte, caminhão atolado e chuva. Toque neles.</li>
+        <li>No computador: arraste com o botão direito para mover e use a roda do mouse para aproximar.</li>
+      </ul>
+    </details>
+    <details><summary>Como é na vida real</summary>
+      <ul>
+        <li>O chupão é uma <b>draga de sucção e recalque</b>: uma balsa com bomba que suga areia misturada com água e empurra pelo tubo até o pátio.</li>
+        <li>No pátio, a peneira tira pedra e raiz, e a água volta limpa para a cava.</li>
+        <li>Quando a cava passa do lençol freático, ela enche e vira um lago: é a <b>cava submersa</b>.</li>
+        <li>É preciso licença, distância de rios e estradas, margem com inclinação suave e um plano para recuperar a área no fim.</li>
+        <li>Um metro cúbico de areia pesa perto de 1,5 tonelada. Um caminhão toco leva uns 5 m³.</li>
+        <li>Preços e velocidades aqui são de brincadeira.</li>
+      </ul>
+    </details>
+  </section>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

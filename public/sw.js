@@ -4,8 +4,8 @@
 //   - Atualizar o cache em background
 //   - Fallback offline retorna o index.html cacheado
 // IMPORTANTE: bumpe a versão sempre que tiver mudança quebra-cache.
-const CACHE = 'jogos-v35';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './trafego/', './futebol/', './fabrica/', './tampinha/', './taco/', './freada/'];
+const CACHE = 'jogos-v36';
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './trafego/', './futebol/', './fabrica/', './tampinha/', './taco/', './freada/', './chupao/'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

@@ -48,3 +48,6 @@ h2 { font-family: 'Baloo 2', system-ui, sans-serif; font-size: 2rem; margin-top:
 .taco .art .bat { animation: swing 1.6s ease-in-out infinite; display: inline-block; }
 .taco .art .ball2 { animation: roll 2s ease-in-out infinite; }
 @keyframes swing { 50% { transform: rotate(-35deg); } }
+
+.chupao .art { background: linear-gradient(#9bd4f0 0 38%, #e3b566 38% 78%, #2ba3c4 78%); }
+.chupao .art .tube { animation: roll 2.6s ease-in-out infinite; }
