@@ -1,7 +1,7 @@
 // main.js — menu, pedais, painel e o laço do jogo.
 import { CARS, physics } from './cars.js';
-import { CIRCUITS, buildCircuit, STEP } from './track.js';
-import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, targetSpeed, lineAt, DT } from './sim.js';
+import { CIRCUITS, buildCircuit } from './track.js';
+import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, targetSpeed, lineAt, lineColor, DT } from './sim.js';
 import { createScene, LANES } from './scene.js';
 import { createSound } from './sound.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
@@ -176,7 +176,6 @@ function hud() {
 function cue() {
   const { race, me } = game;
   const C = race.C, k = me.corner, c = C.corners[k], box = $('next');
-  let mark = null;
   box.hidden = !c || me.done || race.lights > 0;
   if (c && !me.done) {
     const limit = Math.round(Math.sqrt(me.p.lat * c.radius) * 3.6);
@@ -193,16 +192,14 @@ function cue() {
       state = 'ok'; title = `✓ MANTENHA ${limit}`; sub = 'espere o meio da curva para acelerar';
     } else {
       title = `CURVA ${c.side > 0 ? '↱' : '↰'} em ${Math.max(0, Math.round(dist / 5) * 5)} m`;
-      sub = kmh > limit ? `entre a ${limit} km/h` : 'pode acelerar até a linha verde';
+      sub = kmh > limit ? `entre a ${limit} km/h` : 'pode acelerar';
     }
     if (!cfg.help && state === 'stop') { state = ''; title = `CURVA em ${Math.max(0, Math.round(dist))} m`; }
     $('nextKmh').textContent = String(limit);
     $('nextTitle').textContent = title;
     $('nextSub').textContent = sub;
     box.className = state;
-    if (cfg.help && bp >= 0 && me.s < bp + 3 * STEP) mark = bp;
   }
-  game.scene.mark(mark);
 }
 
 function draw(/** @type {number} */ dt) {
@@ -212,6 +209,15 @@ function draw(/** @type {number} */ dt) {
   /** afastamento do carro: faixa + traçado de corrida + o quanto abriu */
   const lane = (/** @type {any} */ d, /** @type {number} */ i) => LANES[i] * 0.7 + lineAt(race.C, d.corner, d.s)
     + d.wideSide * (d.wide + (d.off > 0 ? Math.sin((d.off / 1.6) * Math.PI) * 2.5 : 0));
+  if (cfg.help && !me.done) {
+    // linha na pista: segue o traçado do jogador e muda de cor com a velocidade dele
+    const corners = race.C.corners, I = race.ideals[0];
+    let k = me.corner;
+    scene.guide(at(me), (s) => {
+      while (k < corners.length && corners[k].end <= s) k++;
+      return LANES[0] * 0.7 + lineAt(race.C, k, s);
+    }, (s) => lineColor(I, s, me.v), race.C.finish);
+  } else scene.guide(null);
   scene.follow(at(me), dt, lane(me, 0), me.v, me.along, (me.v / 55) * 0.05 + (me.wide > 0.3 ? 0.14 : 0));
   race.drivers.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
     const wob = d.off > 0 ? Math.sin(d.off * 22) * 0.2 : 0;

@@ -77,9 +77,20 @@ export function ideal(C, p) {
     for (let i = Math.floor(from / STEP); i * STEP < c.apex; i++) if (brake[i]) return i * STEP;
     return -1;
   });
-  return { v, t, points };
+  return { v, t, points, env: back };
 }
 /** @typedef {ReturnType<typeof ideal>} Ideal */
+
+/**
+ * Cor da linha na pista num ponto à frente, para a velocidade atual do carro:
+ * 'go' (verde) dá para acelerar, 'hold' (amarelo) está na velocidade certa,
+ * 'brake' (vermelho) está rápido demais para chegar ali.
+ * @param {Ideal} I @param {number} s ponto da pista (m) @param {number} v velocidade do carro agora (m/s)
+ */
+export function lineColor(I, s, v) {
+  const e = I.env[Math.max(0, Math.min(I.env.length - 1, Math.round(s / STEP)))];
+  return v > e * 1.04 ? 'brake' : v > e * 0.96 ? 'hold' : 'go';
+}
 
 /** @param {Ideal} I @param {number} s */
 export const idealTime = (I, s) => {

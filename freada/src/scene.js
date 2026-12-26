@@ -175,12 +175,17 @@ export function createScene(canvas, course) {
     }
   }
 
-  // marca verde de onde frear (ajuda)
-  const marker = new THREE.Mesh(new THREE.PlaneGeometry(0.9, HALF * 2), new THREE.MeshBasicMaterial({ color: 0xb6ff3b, transparent: true, opacity: 0.8 }));
-  marker.rotation.order = 'YXZ';
-  marker.rotation.x = -Math.PI / 2;
-  marker.visible = false;
-  scene.add(marker);
+  // linha de corrida pintada na pista, à frente do carro (cores mudam a cada quadro)
+  const GUIDE = 120, GUIDE_STEP = 3;
+  const guideGeo = new THREE.BufferGeometry();
+  const guidePos = new Float32Array(GUIDE * 18), guideCol = new Float32Array(GUIDE * 18);
+  guideGeo.setAttribute('position', new THREE.BufferAttribute(guidePos, 3));
+  guideGeo.setAttribute('color', new THREE.BufferAttribute(guideCol, 3));
+  const guideMesh = new THREE.Mesh(guideGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+  guideMesh.frustumCulled = false;
+  guideMesh.visible = false;
+  scene.add(guideMesh);
+  const GUIDE_RGB = { go: [0.2, 0.9, 0.3], hold: [1, 0.82, 0.1], brake: [1, 0.2, 0.15] };
 
   /** @param {number} color @param {boolean} [ghost] @param {boolean} [wing] carro de corrida: asa traseira */
   function car(color, ghost = false, wing = false) {
@@ -281,13 +286,28 @@ export function createScene(canvas, course) {
   const v = new THREE.Vector3();
   return {
     car,
-    /** @param {number | null} s */
-    mark(s) {
-      marker.visible = s !== null;
-      if (s === null) return;
-      const p = side(s, 0);
-      marker.position.set(p.x, 0.045, p.z);
-      marker.rotation.y = -p.a;
+    /**
+     * Desenha a linha de corrida a partir de s0. offAt dá o afastamento lateral
+     * e colorAt a cor em cada ponto; passar null esconde a linha.
+     * @param {number | null} s0 @param {(s: number) => number} [offAt] @param {(s: number) => 'go' | 'hold' | 'brake'} [colorAt] @param {number} [until]
+     */
+    guide(s0, offAt, colorAt, until = Infinity) {
+      guideMesh.visible = s0 !== null && !!offAt && !!colorAt;
+      if (s0 === null || !offAt || !colorAt) return;
+      const first = Math.ceil((s0 + 7) / GUIDE_STEP);
+      for (let i = 0; i < GUIDE; i++) {
+        const a = (first + i) * GUIDE_STEP, b = a + GUIDE_STEP * 0.62; // traço e espaço
+        const hide = a > until;
+        const oa = offAt(a), ob = offAt(b), rgb = GUIDE_RGB[colorAt(a)];
+        const q = [side(a, oa - 0.4), side(a, oa + 0.4), side(b, ob - 0.4), side(b, ob + 0.4)];
+        [0, 1, 2, 1, 3, 2].forEach((k, n) => {
+          const j = i * 18 + n * 3;
+          guidePos[j] = hide ? 0 : q[k].x; guidePos[j + 1] = hide ? -5 : 0.05; guidePos[j + 2] = hide ? 0 : q[k].z;
+          guideCol[j] = rgb[0]; guideCol[j + 1] = rgb[1]; guideCol[j + 2] = rgb[2];
+        });
+      }
+      guideGeo.attributes.position.needsUpdate = true;
+      guideGeo.attributes.color.needsUpdate = true;
     },
     /**
      * Câmera atrás e acima do carro do jogador: afasta na aceleração, chega

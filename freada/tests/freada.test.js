@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CARS, physics, zeroTo100 } from '../src/cars.js';
 import { buildCircuit, CIRCUITS } from '../src/track.js';
-import { course, ideal, driver, newRace, step, total, ranking, limitAt, targetSpeed, fmt, DT } from '../src/sim.js';
+import { course, ideal, driver, newRace, step, total, ranking, limitAt, lineColor, fmt, DT } from '../src/sim.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from '../src/records.js';
 
 const run = (R, pedals) => {
@@ -147,6 +147,20 @@ describe('corrida', () => {
     let k = 0;
     while (!R.over && k++ < 60 * 900) step(R);
     expect(ranking(R)[0].name).toBe('a');
+  });
+  it('linha na pista: verde na reta, vermelha antes da curva se estiver rápido, amarela na velocidade certa', () => {
+    const p = driver('gol', 'x').p, I = ideal(C, p), c = C.corners[0];
+    const lim = limitAt(C, p, c.start + 3);
+    expect(lineColor(I, 60, 20)).toBe('go');
+    expect(lineColor(I, c.start + 3, lim * 1.3)).toBe('brake');
+    expect(lineColor(I, c.start + 3, lim)).toBe('hold');
+    expect(lineColor(I, c.start + 3, lim * 0.8)).toBe('go');
+    // o vermelho começa no ponto de frenagem para a velocidade atual
+    const v = 38;
+    let red = 0;
+    while (lineColor(I, red, v) !== 'brake') red += 3;
+    expect(red).toBeLessThan(c.start);
+    expect(red).toBeGreaterThan(c.start - 150);
   });
   it('formata o tempo', () => {
     expect(fmt(9.5)).toBe('9,50');
