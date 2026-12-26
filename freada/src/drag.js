@@ -1,7 +1,7 @@
 // drag.js — modo Arrancada: 402 m em linha reta. A largada depende do giro do
 // motor na hora em que as luzes apagam, e as marchas são trocadas na mão.
 import { physics, resist, engineBrake } from './cars.js';
-import { carById, DT } from './sim.js';
+import { carById, glide, DT } from './sim.js';
 
 export const QUARTER = 402.336; // um quarto de milha, em metros
 /** faixa de giro boa para largar e para trocar de marcha (0 a 1) */
@@ -25,6 +25,8 @@ export const BOTS = {
 function racer(carId, name, human) {
   return {
     p: physics(carById(carId)), name, human,
+    remote: false, gaveUp: false, gasAmt: 1, brakeAmt: 1, brake: false,
+    /** @type {import('./sim.js').Net | null} */ net: null,
     s: 0, v: 0, gear: 1, rpm: 0.14, gas: false, shift: false, cut: 0, limiter: 0,
     /** @type {Launch | null} */ launch: null,
     launchT: 0,
@@ -60,6 +62,7 @@ export function stepDrag(D) {
   if (green && before > 0) D.events.push({ e: 'go', i: -1 });
   if (green) D.time += DT;
   D.cars.forEach((d, i) => {
+    if (d.remote) { glide(d); return; }
     if (d.ai && green && d.launch === null && D.time >= d.ai.react) { d.rpm = d.ai.good ? 0.7 : 0.92; d.gas = true; }
     if (d.ai && d.launch !== null) d.shift = d.rpm >= d.ai.targets[d.gear - 1];
     if (d.done) { d.v = Math.max(0, d.v - 5 * DT); d.s += d.v * DT; d.rpm = Math.max(0.14, d.rpm - DT); d.along = -5; return; }

@@ -9,8 +9,8 @@ const PREFIX = 'monstrinhosfc-v2-';
 /** Código de 4 dígitos (fácil de digitar), sem começar com 0. */
 export const newCode = () => String(1000 + Math.floor(Math.random() * 9000));
 
-/** @param {string} code */
-export const peerId = (code) => PREFIX + code.replace(/\D/g, '');
+/** @param {string} code @param {string} [prefix] cada jogo usa o seu, para as salas não se misturarem */
+export const peerId = (code, prefix = PREFIX) => prefix + code.replace(/\D/g, '');
 
 /**
  * @typedef {{ send: (msg: any) => void, close: () => void }} Link
@@ -46,7 +46,7 @@ function wrapConn(conn, h) {
 
 /**
  * Cria a sala. Chama `onGuest` quando alguém entra com a senha certa.
- * @param {{ senha: string, onGuest: (link: Link, hello: any) => Handlers, onError: (why: string) => void }} o
+ * @param {{ senha: string, prefix?: string, onGuest: (link: Link, hello: any) => Handlers, onError: (why: string) => void }} o
  * @returns {Promise<{ code: string, close: () => void }>}
  */
 export function hostRoom(o) {
@@ -54,7 +54,7 @@ export function hostRoom(o) {
     let tries = 0;
     const attempt = () => {
       const code = newCode();
-      const peer = new Peer(peerId(code), { debug: 0 });
+      const peer = new Peer(peerId(code, o.prefix), { debug: 0 });
       let guest = false;
       peer.on('open', () => resolve({ code, close: () => peer.destroy() }));
       peer.on('error', (/** @type {any} */ err) => {
@@ -89,10 +89,10 @@ export function hostRoom(o) {
 /**
  * Entra na sala pelo código.
  * @param {string} code @param {any} hello apresentação ({ name, creature, senha })
- * @param {Handlers} h
+ * @param {Handlers} h @param {string} [prefix]
  * @returns {Promise<Link>}
  */
-export function joinRoom(code, hello, h) {
+export function joinRoom(code, hello, h, prefix) {
   return new Promise((resolve, reject) => {
     const peer = new Peer({ debug: 0 });
     let settled = false;
@@ -108,7 +108,7 @@ export function joinRoom(code, hello, h) {
       fail(err.type === 'peer-unavailable' ? 'Não achei essa sala. Confira o código.' : 'Sem conexão com a internet.');
     });
     peer.on('open', () => {
-      const conn = peer.connect(peerId(code), { reliable: true, serialization: 'json' });
+      const conn = peer.connect(peerId(code, prefix), { reliable: true, serialization: 'json' });
       conn.on('open', () => {
         conn.send({ t: 'hello', ...hello });
         const first = (/** @type {any} */ d) => {

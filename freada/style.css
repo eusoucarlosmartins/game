@@ -25,6 +25,11 @@ button.sel { border-color: #c8f31d !important; background: #24301a !important; }
 .check { display: block; margin-top: 14px; }
 .big { display: block; width: 100%; margin-top: 14px; padding: 13px; border: 0; border-radius: 12px; background: #ff4b33; color: #fff; font-size: 27px; font-weight: 800; cursor: pointer; }
 .ghost { display: block; width: 100%; margin-top: 8px; padding: 11px; border: 2px solid #3b4256; border-radius: 12px; background: none; color: #f8fafc; font: inherit; cursor: pointer; }
+#online label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 14px; }
+#online input { width: 56%; padding: 9px 10px; border-radius: 9px; border: 2px solid #262c3b; background: #171b26; color: #f8fafc; font: 700 16px Inter, system-ui, sans-serif; user-select: text; -webkit-user-select: text; }
+#roomCode { display: block; text-align: center; font: 800 64px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: 0.12em; color: #c8f31d; margin: 8px 0; }
+#roomStatus.bad { color: #ff7a66; }
+button:disabled { opacity: 0.45; }
 details { margin-top: 14px; color: #cbd5e1; font-size: 14px; }
 details ul { padding-left: 18px; } details li { margin-top: 6px; }
 
@@ -82,6 +87,8 @@ header { display: flex; justify-content: space-between; align-items: center; pad
   box-shadow: inset 0 0 0 2px #0b0d12, 0 6px 0 #4b5261, 0 10px 14px rgba(0, 0, 0, 0.6);
   transform-origin: 50% 100%; transform: rotateX(calc(var(--k, 0) * 34deg)) translateY(calc(var(--k, 0) * 5px)); }
 .pad::after { content: ''; position: absolute; inset: 0; border-radius: 6px; opacity: var(--k, 0); }
+/* risco: dali para baixo é meia força */
+.pad::before { content: ''; position: absolute; left: 6px; right: 6px; top: 64%; border-top: 2px dashed rgba(255, 255, 255, 0.55); z-index: 1; }
 #brake .pad { width: min(74%, 150px); height: 66px; }
 #brake .pad::after { background: rgba(255, 60, 40, 0.5); box-shadow: 0 0 18px #ff3b2f; }
 #gas .pad { width: min(40%, 78px); height: 98px; border-radius: 9px 9px 14px 14px; }
@@ -89,7 +96,8 @@ header { display: flex; justify-content: space-between; align-items: center; pad
 .pedal.on em { color: #fff; }
 /* na arrancada o pedal da esquerda vira a alavanca de marcha */
 #hud.drag #brake .pad { width: 84px; height: 84px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #5b6475, #14161b 70%); }
-#hud.drag #brake .pad::before { content: '▲'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; color: #fff; }
+#hud.drag .pad::before { display: none; }
+#hud.drag #brake .pad::before { content: '▲'; border: 0; position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; color: #fff; }
 #hud.drag #brake .pad::after { border-radius: 50%; background: rgba(77, 255, 96, 0.4); box-shadow: 0 0 18px #4dff60; }
 
 #tags { position: fixed; inset: 0; pointer-events: none; }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'self'; form-action 'none'" />
   <meta name="theme-color" content="#0b0d14" />
   <title>Ponto de Freada</title>
   <link rel="icon" href="../icon-192.svg" type="image/svg+xml" />
@@ -18,6 +18,23 @@
     <a class="exit" href="../">← Jogos</a>
     <h1><span>PONTO DE</span> FREADA</h1>
     <p class="sub">A curva é automática. Você só acelera e freia. Menor tempo vence.</p>
+    <div id="online">
+      <h2>Jogar com alguém (online)</h2>
+      <p id="roomStatus" class="info" hidden></p>
+      <b id="roomCode" hidden></b>
+      <div id="roomForm">
+        <button id="roomOpen" class="ghost">👥 Criar ou entrar numa sala</button>
+        <div id="roomFields" hidden>
+          <label>Seu nome <input id="myName" maxlength="12" autocomplete="off" /></label>
+          <label>Senha da sala <input id="roomPass" maxlength="12" autocomplete="off" placeholder="combinem uma senha" /></label>
+          <button id="roomCreate" class="ghost">Criar sala</button>
+          <label>Código da sala <input id="roomJoinCode" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="4 números" /></label>
+          <button id="roomJoin" class="ghost">Entrar na sala</button>
+        </div>
+      </div>
+      <button id="roomLeave" class="ghost" hidden>Sair da sala</button>
+    </div>
+    <div id="choices">
     <h2>Modo</h2>
     <div id="modes" class="chips"></div>
     <h2>Carros populares</h2>
@@ -30,12 +47,15 @@
     <div id="tracks" class="chips"></div>
     <h2>Percurso</h2>
     <div id="lens" class="chips"></div>
+    <div id="levelBox">
     <h2>Adversários</h2>
     <div id="levels" class="chips"></div>
+    </div>
     <label class="check"><input type="checkbox" id="help" checked /> Linha de corrida na pista</label>
     </div>
     <p id="record" class="info"></p>
     <button id="start" class="big">LARGAR 🏁</button>
+    </div>
     <details>
       <summary>Como jogar</summary>
       <ul>
@@ -43,6 +63,8 @@
         <li><b>Linha na pista:</b> 🟢 verde, pode acelerar; 🟡 amarelo, velocidade certa, só mantenha; 🔴 vermelho, está rápido demais para aquele ponto: freie até a linha mudar de cor.</li>
         <li><b>Freada:</b> segure FREIO antes da curva e <b>solte quando chegar na velocidade da placa</b>. Se continuar segurando, o carro vai até parar. Cedo demais perde tempo; tarde demais escapa para a grama.</li>
         <li><b>Saída:</b> volte a acelerar no meio da curva. Cedo demais o carro escorrega para fora e perde velocidade; se abrir demais, cai na grama.</li>
+        <li><b>Força do pedal:</b> em cima do pedal é força total; na parte de baixo, meia força. Use meia força no ACELERA para manter a velocidade no meio da curva.</li>
+        <li><b>Online:</b> um cria a sala e passa o código de 4 números e a senha; o outro entra. Quem criou escolhe carro e pista e dá a largada.</li>
         <li><b>Pneu:</b> a barra PNEU mostra quanto da aderência está em uso. Freie em linha reta: dentro da curva o freio pega menos.</li>
         <li><b>Arrancada (402 m):</b> antes das luzes apagarem, dê toques no ACELERA para deixar o giro na faixa verde. Giro alto demais patina; baixo demais afoga. Depois, pé no fundo e toque em MARCHA quando o giro chegar na faixa verde: cedo perde força, tarde bate no corte.</li>
         <li>No computador: seta ↑ acelera, seta ↓ ou espaço freia (na arrancada, troca a marcha).</li>
@@ -76,7 +98,7 @@
     </div>
     <div id="pedals">
       <button id="brake" class="pedal"><span class="pad"></span><em id="brakeLabel">FREIO</em></button>
-      <button id="gas" class="pedal"><span class="pad"></span><em>ACELERA</em></button>
+      <button id="gas" class="pedal"><span class="pad"></span><em id="gasLabel">ACELERA</em></button>
     </div>
   </div>
 

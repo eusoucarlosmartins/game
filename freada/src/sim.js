@@ -111,6 +111,9 @@ export function driver(carId, name, human = false, skill) {
     s: 0, v: 0, gas: false, brake: false, time: 0, done: false,
     off: 0, // segundos ainda na grama
     penalty: 0, jumped: false, braking: false,
+    gasAmt: 1, brakeAmt: 1, // até onde o pedal vai (meia força = 0,5)
+    remote: false, gaveUp: false, // carro do outro jogador (online)
+    /** @type {Net | null} */ net: null,
     thr: 0, brk: 0, // quanto cada pedal já está apertado (0 a 1)
     gear: 1, shift: 0, rpm: 0.14,
     wide: 0, wideSide: 1, slid: false, // quanto abriu na curva (m) e para que lado
@@ -169,8 +172,8 @@ function move(R, d, i) {
   }
   d.time += DT;
   // pedais: a força sobe aos poucos, como num pé de verdade
-  d.thr = toward(d.thr, d.gas && !d.brake ? 1 : 0, DT / 0.2, DT / 0.1);
-  d.brk = toward(d.brk, d.brake ? 1 : 0, DT / 0.25, DT / 0.12);
+  d.thr = toward(d.thr, d.gas && !d.brake ? d.gasAmt : 0, DT / 0.2, DT / 0.1);
+  d.brk = toward(d.brk, d.brake ? d.brakeAmt : 0, DT / 0.25, DT / 0.12);
   const gear = gearFor(d.p, d.v, d.gear);
   if (gear > d.gear) d.shift = SHIFT;
   d.gear = gear;
@@ -266,6 +269,31 @@ export function lineAt(C, k, s) {
   return Math.max(-2.2, Math.min(2.2, o));
 }
 
+/** @typedef {{ s: number, v: number, wide: number, off: number, along: number, braking: boolean, age: number }} Net */
+
+/**
+ * Carro do outro jogador: anda com a última velocidade recebida e corrige a
+ * posição aos poucos, para não dar trancos quando a internet oscila.
+ * @param {{ s: number, v: number, along: number, net: Net | null, corner?: number, wide?: number, wideSide?: number, off?: number, braking?: boolean }} d
+ * @param {{ end: number, side: number }[]} [corners]
+ */
+export function glide(d, corners = []) {
+  const n = d.net;
+  if (!n) return;
+  n.age += DT;
+  const v = n.age < 1.5 ? n.v : 0; // sem notícias: espera parado
+  n.s += v * DT;
+  const err = n.s - d.s;
+  d.s = Math.abs(err) > 40 ? n.s : Math.max(d.s, d.s + v * DT + err * 0.12);
+  d.v = v;
+  d.along = n.along;
+  if (d.corner === undefined) return;
+  d.wide = n.wide; d.off = n.off; d.braking = n.braking;
+  while (d.corner < corners.length && corners[d.corner].end <= d.s) d.corner++;
+  const c = corners[d.corner];
+  if (c) d.wideSide = -c.side;
+}
+
 /** Avança um quadro de 1/60 s. @param {Race} R */
 export function step(R) {
   if (R.over) return;
@@ -273,6 +301,7 @@ export function step(R) {
   if (R.lights <= 0 && R.lights + DT > 0) R.events.push({ e: 'go', i: -1 });
   if (R.lights <= 0) R.time += DT;
   R.drivers.forEach((d, i) => {
+    if (d.remote) { glide(d, R.C.corners); return; }
     if (!d.human) {
       if (R.lights > 0) { d.gas = false; d.brake = false; } else botPedals(R, d);
     }
@@ -286,7 +315,7 @@ export const total = (d) => d.time + d.penalty;
 
 /** Ordem de chegada (ou posição atual). @param {Race} R */
 export const ranking = (R) => [...R.drivers].sort((a, b) =>
-  a.done && b.done ? total(a) - total(b) : a.done ? -1 : b.done ? 1 : b.s - a.s);
+  a.gaveUp !== b.gaveUp ? (a.gaveUp ? 1 : -1) : a.done && b.done ? total(a) - total(b) : a.done ? -1 : b.done ? 1 : b.s - a.s);
 
 /** @param {number} t segundos → "1:05.32" */
 export function fmt(t) {

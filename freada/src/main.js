@@ -5,6 +5,8 @@ import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, tar
 import { createScene, LANES } from './scene.js';
 import { createSound } from './sound.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
+import { hostRoom, joinRoom } from '../../futebol/src/net.js';
+import { PREFIX, SEND_EVERY, cleanName, startMsg, readStart, posMsg, readPos, readDone, pedalForce } from './online.js';
 import { newDrag, stepDrag, QUARTER, LAUNCH, SHIFT_ZONE } from './drag.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -72,38 +74,51 @@ function menu() {
   if (drag) $('record').textContent = r ? `🏁 Seu recorde nos 402 m com este carro: ${fmt(r.time)} s` : 'Sem recorde nos 402 m com este carro ainda.';
   else $('record').textContent = r ? `${medal(r.time, perfect()) || '🏁'} Seu recorde aqui: ${fmt(r.time)} · volta perfeita ${fmt(perfect())} (o recorde aparece como carro transparente)` : `Sem recorde aqui ainda. Volta perfeita: ${fmt(perfect())}`;
   /** @type {HTMLInputElement} */ ($('help')).checked = cfg.help;
+  roomView();
 }
 
-function start() {
+/** O que está valendo nesta corrida: a escolha do menu ou, online, a de quem criou a sala. */
+let play = { ...cfg };
+
+/** @param {{ mode: string, car: string, track: string, len: 'trecho' | 'volta' }} [conf] @param {number} [wait] segundos até as luzes apagarem */
+function start(conf, wait = 3 + Math.random()) {
   cfg.help = /** @type {HTMLInputElement} */ ($('help')).checked;
   try { localStorage.setItem('freada-opcoes', JSON.stringify(cfg)); } catch { /* sem espaço */ }
+  play = { ...cfg, ...conf };
   game?.scene.dispose();
-  $('hud').classList.toggle('drag', cfg.mode === 'arrancada');
-  $('brakeLabel').textContent = cfg.mode === 'arrancada' ? 'MARCHA' : 'FREIO';
+  $('hud').classList.toggle('drag', play.mode === 'arrancada');
+  $('brakeLabel').textContent = play.mode === 'arrancada' ? 'MARCHA' : 'FREIO';
   $('zone').style.width = '0';
-  if (cfg.mode === 'arrancada') { startDrag(); return; }
-  const C = course(buildCircuit(cfg.track), cfg.len);
-  const level = LEVELS.find((l) => l.id === cfg.level) || LEVELS[0];
-  const me = driver(cfg.car, 'Você', true);
-  const rivals = level.skill.map(([early, lazy], i) => driver(cfg.car, NAMES[i], false, { early: early + Math.random() * 8, lazy: lazy + Math.random() * 6 }));
-  const race = newRace(C, [me, ...rivals], 3 + Math.random());
+  if (play.mode === 'arrancada') { startDrag(wait); return; }
+  const C = course(buildCircuit(play.track), play.len);
+  const level = LEVELS.find((l) => l.id === play.level) || LEVELS[0];
+  const me = driver(play.car, 'Você', true);
+  const rivals = room.link ? [other()] : level.skill.map(([early, lazy], i) => driver(play.car, NAMES[i], false, { early: early + Math.random() * 8, lazy: lazy + Math.random() * 6 }));
+  const race = newRace(C, [me, ...rivals], wait);
   const scene = createScene(canvas, C);
   scene.resize();
-  const key = recordKey(cfg.car, cfg.track, cfg.len);
+  const key = recordKey(play.car, play.track, play.len);
   const rec = getRecord(key);
-  const color = carById(cfg.car).color;
+  const color = carById(play.car).color;
   const paints = [color, 0xff4b33, 0x2563eb, 0xf59e0b].map((c, i) => (i && c === color ? 0x7c3aed : c));
-  const cars = race.drivers.map((_, i) => scene.car(paints[i], false, !!carById(cfg.car).race));
+  const cars = race.drivers.map((_, i) => scene.car(paints[i], false, !!carById(play.car).race));
   const tags = race.drivers.map((d, i) => tag(i ? d.name : 'EU', i ? '' : 'me'));
-  const ghost = rec ? { car: scene.car(0x93c5fd, true), tag: tag('RECORDE', 'ghost'), rec } : null;
+  const ghost = rec && !room.link ? { car: scene.car(0x93c5fd, true), tag: tag('RECORDE', 'ghost'), rec } : null;
   $('tags').replaceChildren(...tags, ...(ghost ? [ghost.tag] : []));
   $('lights').replaceChildren(...Array.from({ length: 5 }, () => document.createElement('i')));
   $('lights').hidden = false;
-  game = { race, me, scene, cars, tags, ghost, key, path: [0], sample: 0, lit: 0, acc: 0, last: 0, bannerT: 0, over: 0, line: ideal(C, me.p).points };
+  game = { online: !!room.link, remote: room.link ? rivals[0] : null, send: 0, race, me, scene, cars, tags, ghost, key, path: [0], sample: 0, lit: 0, acc: 0, last: 0, bannerT: 0, over: 0, line: ideal(C, me.p).points };
   $('menu').hidden = true; $('end').hidden = true; $('hud').hidden = false;
   banner('');
   release();
   sound.start();
+}
+
+/** O carro do outro jogador. */
+function other() {
+  const d = driver(play.car, room.name);
+  d.remote = true;
+  return d;
 }
 
 /** @param {string} text @param {string} cls */
@@ -150,7 +165,7 @@ function events() {
     if (e.e === 'slide') navigator.vibrate?.(60);
     if (e.e === 'off') { sound.skid(); banner(me.hot ? 'Freou tarde demais' : 'Acelerou cedo demais', 'foi para a grama'); navigator.vibrate?.(200); }
     if (e.e === 'corner') cornerNews(e.k);
-    if (e.e === 'finish') { game.over = 2.2; sound.stop(); banner('Chegada!', fmt(total(me)), true); }
+    if (e.e === 'finish') { game.over = 2.2; tellDone(total(me)); sound.stop(); banner('Chegada!', fmt(total(me)), true); }
   }
 }
 
@@ -200,7 +215,7 @@ function cue() {
     } else if (!fast && me.brake) {
       state = 'go'; title = 'SOLTE O FREIO!'; sub = `já chegou a ${limit} km/h · segurando, o carro para`;
     } else if (!fast && dist <= 0) {
-      state = 'ok'; title = `✓ MANTENHA ${limit}`; sub = 'espere o meio da curva para acelerar';
+      state = 'ok'; title = `✓ MANTENHA ${limit}`; sub = 'meia força no ACELERA segura a velocidade';
     } else {
       title = `CURVA ${c.side > 0 ? '↱' : '↰'} em ${Math.max(0, Math.round(dist / 5) * 5)} m`;
       sub = kmh > limit ? `entre a ${limit} km/h` : 'pode acelerar';
@@ -252,6 +267,7 @@ function frame(/** @type {number} */ now) {
   if (!game || !$('menu').hidden || !$('end').hidden) return;
   const dt = Math.min(0.1, (now - (game.last || now)) / 1000);
   game.last = now;
+  if (game.online && room.link && (game.send -= dt) <= 0 && !game.me.done) { game.send = SEND_EVERY; room.link.send(posMsg(game.me)); }
   if (game.drag) { dragFrame(dt); return; }
   const { race, me } = game;
   game.acc += dt;
@@ -281,17 +297,19 @@ function lights(left) {
 }
 
 // ---------------- Arrancada ----------------
-function startDrag() {
-  const D = newDrag(cfg.car, cfg.level);
+function startDrag(/** @type {number} */ wait) {
+  const D = newDrag(play.car, play.level);
+  D.lights = wait;
+  if (room.link) { D.bot.ai = null; D.bot.remote = true; D.bot.name = room.name; }
   const scene = createScene(canvas, { T: buildStrip(START + QUARTER + 300), len: 'trecho', finish: START + QUARTER + 2, corners: [], startLine: START + 3 });
   scene.resize();
-  const color = carById(cfg.car).color, wing = !!carById(cfg.car).race;
+  const color = carById(play.car).color, wing = !!carById(play.car).race;
   const cars = [scene.car(color, false, wing), scene.car(color === 0xff4b33 ? 0x7c3aed : 0xff4b33, false, wing)];
   const tags = [tag('EU', 'me'), tag(D.bot.name, '')];
   $('tags').replaceChildren(...tags);
   $('lights').replaceChildren(...Array.from({ length: 5 }, () => document.createElement('i')));
   $('lights').hidden = false;
-  game = { drag: true, D, me: D.me, scene, cars, tags, key: `${cfg.car}|arrancada`, lit: 0, acc: 0, last: 0, bannerT: 0, over: 0 };
+  game = { online: !!room.link, remote: room.link ? D.bot : null, send: 0, drag: true, D, me: D.me, scene, cars, tags, key: `${play.car}|arrancada`, lit: 0, acc: 0, last: 0, bannerT: 0, over: 0 };
   $('menu').hidden = true; $('end').hidden = true; $('hud').hidden = false;
   banner('');
   release();
@@ -312,7 +330,7 @@ function dragFrame(/** @type {number} */ dt) {
       if (e.i !== 0) continue;
       if (e.e === 'launch') { banner('Largada', LAUNCH_TEXT[/** @type {'perfeita'} */ (e.q)], e.q === 'perfeita'); if (e.q === 'patinou') sound.skid(); }
       if (e.e === 'shift') banner(`${me.gear - 1}ª → ${me.gear}ª`, SHIFT_TEXT[/** @type {'perfeita'} */ (e.q)], e.q === 'perfeita');
-      if (e.e === 'finish') { game.over = 2.2; banner('Chegada!', `${fmt(me.time)} s`, true); }
+      if (e.e === 'finish') { game.over = 2.2; tellDone(me.time); banner('Chegada!', `${fmt(me.time)} s`, true); }
     }
   }
   lights(D.lights);
@@ -370,24 +388,42 @@ function dragFrame(/** @type {number} */ dt) {
   if (me.done && (game.over -= dt) <= 0) dragFinish();
 }
 
-function dragFinish() {
-  const { D, me } = game;
-  let guard = 0;
-  while (!D.over && guard++ < 60 * 120) stepDrag(D);
-  sound.stop();
-  const isRecord = saveRecord(game.key, me.time, [0]);
-  const order = [...D.cars].sort((a, b) => a.time - b.time);
-  $('endTitle').textContent = order[0] === me ? '🏆 Você venceu!' : '2º lugar';
-  $('endSub').textContent = `Seu tempo nos 402 m: ${fmt(me.time)} s · chegou a ${Math.round(me.top * 3.6)} km/h${isRecord ? ' · NOVO RECORDE!' : ''}`;
+/** Título e classificação do fim. Online, é refeito quando o outro jogador chega. */
+function results() {
+  const { me, remote } = game;
+  const waiting = !!remote && !remote.done;
+  const time = (/** @type {any} */ d) => (game.drag ? d.time : total(d));
+  /** @type {any[]} */
+  const order = game.drag
+    ? [...game.D.cars].sort((a, b) => Number(b.done) - Number(a.done) || a.time - b.time)
+    : ranking(game.race);
+  const pos = order.indexOf(me) + 1;
+  let m = '';
+  if (!game.drag) { const t = game.race.ideals[0].t; m = medal(total(me), t[t.length - 1]); }
+  $('endTitle').textContent = waiting ? `Esperando ${remote.name}…` : `${pos === 1 ? '🏆 Você venceu!' : `${pos}º lugar`}${m ? ` · ${m}` : ''}`;
   $('rank').replaceChildren(...order.map((d, i) => {
     const li = document.createElement('li');
     li.className = d === me ? 'me' : '';
     const a = document.createElement('span'), b = document.createElement('b');
     a.textContent = `${i + 1}º ${d.name}`;
-    b.textContent = i ? `+${fmt(d.time - order[0].time)}` : fmt(d.time);
+    b.textContent = d.gaveUp ? 'desistiu' : !d.done ? 'correndo…' : i ? `+${fmt(time(d) - time(order[0]))}` : fmt(time(d));
     li.append(a, b);
     return li;
   }));
+  const again = /** @type {HTMLButtonElement} */ ($('again'));
+  again.hidden = !!room.link && !room.host;
+  again.disabled = !!room.link && waiting;
+  $('toMenu').textContent = room.link && !room.host ? 'Voltar (quem criou a sala dá a próxima largada)' : 'Trocar carro ou pista';
+}
+
+function dragFinish() {
+  const { D, me } = game;
+  let guard = 0;
+  while (!game.online && !D.over && guard++ < 60 * 120) stepDrag(D);
+  sound.stop();
+  const isRecord = saveRecord(game.key, me.time, [0]);
+  results();
+  $('endSub').textContent = `Seu tempo nos 402 m: ${fmt(me.time)} s · chegou a ${Math.round(me.top * 3.6)} km/h${isRecord ? ' · NOVO RECORDE!' : ''}`;
   $('endH').textContent = 'Largada e trocas de marcha';
   const cls = (/** @type {string} */ q) => (q === 'perfeita' ? 'ok' : 'bad');
   const react = me.reaction ? ` · demorou ${me.reaction.toFixed(2).replace('.', ',')} s para acelerar` : '';
@@ -400,24 +436,12 @@ function finish() {
   const { race, me } = game;
   // quem ainda não chegou termina em seguida, para a classificação sair completa
   let guard = 0;
-  while (!race.over && guard++ < 60 * 900) step(race);
+  while (!game.online && !race.over && guard++ < 60 * 900) step(race);
   sound.stop();
   game.path.push(race.C.finish);
   const isRecord = saveRecord(game.key, total(me), game.path);
-  const order = ranking(race);
-  const pos = order.indexOf(me) + 1;
-  const best = race.ideals[0].t[race.ideals[0].t.length - 1], m = medal(total(me), best);
-  $('endTitle').textContent = `${pos === 1 ? '🏆 Você venceu!' : `${pos}º lugar`}${m ? ` · ${m}` : ''}`;
+  results();
   $('endSub').textContent = `Seu tempo: ${fmt(total(me))}${me.penalty ? ` (com +${me.penalty} s de largada queimada)` : ''} · volta perfeita: ${fmt(race.ideals[0].t[race.ideals[0].t.length - 1])}${isRecord ? ' · NOVO RECORDE!' : ''}`;
-  $('rank').replaceChildren(...order.map((d, i) => {
-    const li = document.createElement('li');
-    li.className = d === me ? 'me' : '';
-    const a = document.createElement('span'), b = document.createElement('b');
-    a.textContent = `${i + 1}º ${d.name}`;
-    b.textContent = i ? `+${fmt(total(d) - total(order[0]))}` : fmt(total(d));
-    li.append(a, b);
-    return li;
-  }));
   $('endH').textContent = 'Curva a curva (perto da volta perfeita)';
   $('corners').innerHTML = '<tr><th>Curva</th><th>Freada</th><th>Perdeu</th></tr>' + me.report.map((r) => {
     const brake = r.out ? 'escapou' : r.slid ? 'escorregou' : r.brakeDiff === null ? '—' : Math.abs(r.brakeDiff) <= 8 ? 'no ponto' : `${Math.round(Math.abs(r.brakeDiff))} m ${r.brakeDiff > 0 ? 'antes' : 'tarde'}`;
@@ -428,23 +452,156 @@ function finish() {
 
 function quit() {
   sound.stop();
+  // online, sair no meio da corrida conta como desistência, mas a sala continua
+  if (game?.online && !game.me.done) room.link?.send({ t: 'quit' });
   $('hud').hidden = true; $('end').hidden = true; $('menu').hidden = false; $('tags').replaceChildren();
   menu();
 }
 
-// ---- pedais: dá para segurar os dois; soltar fora do botão também solta ----
-/** @type {Record<'gas'|'brake', Set<string>>} */
-const held = { gas: new Set(), brake: new Set() };
+// ---------------- Online: sala com código e senha ----------------
+/** @type {{ link: import('../../futebol/src/net.js').Link | null, room: { code: string, close: () => void } | null, host: boolean, name: string, busy: boolean }} */
+const room = { link: null, room: null, host: false, name: '', busy: false };
+const field = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ ($(id));
+try { field('myName').value = localStorage.getItem('freada-nome') || ''; } catch { /* sem nome salvo */ }
+
+/** @param {string} text @param {boolean} [bad] */
+function roomSay(text, bad = false) {
+  $('roomStatus').hidden = !text;
+  $('roomStatus').textContent = text;
+  $('roomStatus').classList.toggle('bad', bad);
+}
+
+function roomView() {
+  const inRoom = !!room.link || !!room.room;
+  $('roomForm').hidden = inRoom;
+  $('roomLeave').hidden = !inRoom;
+  $('roomCode').hidden = !room.room || !!room.link;
+  $('roomCode').textContent = room.room?.code || '';
+  $('choices').hidden = !!room.link && !room.host; // quem entrou espera a largada
+  $('levelBox').hidden = !!room.link;
+  $('start').textContent = room.link ? `LARGAR contra ${room.name} 🏁` : 'LARGAR 🏁';
+  /** @type {HTMLButtonElement} */ ($('roomCreate')).disabled = room.busy;
+  /** @type {HTMLButtonElement} */ ($('roomJoin')).disabled = room.busy;
+}
+
+/** Avisa o outro aparelho do meu tempo final. @param {number} time */
+function tellDone(time) { if (game.online) room.link?.send({ t: 'done', time }); }
+
+/** O outro terminou ou saiu: atualiza a corrida e a tela do fim. @param {any} time */
+function otherDone(time) {
+  const d = game?.remote;
+  if (!d || d.done) return;
+  readDone(d, time);
+  if (!$('end').hidden) results();
+  else if (d.gaveUp && !$('hud').hidden) banner(d.name, 'saiu da corrida');
+}
+
+/** @param {any} m */
+function onMessage(m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'pos' && game?.remote && !game.remote.done) readPos(game.remote, m);
+  else if (m.t === 'done') otherDone(m.time);
+  else if (m.t === 'quit') otherDone(null);
+  else if (m.t === 'start' && !room.host) {
+    const s = readStart(m);
+    if (s) start(s.conf, s.lights); else roomSay('Versões diferentes do jogo: atualizem a página nos dois aparelhos.', true);
+  }
+}
+
+/** @param {string} why */
+function onClose(why) {
+  room.link = null;
+  otherDone(null);
+  if (!room.host) room.room = null;
+  roomSay(room.room ? `${why} A sala continua aberta.` : why, true);
+  if (!$('end').hidden) results();
+  menu();
+}
+
+function saveName() {
+  const n = cleanName(field('myName').value);
+  try { localStorage.setItem('freada-nome', n); } catch { /* sem espaço */ }
+  return n;
+}
+
+async function createRoom() {
+  const name = saveName(), senha = field('roomPass').value.trim();
+  room.busy = true; roomSay('Criando a sala…'); roomView();
+  try {
+    room.room = await hostRoom({
+      senha, prefix: PREFIX,
+      onError: (why) => roomSay(why, true),
+      onGuest: (link, hello) => {
+        room.link = link; room.name = cleanName(hello.name);
+        link.send({ t: 'welcome', name });
+        roomSay(`🟢 ${room.name} entrou! Escolha o carro e a pista e dê a largada.`);
+        // se estava correndo sozinho, volta ao menu para combinar a corrida
+        if (!$('hud').hidden || !$('end').hidden) quit(); else menu();
+        return { onMessage, onClose };
+      },
+    });
+    room.host = true;
+    roomSay(`Passe este código para a outra pessoa${senha ? ` e a senha: ${senha}` : ' (sala sem senha)'}`);
+  } catch { roomSay('Não deu para criar a sala. Confira a internet.', true); }
+  room.busy = false; roomView();
+}
+
+async function enterRoom() {
+  const name = saveName(), code = field('roomJoinCode').value.replace(/\D/g, '');
+  if (code.length !== 4) { roomSay('O código tem 4 números.', true); return; }
+  room.busy = true; roomSay('Entrando na sala…'); roomView();
+  try {
+    room.host = false;
+    room.link = await joinRoom(code, { name, senha: field('roomPass').value.trim() }, {
+      onMessage: (m) => { if (m?.t === 'welcome') room.name = cleanName(m.name); else onMessage(m); },
+      onClose,
+    }, PREFIX);
+    roomSay(`🟢 Você está na sala de ${room.name}. A corrida começa quando ${room.name} der a largada.`);
+  } catch (e) { roomSay(/** @type {Error} */ (e).message, true); }
+  room.busy = false; roomView();
+}
+
+function leaveRoom() {
+  room.link?.close(); room.room?.close();
+  room.link = null; room.room = null; room.host = false;
+  roomSay(''); menu();
+}
+
+/** Botão de largar: sozinho, começa; na sala, avisa o outro aparelho e começa junto. */
+function go() {
+  if (!room.link) { start(); return; }
+  if (!room.host) return;
+  const wait = 3.5 + Math.random();
+  room.link.send(startMsg(cfg, wait));
+  start(undefined, wait);
+}
+
+// ---- pedais: dá para segurar os dois; a altura do dedo define a força ----
+/** @type {Record<'gas'|'brake', Map<string, number>>} */
+const held = { gas: new Map(), brake: new Map() };
 function sync() {
   for (const k of /** @type {const} */ (['gas', 'brake'])) {
-    $(k).classList.toggle('on', held[k].size > 0);
-    if (game) game.me[k] = held[k].size > 0;
+    const on = held[k].size > 0, amt = on ? Math.max(...held[k].values()) : 1;
+    $(k).classList.toggle('on', on);
+    if (game) { game.me[k] = on; game.me[`${k}Amt`] = amt; }
+    if (game?.drag) continue;
+    const pct = on && amt < 1 ? ` ${Math.round(amt * 100)}%` : '';
+    $(`${k}Label`).textContent = (k === 'gas' ? 'ACELERA' : 'FREIO') + pct;
   }
 }
 function release() { held.gas.clear(); held.brake.clear(); sync(); }
 for (const k of /** @type {const} */ (['gas', 'brake'])) {
   const el = $(k);
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); held[k].add(`p${e.pointerId}`); sync(); if (k === 'brake' && game?.drag) game.me.shift = true; });
+  const force = (/** @type {PointerEvent} */ e) => { const r = el.getBoundingClientRect(); return pedalForce(e.clientY, r.top, r.height); };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    sound.start(); // no celular, o som só liga depois de um toque
+    held[k].set(`p${e.pointerId}`, force(e));
+    sync();
+    if (k === 'brake' && game?.drag) game.me.shift = true;
+  });
+  el.addEventListener('pointermove', (e) => { if (held[k].has(`p${e.pointerId}`)) { held[k].set(`p${e.pointerId}`, force(e)); sync(); } });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     el.addEventListener(type, (e) => { held[k].delete(`p${/** @type {PointerEvent} */ (e).pointerId}`); sync(); });
   }
@@ -454,15 +611,19 @@ const KEYS = /** @type {Record<string, 'gas'|'brake'>} */ ({ ArrowUp: 'gas', Key
 window.addEventListener('keydown', (e) => {
   const k = KEYS[e.code];
   if (!k || $('hud').hidden) return;
-  e.preventDefault(); held[k].add(e.code); sync();
+  e.preventDefault(); held[k].set(e.code, 1); sync();
   if (k === 'brake' && game?.drag && !e.repeat) game.me.shift = true;
 });
 window.addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) { held[k].delete(e.code); sync(); } });
 window.addEventListener('blur', release);
 window.addEventListener('resize', () => game?.scene.resize());
 
-$('start').onclick = start;
-$('again').onclick = start;
+$('start').onclick = go;
+$('again').onclick = go;
+$('roomOpen').onclick = () => { $('roomFields').hidden = !$('roomFields').hidden; };
+$('roomCreate').onclick = createRoom;
+$('roomJoin').onclick = enterRoom;
+$('roomLeave').onclick = leaveRoom;
 $('toMenu').onclick = quit;
 $('quit').onclick = quit;
 $('mute').onclick = () => { $('mute').textContent = sound.toggle() ? '🔊' : '🔇'; };
