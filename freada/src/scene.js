@@ -245,13 +245,19 @@ export function createScene(canvas, course) {
       g.add(beam);
     }
     scene.add(g);
+    const lean = { roll: 0, pitch: 0 };
     return {
       group: g,
       /** @param {number} s @param {number} lane @param {boolean} braking @param {number} [wobble] */
       place(s, lane, braking, wobble = 0) {
+        // carroceria: mergulha na freada e inclina na curva, voltando suave
+        let turn = T.pose(s + 6).a - T.pose(s - 6).a;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        lean.roll += (Math.max(-0.09, Math.min(0.09, -turn * 0.22)) - lean.roll) * 0.12;
+        lean.pitch += ((braking ? -0.04 : 0) - lean.pitch) * 0.12;
         const p = side(s, lane);
         g.position.set(p.x, 0, p.z);
-        g.rotation.y = -p.a + wobble;
+        g.rotation.set(lean.roll, -p.a + wobble - turn * 0.12, lean.pitch, 'YXZ');
         for (const t of tails) t.scale.setScalar(braking ? 3 : 1.15);
       },
     };
@@ -274,7 +280,7 @@ export function createScene(canvas, course) {
       const p = side(s, LANES[0] * 0.45);
       let d = p.a - cam.a;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      cam.a += d * Math.min(1, dt * 7);
+      cam.a += d * (1 - Math.exp(-dt * 4.5));
       const fx = Math.cos(cam.a), fz = Math.sin(cam.a);
       const tall = camera.aspect < 1;
       const back = tall ? 8.8 : 9, up = tall ? 6.2 : 5, ahead = tall ? 9 : 8;

@@ -5,7 +5,7 @@ import { STEP } from './track.js';
 
 export const DT = 1 / 60;
 const OFF_KEEP = 0.55; // velocidade que sobra depois de escapar
-const TOL = 1.05; // passou 5% do limite: escapa
+const TOL = 1.08; // passou 8% do limite: escapa
 
 /** @typedef {import('./track.js').Circuit} Circuit */
 /** @typedef {import('./cars.js').Phys} Phys */
@@ -32,6 +32,16 @@ export function limitAt(C, p, s) {
     return s <= c.apex ? v : v * (1 + 0.45 * ((s - c.apex) / Math.max(1, c.end - c.apex)));
   }
   return Infinity;
+}
+
+/**
+ * Velocidade (m/s) em que o freio para de reduzir: a da curva que vem. Segurar
+ * o freio nunca para o carro antes da curva. @param {Course} C @param {Driver} d
+ */
+export function targetSpeed(C, d) {
+  const c = C.corners[d.corner];
+  if (!c) return 0;
+  return Math.max(Math.sqrt(d.p.lat * c.radius), d.s > c.apex ? limitAt(C, d.p, d.s) * 0.98 : 0);
 }
 
 /**
@@ -130,15 +140,17 @@ function move(R, d, i) {
     return;
   }
   d.time += DT;
-  d.braking = d.brake;
+  d.braking = d.brake && d.v > targetSpeed(C, d) + 0.3;
   if (d.off > 0) { // na grama: só rola devagar até voltar
     d.off -= DT;
     d.v = Math.max(8, d.v - 3 * DT);
   } else {
     let a = -resist(d.p, d.v);
-    if (d.brake) a -= d.p.brake;
+    const floor = targetSpeed(C, d);
+    if (d.brake) a = d.v > floor ? a - d.p.brake : 0;
     else if (d.gas) a = accel(d.p, d.v);
-    d.v = Math.max(0, d.v + a * DT);
+    const next = Math.max(0, d.v + a * DT);
+    d.v = d.brake && d.v > floor ? Math.max(floor, next) : next;
   }
   const lim = limitAt(C, d.p, d.s);
   d.slip = lim === Infinity ? 0 : Math.max(0, d.v / lim - 1);

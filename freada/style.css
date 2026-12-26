@@ -37,8 +37,16 @@ header { display: flex; justify-content: space-between; align-items: center; pad
 .clock span { color: #c8f31d; font-weight: 700; }
 #progress { margin: 0 14px; height: 4px; background: rgba(255,255,255,0.15); border-radius: 2px; }
 #prog { display: block; height: 100%; width: 0; background: #c8f31d; }
-#next { text-align: center; margin-top: 8px; font-size: 22px; font-weight: 800; text-shadow: 0 2px 6px #000; min-height: 26px; }
-#next.now { color: #c8f31d; font-size: 32px; }
+#next { display: flex; align-items: center; gap: 12px; width: fit-content; max-width: calc(100% - 20px); margin: 8px auto 0; padding: 6px 16px 6px 6px;
+  background: rgba(17, 20, 31, 0.88); border: 2px solid transparent; border-radius: 40px; }
+#next > b { width: 58px; height: 58px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #fff; border: 6px solid #e0261a; color: #0b0d14; font: 800 27px 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+#next strong { display: block; font: 800 27px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; white-space: nowrap; }
+#next small { color: #cbd5e1; font-size: 12px; }
+#next.stop { background: #b3261a; border-color: #ff8a7a; animation: pulse 0.4s infinite alternate; }
+#next.stop small { color: #fff; }
+#next.ok { border-color: #c8f31d; } #next.ok strong { color: #c8f31d; }
+#next.go { background: #2f7d1f; } #next.go small { color: #fff; }
+@keyframes pulse { to { transform: scale(1.05); } }
 #lights { position: absolute; top: 24%; left: 50%; transform: translateX(-50%); display: flex; gap: 9px; padding: 10px 12px; background: #05060a; border-radius: 12px; }
 #lights i { width: 30px; height: 30px; border-radius: 50%; background: #2a1012; }
 #lights i.on { background: #ff2a1a; box-shadow: 0 0 16px #ff2a1a; }

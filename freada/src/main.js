@@ -1,7 +1,7 @@
 // main.js — menu, pedais, painel e o laço do jogo.
 import { CARS } from './cars.js';
 import { CIRCUITS, buildCircuit, STEP } from './track.js';
-import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, DT } from './sim.js';
+import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, targetSpeed, DT } from './sim.js';
 import { createScene, LANES } from './scene.js';
 import { createSound } from './sound.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
@@ -143,33 +143,50 @@ function hud() {
   bar.style.left = `${gap >= 0 ? 50 : 50 - w}%`;
   bar.style.background = gap >= 0 ? '#c8f31d' : '#ff4b33';
 
-  const k = me.corner, c = C.corners[k], next = $('next');
-  let text = '', now = false, mark = null;
+  cue();
+}
+
+/** A placa da próxima curva: velocidade para manter e o que fazer agora. */
+function cue() {
+  const { race, me } = game;
+  const C = race.C, k = me.corner, c = C.corners[k], box = $('next');
+  let mark = null;
+  box.hidden = !c || me.done || race.lights > 0;
   if (c && !me.done) {
     const limit = Math.round(Math.sqrt(me.p.lat * c.radius) * 3.6);
-    const bp = game.line[k];
-    const dist = c.start - me.s;
-    if (dist > 0) text = `${c.side > 0 ? '↱' : '↰'} ${Math.round(dist / 5) * 5} m · ${limit} km/h`;
-    else text = me.s < c.apex ? `segure ${limit} km/h` : 'ACELERE';
-    if (cfg.help && bp >= 0) {
-      if (me.s < bp + 3 * STEP) mark = bp;
-      if (me.s > bp - me.v * 0.25 && me.s < c.start && me.v * 3.6 > limit + 4) { text = 'FREIE!'; now = true; }
+    const kmh = me.v * 3.6, bp = game.line[k], dist = c.start - me.s;
+    const fast = me.v > targetSpeed(C, me) + 1;
+    let state = '', title = '', sub = '';
+    if (dist <= 0 && me.s >= c.apex) { state = 'go'; title = 'ACELERE!'; sub = 'a curva está abrindo'; }
+    else if (fast && (dist <= 0 || (bp >= 0 && me.s > bp - me.v * 0.3))) {
+      state = 'stop'; title = 'FREIE!'; sub = `reduza até ${limit} km/h`;
+    } else if (!fast && (dist <= 0 || me.brake)) {
+      state = 'ok'; title = `✓ MANTENHA ${limit}`; sub = dist > 0 ? `solte o freio · faltam ${Math.round(dist)} m` : 'espere o meio da curva para acelerar';
+    } else {
+      title = `CURVA ${c.side > 0 ? '↱' : '↰'} em ${Math.max(0, Math.round(dist / 5) * 5)} m`;
+      sub = kmh > limit ? `entre a ${limit} km/h` : `pode acelerar até a linha verde`;
     }
+    if (!cfg.help && state === 'stop') { state = ''; title = `CURVA em ${Math.max(0, Math.round(dist))} m`; }
+    $('nextKmh').textContent = String(limit);
+    $('nextTitle').textContent = title;
+    $('nextSub').textContent = sub;
+    box.className = state;
+    if (cfg.help && bp >= 0 && me.s < bp + 3 * STEP) mark = bp;
   }
-  next.textContent = text;
-  next.classList.toggle('now', now);
   game.scene.mark(mark);
 }
 
 function draw(/** @type {number} */ dt) {
   const { race, me, scene, cars, tags, ghost } = game;
-  scene.follow(me.s, dt);
+  // entre um passo e outro da física, avança um tiquinho: movimento sem trancos
+  const at = (/** @type {any} */ d) => d.s + (race.lights <= 0 ? d.v * game.acc : 0);
+  scene.follow(at(me), dt);
   race.drivers.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
     const wob = d.off > 0 ? Math.sin(d.off * 22) * 0.2 : 0;
     const c = race.C.corners[d.corner];
     // quem escapa sai para o lado de fora da curva
     const out = d.off > 0 ? Math.sin((d.off / 1.2) * Math.PI) * 6.5 * -(c?.side || 1) : 0;
-    cars[i].place(d.s, LANES[i] + out, d.braking, wob);
+    cars[i].place(at(d), LANES[i] + out, d.braking, wob);
   });
   if (ghost) ghost.car.place(ghostAt(ghost.rec, race.time), 0, false);
   scene.render();

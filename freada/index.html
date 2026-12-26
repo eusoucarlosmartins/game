@@ -34,7 +34,7 @@
       <summary>Como jogar</summary>
       <ul>
         <li><b>Largada:</b> quando as luzes apagarem, segure ACELERA. Antes disso, queima a largada (+1 s).</li>
-        <li><b>Freada:</b> solte o acelerador e segure FREIO antes da curva. Cedo demais perde tempo; tarde demais escapa para a grama.</li>
+        <li><b>Freada:</b> segure FREIO antes da curva. O carro reduz até a velocidade da placa e mantém nela. Cedo demais perde tempo; tarde demais escapa para a grama.</li>
         <li><b>Saída:</b> volte a acelerar no meio da curva. Cedo demais também escapa.</li>
         <li>No computador: seta ↑ acelera, seta ↓ ou espaço freia.</li>
         <li>Dados dos carros aproximados, de fichas e testes publicados. A frenagem só é oficial no Sandero RS; nos outros é estimada.</li>
@@ -49,7 +49,10 @@
       <button id="mute" class="round" aria-label="Som">🔊</button>
     </header>
     <div id="progress"><i id="prog"></i></div>
-    <div id="next"></div>
+    <div id="next" hidden>
+      <b id="nextKmh">80</b>
+      <div><strong id="nextTitle"></strong><small id="nextSub"></small></div>
+    </div>
     <div id="lights" hidden></div>
     <div id="banner"></div>
     <div id="dash">

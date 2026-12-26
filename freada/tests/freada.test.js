@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CARS, physics, zeroTo100 } from '../src/cars.js';
 import { buildCircuit, CIRCUITS } from '../src/track.js';
-import { course, ideal, driver, newRace, step, total, ranking, limitAt, fmt, DT } from '../src/sim.js';
+import { course, ideal, driver, newRace, step, total, ranking, limitAt, targetSpeed, fmt, DT } from '../src/sim.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from '../src/records.js';
 
 const run = (R, pedals) => {
@@ -23,6 +23,17 @@ describe('carros', () => {
 });
 
 describe('pistas', () => {
+  it('não têm quinas: a direção muda aos poucos', () => {
+    for (const d of CIRCUITS) {
+      const T = buildCircuit(d.id);
+      let worst = 0;
+      for (let s = 0; s < T.length; s += 1) {
+        const da = T.pose(s + 1).a - T.pose(s).a;
+        worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(da), Math.cos(da))));
+      }
+      expect(worst).toBeLessThan(0.11); // no máximo ~6 graus por metro (grampo)
+    }
+  });
   it('têm curvas em ordem, sem se sobrepor', () => {
     for (const d of CIRCUITS) {
       const T = buildCircuit(d.id);
@@ -43,6 +54,18 @@ describe('corrida', () => {
     const R = newRace(C, [driver('gol', 'eu', true)], 0);
     const d = run(R, (_, me) => { me.gas = true; me.brake = false; });
     expect(d.report[0].out).toBe(true);
+  });
+  it('segurar o freio reduz até a velocidade da curva e mantém, sem parar', () => {
+    const R = newRace(C, [driver('gol', 'eu', true)], 0);
+    const me = R.drivers[0], c = C.corners[0];
+    me.v = 40;
+    const floor = targetSpeed(C, me);
+    me.brake = true;
+    for (let i = 0; i < 5 / DT; i++) step(R);
+    expect(me.v).toBeCloseTo(floor, 1);
+    expect(me.v).toBeGreaterThan(15);
+    for (let k = 0; me.s < c.apex && k < 9999; k++) step(R);
+    expect(me.report[0]?.out ?? me.out).toBe(false);
   });
   it('frear muito antes custa tempo, sem escapar', () => {
     const good = run(solo({ early: 4, lazy: 2 })), slow = run(solo({ early: 80, lazy: 30 }));

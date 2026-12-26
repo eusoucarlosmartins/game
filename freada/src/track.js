@@ -13,7 +13,7 @@ export const CIRCUITS = [
 
 export const STEP = 3; // metros entre pontos
 /** a linha de corrida abre a curva: raio um pouco maior que o do meio da pista */
-const LINE = 1.4;
+const LINE = 1.3;
 
 /** @param {[number, number][]} pts */
 function spline(pts) {
@@ -54,7 +54,20 @@ export function buildCircuit(id) {
     pts.push({ x: (a.x + (b.x - a.x) * t) * scale, y: (a.y + (b.y - a.y) * t) * scale });
   }
   const at = (/** @type {number} */ i) => pts[((i % n) + n) % n];
+  // o traçado vem de poucos pontos e sai com "quinas": média com os vizinhos arredonda
+  for (let pass = 0; pass < 3; pass++) {
+    const old = pts.map((p) => ({ ...p }));
+    for (let i = 0; i < n; i++) {
+      let x = 0, y = 0, sum = 0;
+      for (let k = -6; k <= 6; k++) {
+        const q = old[(i + k + n) % n], w = 7 - Math.abs(k);
+        x += q.x * w; y += q.y * w; sum += w;
+      }
+      pts[i] = { x: x / sum, y: y / sum };
+    }
+  }
   const dir = (/** @type {number} */ i) => Math.atan2(at(i + 1).y - at(i - 1).y, at(i + 1).x - at(i - 1).x);
+  const heading = pts.map((_, i) => dir(i));
   const W = 7; // pontos para cada lado (~20 m) ao medir a curvatura
   const radius = pts.map((_, i) => {
     let d = dir(i + W) - dir(i - W);
@@ -90,7 +103,9 @@ export function buildCircuit(id) {
   const pose = (/** @type {number} */ s) => {
     const f = ((s % length) + length) % length / (length / n);
     const i = Math.floor(f), t = f - i, a = at(i), b = at(i + 1);
-    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, a: Math.atan2(b.y - a.y, b.x - a.x) };
+    // a direção gira aos poucos entre um ponto e outro, sem degraus
+    const h = heading[((i % n) + n) % n], d = heading[(((i + 1) % n) + n) % n] - h;
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, a: h + Math.atan2(Math.sin(d), Math.cos(d)) * t };
   };
   return { def, pts, n, length, corners, pose };
 }
