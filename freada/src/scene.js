@@ -16,14 +16,23 @@ function tex(w, h, draw) {
   return t;
 }
 
-const glowTex = () => tex(64, 64, (c) => {
-  const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.3, 'rgba(255,255,255,0.45)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  c.fillStyle = g;
-  c.fillRect(0, 0, 64, 64);
-});
+/**
+ * Brilho redondo, calculado ponto a ponto: o Safari do iPhone mistura ruído no
+ * que é lido de um canvas, e isso virava pontinhos no meio das luzes.
+ */
+function glowTex() {
+  const n = 64, px = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const r = Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2);
+    const a = r < 0.3 ? 1 - (r / 0.3) * 0.55 : Math.max(0, 0.45 * (1 - (r - 0.3) / 0.7));
+    px.set([255, 255, 255, Math.round(a * 255)], (y * n + x) * 4);
+  }
+  const t = new THREE.DataTexture(px, n, n);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 
 /** @param {HTMLCanvasElement} canvas @param {import('./sim.js').Course & { startLine?: number }} course */
 export function createScene(canvas, course) {

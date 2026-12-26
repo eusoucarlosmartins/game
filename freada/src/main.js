@@ -121,6 +121,11 @@ function other() {
   return d;
 }
 
+/** Em pixels inteiros e por transform: com left/top o Safari deixava riscos para trás. @param {HTMLElement} el @param {{ x: number, y: number }} p */
+function moveTag(el, p) {
+  if (!el.hidden) el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0) translate(-50%, -100%)`;
+}
+
 /** @param {string} text @param {string} cls */
 function tag(text, cls) {
   const el = document.createElement('div');
@@ -256,7 +261,7 @@ function draw(/** @type {number} */ dt) {
     const p = scene.screen(car.group);
     const near = Math.abs(s - me.s) < 90 && s > me.s - 7;
     el.hidden = !p.ok || !near;
-    el.style.left = `${p.x}px`; el.style.top = `${p.y}px`;
+    moveTag(el, p);
   };
   race.drivers.forEach((/** @type {any} */ d, /** @type {number} */ i) => put(tags[i], cars[i], d.s));
   if (ghost) put(ghost.tag, ghost.car, ghostAt(ghost.rec, race.time));
@@ -383,7 +388,7 @@ function dragFrame(/** @type {number} */ dt) {
   D.cars.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
     const p = scene.screen(cars[i].group);
     tags[i].hidden = !p.ok || d.s < me.s - 7 || d.s > me.s + 90;
-    tags[i].style.left = `${p.x}px`; tags[i].style.top = `${p.y}px`;
+    moveTag(tags[i], p);
   });
   if (me.done && (game.over -= dt) <= 0) dragFinish();
 }

@@ -101,7 +101,7 @@ header { display: flex; justify-content: space-between; align-items: center; pad
 #hud.drag #brake .pad::after { border-radius: 50%; background: rgba(77, 255, 96, 0.4); box-shadow: 0 0 18px #4dff60; }
 
 #tags { position: fixed; inset: 0; pointer-events: none; }
-.tag { position: absolute; transform: translate(-50%, -100%); padding: 1px 8px; border-radius: 4px; font-weight: 800; font-size: 17px; white-space: nowrap; background: #ff4b33; }
+.tag { position: absolute; left: 0; top: 0; will-change: transform; padding: 1px 8px; border-radius: 4px; font-weight: 800; font-size: 17px; white-space: nowrap; background: #ff4b33; }
 .tag.me { background: #c8f31d; color: #0b0d14; }
 .tag.ghost { background: rgba(148, 163, 184, 0.7); }
 
