@@ -25,7 +25,7 @@ const glowTex = () => tex(64, 64, (c) => {
   c.fillRect(0, 0, 64, 64);
 });
 
-/** @param {HTMLCanvasElement} canvas @param {import('./sim.js').Course} course */
+/** @param {HTMLCanvasElement} canvas @param {import('./sim.js').Course & { startLine?: number }} course */
 export function createScene(canvas, course) {
   const T = course.T;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -159,7 +159,7 @@ export function createScene(canvas, course) {
   const check = tex(160, 32, (c) => {
     for (let x = 0; x < 20; x++) for (let y = 0; y < 4; y++) { c.fillStyle = (x + y) % 2 ? '#111' : '#fff'; c.fillRect(x * 8, y * 8, 8, 8); }
   });
-  for (const s of new Set([8, course.finish % T.length])) {
+  for (const s of new Set([course.startLine ?? 8, course.finish % T.length])) {
     const p = side(s, 0);
     const line = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, 2.8), new THREE.MeshBasicMaterial({ map: check }));
     line.rotation.set(-Math.PI / 2, 0, -p.a - Math.PI / 2);

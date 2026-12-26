@@ -1,10 +1,11 @@
 // main.js — menu, pedais, painel e o laço do jogo.
 import { CARS, physics } from './cars.js';
-import { CIRCUITS, buildCircuit } from './track.js';
+import { CIRCUITS, buildCircuit, buildStrip } from './track.js';
 import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, targetSpeed, lineAt, lineColor, DT } from './sim.js';
 import { createScene, LANES } from './scene.js';
 import { createSound } from './sound.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
+import { newDrag, stepDrag, QUARTER, LAUNCH, SHIFT_ZONE } from './drag.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const canvas = /** @type {HTMLCanvasElement} */ ($('gl'));
@@ -17,15 +18,17 @@ const LEVELS = [
 ];
 const NAMES = ['Tião', 'Nanda', 'Juca'];
 const LENS = [{ id: 'trecho', name: '3 curvas' }, { id: 'volta', name: 'Volta inteira' }];
+const MODES = [{ id: 'circuito', name: '🏁 Circuito' }, { id: 'arrancada', name: '🚦 Arrancada 402 m' }];
+const START = 60; // onde os carros ficam parados na reta da arrancada (m)
 
-/** @type {{ car: string, track: string, len: 'trecho' | 'volta', level: string, help: boolean }} */
-const cfg = { car: 'gol', track: 'interlagos', len: 'trecho', level: 'facil', help: true };
+/** @type {{ mode: string, car: string, track: string, len: 'trecho' | 'volta', level: string, help: boolean }} */
+const cfg = { mode: 'circuito', car: 'gol', track: 'interlagos', len: 'trecho', level: 'facil', help: true };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('freada-opcoes') || '{}')); } catch { /* opções padrão */ }
 
 /** @type {any} */
 let game = null;
 
-/** @param {string} id @param {{ id: string, name: string }[]} list @param {'car'|'track'|'len'|'level'} key @param {(item: any) => string} [html] */
+/** @param {string} id @param {{ id: string, name: string }[]} list @param {'car'|'track'|'len'|'level'|'mode'} key @param {(item: any) => string} [html] */
 function chooser(id, list, key, html) {
   const box = $(id);
   box.innerHTML = '';
@@ -54,6 +57,9 @@ function perfect() {
 }
 
 function menu() {
+  const drag = cfg.mode === 'arrancada';
+  chooser('modes', MODES, 'mode');
+  $('circuitOpts').hidden = drag;
   const card = (/** @type {any} */ c) => `<i style="background:#${c.color.toString(16).padStart(6, '0')}"></i>${c.name}<small>${c.cv} cv</small>`;
   chooser('cars', CARS.filter((c) => !c.race), 'car', card);
   chooser('raceCars', CARS.filter((c) => c.race), 'car', card);
@@ -62,8 +68,9 @@ function menu() {
   chooser('levels', LEVELS, 'level');
   const c = carById(cfg.car);
   $('carInfo').textContent = `${c.desc} ${c.kg} kg · 0 a 100 em ${String(c.t100).replace('.', ',')} s · máxima ${c.vmax} km/h · 100 a 0 em ${String(c.brake100).replace('.', ',')} m${c.id === 'sandero' ? '' : c.race ? ' (só potência e peso são oficiais; o resto é estimado)' : ' (frenagem estimada)'}`;
-  const r = getRecord(recordKey(cfg.car, cfg.track, cfg.len));
-  $('record').textContent = r ? `${medal(r.time, perfect()) || '🏁'} Seu recorde aqui: ${fmt(r.time)} · volta perfeita ${fmt(perfect())} (o recorde aparece como carro transparente)` : `Sem recorde aqui ainda. Volta perfeita: ${fmt(perfect())}`;
+  const r = getRecord(drag ? `${cfg.car}|arrancada` : recordKey(cfg.car, cfg.track, cfg.len));
+  if (drag) $('record').textContent = r ? `🏁 Seu recorde nos 402 m com este carro: ${fmt(r.time)} s` : 'Sem recorde nos 402 m com este carro ainda.';
+  else $('record').textContent = r ? `${medal(r.time, perfect()) || '🏁'} Seu recorde aqui: ${fmt(r.time)} · volta perfeita ${fmt(perfect())} (o recorde aparece como carro transparente)` : `Sem recorde aqui ainda. Volta perfeita: ${fmt(perfect())}`;
   /** @type {HTMLInputElement} */ ($('help')).checked = cfg.help;
 }
 
@@ -71,6 +78,10 @@ function start() {
   cfg.help = /** @type {HTMLInputElement} */ ($('help')).checked;
   try { localStorage.setItem('freada-opcoes', JSON.stringify(cfg)); } catch { /* sem espaço */ }
   game?.scene.dispose();
+  $('hud').classList.toggle('drag', cfg.mode === 'arrancada');
+  $('brakeLabel').textContent = cfg.mode === 'arrancada' ? 'MARCHA' : 'FREIO';
+  $('zone').style.width = '0';
+  if (cfg.mode === 'arrancada') { startDrag(); return; }
   const C = course(buildCircuit(cfg.track), cfg.len);
   const level = LEVELS.find((l) => l.id === cfg.level) || LEVELS[0];
   const me = driver(cfg.car, 'Você', true);
@@ -167,8 +178,8 @@ function hud() {
   const grip = $('grip');
   grip.style.width = `${Math.min(100, (me.grip / 1.15) * 100)}%`;
   grip.style.background = me.grip > 1.04 ? '#ff4b33' : me.grip > 0.85 ? '#facc15' : '#c8f31d';
-  $('gas').style.setProperty('--p', `${me.thr * 100}%`);
-  $('brake').style.setProperty('--p', `${me.brk * 100}%`);
+  $('gas').style.setProperty('--k', String(me.thr));
+  $('brake').style.setProperty('--k', String(me.brk));
   cue();
 }
 
@@ -241,6 +252,7 @@ function frame(/** @type {number} */ now) {
   if (!game || !$('menu').hidden || !$('end').hidden) return;
   const dt = Math.min(0.1, (now - (game.last || now)) / 1000);
   game.last = now;
+  if (game.drag) { dragFrame(dt); return; }
   const { race, me } = game;
   game.acc += dt;
   while (game.acc >= DT) {
@@ -252,17 +264,136 @@ function frame(/** @type {number} */ now) {
     }
     events();
   }
-  // as cinco luzes acendem uma a uma e apagam juntas
-  if (race.lights > 0) {
-    const lit = Math.min(5, Math.max(0, Math.floor((3.2 - race.lights) / 0.5) + 1));
-    if (lit > game.lit) { game.lit = lit; sound.light(); }
-    [...$('lights').children].forEach((el, i) => el.classList.toggle('on', i < lit));
-  }
+  lights(race.lights);
   sound.motor(me.rpm, me.done ? 0 : me.thr, me.off > 0 ? 0 : Math.min(1, me.wide / 2));
   if (game.bannerT > 0 && (game.bannerT -= dt) <= 0) $('banner').classList.remove('show');
   hud();
   draw(dt);
   if (me.done && (game.over -= dt) <= 0) finish();
+}
+
+/** As cinco luzes acendem uma a uma e apagam juntas. @param {number} left segundos até apagar */
+function lights(left) {
+  if (left <= 0) return;
+  const lit = Math.min(5, Math.max(0, Math.floor((3.2 - left) / 0.5) + 1));
+  if (lit > game.lit) { game.lit = lit; sound.light(); }
+  [...$('lights').children].forEach((el, i) => el.classList.toggle('on', i < lit));
+}
+
+// ---------------- Arrancada ----------------
+function startDrag() {
+  const D = newDrag(cfg.car, cfg.level);
+  const scene = createScene(canvas, { T: buildStrip(START + QUARTER + 300), len: 'trecho', finish: START + QUARTER + 2, corners: [], startLine: START + 3 });
+  scene.resize();
+  const color = carById(cfg.car).color, wing = !!carById(cfg.car).race;
+  const cars = [scene.car(color, false, wing), scene.car(color === 0xff4b33 ? 0x7c3aed : 0xff4b33, false, wing)];
+  const tags = [tag('EU', 'me'), tag(D.bot.name, '')];
+  $('tags').replaceChildren(...tags);
+  $('lights').replaceChildren(...Array.from({ length: 5 }, () => document.createElement('i')));
+  $('lights').hidden = false;
+  game = { drag: true, D, me: D.me, scene, cars, tags, key: `${cfg.car}|arrancada`, lit: 0, acc: 0, last: 0, bannerT: 0, over: 0 };
+  $('menu').hidden = true; $('end').hidden = true; $('hud').hidden = false;
+  banner('');
+  release();
+  sound.start();
+}
+
+const SHIFT_TEXT = { perfeita: 'troca perfeita!', cedo: 'cedo demais · perdeu força', tarde: 'tarde · bateu no corte' };
+const LAUNCH_TEXT = { perfeita: 'perfeita!', patinou: 'patinou · giro alto demais', afogou: 'afogou · giro baixo demais' };
+
+function dragFrame(/** @type {number} */ dt) {
+  const { D, me, scene, cars, tags } = game;
+  game.acc += dt;
+  while (game.acc >= DT) {
+    game.acc -= DT;
+    stepDrag(D);
+    for (const e of D.events.splice(0)) {
+      if (e.e === 'go') { sound.go(); $('lights').hidden = true; }
+      if (e.i !== 0) continue;
+      if (e.e === 'launch') { banner('Largada', LAUNCH_TEXT[/** @type {'perfeita'} */ (e.q)], e.q === 'perfeita'); if (e.q === 'patinou') sound.skid(); }
+      if (e.e === 'shift') banner(`${me.gear - 1}ª → ${me.gear}ª`, SHIFT_TEXT[/** @type {'perfeita'} */ (e.q)], e.q === 'perfeita');
+      if (e.e === 'finish') { game.over = 2.2; banner('Chegada!', `${fmt(me.time)} s`, true); }
+    }
+  }
+  lights(D.lights);
+  const spin = me.launch === 'patinou' && me.launchT > 0;
+  sound.motor(me.rpm, me.done ? 0 : me.gas ? 1 : 0.2, spin ? 0.8 : 0);
+  if (game.bannerT > 0 && (game.bannerT -= dt) <= 0) $('banner').classList.remove('show');
+
+  // painel
+  const bot = D.bot, ahead = me.s >= bot.s;
+  $('time').textContent = fmt(me.done ? me.time : D.time);
+  $('pos').textContent = `${ahead ? 1 : 2}º de 2`;
+  $('prog').style.width = `${Math.min(100, (me.s / QUARTER) * 100)}%`;
+  $('myKmh').textContent = String(Math.round(me.v * 3.6));
+  $('rvKmh').textContent = String(Math.round(bot.v * 3.6));
+  $('rvName').textContent = `${bot.name.toUpperCase()} · ${ahead ? '2º' : '1º'}`;
+  const gap = me.s - bot.s;
+  $('gapM').textContent = `${gap >= 0 ? '+' : '−'}${Math.abs(gap).toFixed(1).replace('.', ',')} m`;
+  const bar = $('gapBar'), w = Math.min(50, Math.abs(gap) * 2);
+  bar.style.width = `${w}%`;
+  bar.style.left = `${gap >= 0 ? 50 : 50 - w}%`;
+  bar.style.background = gap >= 0 ? '#c8f31d' : '#ff4b33';
+  $('gear').textContent = `${me.gear}ª`;
+  $('rpm').style.width = `${me.rpm * 100}%`;
+  const last = me.gear >= me.p.tops.length, zone = me.launch === null ? LAUNCH : SHIFT_ZONE;
+  $('zone').style.left = `${zone[0] * 100}%`;
+  $('zone').style.width = last && me.launch !== null ? '0' : `${(zone[1] - zone[0]) * 100}%`;
+  $('gas').style.setProperty('--k', me.gas ? '1' : '0');
+  $('brake').style.setProperty('--k', held.brake.size ? '1' : '0');
+  const box = $('next');
+  box.hidden = me.done;
+  $('nextKmh').textContent = `${me.gear}ª`;
+  let state = '', title = '', sub = '';
+  if (me.launch === null && D.lights > 0) { title = 'GIRO NA FAIXA VERDE'; sub = 'dê toques no ACELERA até as luzes apagarem'; state = me.rpm >= LAUNCH[0] && me.rpm <= LAUNCH[1] ? 'ok' : ''; }
+  else if (me.launch === null) { state = 'go'; title = 'ACELERE!'; sub = 'as luzes apagaram'; }
+  else if (!last && me.rpm >= SHIFT_ZONE[0]) { state = 'stop'; title = 'TROQUE!'; sub = 'toque em MARCHA agora'; }
+  else { title = last ? 'PÉ NO FUNDO' : 'SEGURE O ACELERA'; sub = last ? 'última marcha' : 'troque quando o giro chegar no verde'; }
+  $('nextTitle').textContent = title;
+  $('nextSub').textContent = sub;
+  box.className = state;
+
+  // cena
+  const at = (/** @type {any} */ d) => START + d.s + (D.lights <= 0 ? d.v * game.acc : 0);
+  scene.guide(null);
+  scene.follow(at(me), dt, LANES[0], me.v, me.along, (me.v / 55) * 0.05 + (spin ? 0.14 : 0));
+  D.cars.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
+    const wob = d.launch === 'patinou' && d.launchT > 0 ? Math.sin(d.launchT * 30) * 0.05 : 0;
+    cars[i].place(at(d), LANES[i], d.done, wob, Math.max(-0.05, Math.min(0.035, d.along * 0.007)));
+  });
+  scene.render();
+  D.cars.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
+    const p = scene.screen(cars[i].group);
+    tags[i].hidden = !p.ok || d.s < me.s - 7 || d.s > me.s + 90;
+    tags[i].style.left = `${p.x}px`; tags[i].style.top = `${p.y}px`;
+  });
+  if (me.done && (game.over -= dt) <= 0) dragFinish();
+}
+
+function dragFinish() {
+  const { D, me } = game;
+  let guard = 0;
+  while (!D.over && guard++ < 60 * 120) stepDrag(D);
+  sound.stop();
+  const isRecord = saveRecord(game.key, me.time, [0]);
+  const order = [...D.cars].sort((a, b) => a.time - b.time);
+  $('endTitle').textContent = order[0] === me ? '🏆 Você venceu!' : '2º lugar';
+  $('endSub').textContent = `Seu tempo nos 402 m: ${fmt(me.time)} s · chegou a ${Math.round(me.top * 3.6)} km/h${isRecord ? ' · NOVO RECORDE!' : ''}`;
+  $('rank').replaceChildren(...order.map((d, i) => {
+    const li = document.createElement('li');
+    li.className = d === me ? 'me' : '';
+    const a = document.createElement('span'), b = document.createElement('b');
+    a.textContent = `${i + 1}º ${d.name}`;
+    b.textContent = i ? `+${fmt(d.time - order[0].time)}` : fmt(d.time);
+    li.append(a, b);
+    return li;
+  }));
+  $('endH').textContent = 'Largada e trocas de marcha';
+  const cls = (/** @type {string} */ q) => (q === 'perfeita' ? 'ok' : 'bad');
+  const react = me.reaction ? ` · demorou ${me.reaction.toFixed(2).replace('.', ',')} s para acelerar` : '';
+  $('corners').innerHTML = `<tr><th>Momento</th><th>Como foi</th></tr><tr><td>Largada</td><td class="${cls(me.launch)}">${LAUNCH_TEXT[/** @type {'perfeita'} */ (me.launch)]}${react}</td></tr>`
+    + me.shifts.map((/** @type {any} */ s) => `<tr><td>${s.from}ª → ${s.from + 1}ª</td><td class="${cls(s.q)}">${SHIFT_TEXT[/** @type {'perfeita'} */ (s.q)]}</td></tr>`).join('');
+  $('hud').hidden = true; $('end').hidden = false; $('tags').replaceChildren();
 }
 
 function finish() {
@@ -287,6 +418,7 @@ function finish() {
     li.append(a, b);
     return li;
   }));
+  $('endH').textContent = 'Curva a curva (perto da volta perfeita)';
   $('corners').innerHTML = '<tr><th>Curva</th><th>Freada</th><th>Perdeu</th></tr>' + me.report.map((r) => {
     const brake = r.out ? 'escapou' : r.slid ? 'escorregou' : r.brakeDiff === null ? '—' : Math.abs(r.brakeDiff) <= 8 ? 'no ponto' : `${Math.round(Math.abs(r.brakeDiff))} m ${r.brakeDiff > 0 ? 'antes' : 'tarde'}`;
     return `<tr><td>${r.n}</td><td>${brake}</td><td class="${r.lost < 0.3 ? 'ok' : r.lost > 0.6 ? 'bad' : ''}">${r.lost.toFixed(2).replace('.', ',')} s</td></tr>`;
@@ -312,7 +444,7 @@ function sync() {
 function release() { held.gas.clear(); held.brake.clear(); sync(); }
 for (const k of /** @type {const} */ (['gas', 'brake'])) {
   const el = $(k);
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); held[k].add(`p${e.pointerId}`); sync(); });
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); held[k].add(`p${e.pointerId}`); sync(); if (k === 'brake' && game?.drag) game.me.shift = true; });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     el.addEventListener(type, (e) => { held[k].delete(`p${/** @type {PointerEvent} */ (e).pointerId}`); sync(); });
   }
@@ -323,6 +455,7 @@ window.addEventListener('keydown', (e) => {
   const k = KEYS[e.code];
   if (!k || $('hud').hidden) return;
   e.preventDefault(); held[k].add(e.code); sync();
+  if (k === 'brake' && game?.drag && !e.repeat) game.me.shift = true;
 });
 window.addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) { held[k].delete(e.code); sync(); } });
 window.addEventListener('blur', release);

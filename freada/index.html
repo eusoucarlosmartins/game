@@ -18,11 +18,14 @@
     <a class="exit" href="../">← Jogos</a>
     <h1><span>PONTO DE</span> FREADA</h1>
     <p class="sub">A curva é automática. Você só acelera e freia. Menor tempo vence.</p>
+    <h2>Modo</h2>
+    <div id="modes" class="chips"></div>
     <h2>Carros populares</h2>
     <div id="cars" class="cards"></div>
     <h2>Carros de corrida</h2>
     <div id="raceCars" class="cards"></div>
     <p id="carInfo" class="info"></p>
+    <div id="circuitOpts">
     <h2>Pista</h2>
     <div id="tracks" class="chips"></div>
     <h2>Percurso</h2>
@@ -30,6 +33,7 @@
     <h2>Adversários</h2>
     <div id="levels" class="chips"></div>
     <label class="check"><input type="checkbox" id="help" checked /> Linha de corrida na pista</label>
+    </div>
     <p id="record" class="info"></p>
     <button id="start" class="big">LARGAR 🏁</button>
     <details>
@@ -40,7 +44,8 @@
         <li><b>Freada:</b> segure FREIO antes da curva e <b>solte quando chegar na velocidade da placa</b>. Se continuar segurando, o carro vai até parar. Cedo demais perde tempo; tarde demais escapa para a grama.</li>
         <li><b>Saída:</b> volte a acelerar no meio da curva. Cedo demais o carro escorrega para fora e perde velocidade; se abrir demais, cai na grama.</li>
         <li><b>Pneu:</b> a barra PNEU mostra quanto da aderência está em uso. Freie em linha reta: dentro da curva o freio pega menos.</li>
-        <li>No computador: seta ↑ acelera, seta ↓ ou espaço freia.</li>
+        <li><b>Arrancada (402 m):</b> antes das luzes apagarem, dê toques no ACELERA para deixar o giro na faixa verde. Giro alto demais patina; baixo demais afoga. Depois, pé no fundo e toque em MARCHA quando o giro chegar na faixa verde: cedo perde força, tarde bate no corte.</li>
+        <li>No computador: seta ↑ acelera, seta ↓ ou espaço freia (na arrancada, troca a marcha).</li>
         <li>Dados dos carros aproximados, de fichas e testes publicados. A frenagem só é oficial no Sandero RS; nos outros é estimada. Nos carros de corrida, só potência e peso são oficiais.</li>
         <li><b>Medalhas:</b> 🥇 até 4% acima da volta perfeita, 🥈 até 8%, 🥉 até 15%.</li>
       </ul>
@@ -62,16 +67,16 @@
     <div id="banner"></div>
     <div id="dash">
       <div class="tech">
-        <b id="gear">1ª</b><div class="meter rpm"><i id="rpm"></i></div>
-        <small>PNEU</small><div class="meter"><i id="grip"></i></div>
+        <b id="gear">1ª</b><div class="meter rpm"><i id="rpm"></i><u id="zone"></u></div>
+        <small class="tyre">PNEU</small><div class="meter tyre"><i id="grip"></i></div>
       </div>
       <div class="spd me"><b id="myKmh">0</b><small>EU · KM/H</small></div>
       <div class="spd rival"><b id="rvKmh">0</b><small id="rvName">RIVAL</small></div>
       <div class="gap"><small>DIFERENÇA</small><b id="gapM">0 m</b><div class="bar"><i id="gapBar"></i></div></div>
     </div>
     <div id="pedals">
-      <button id="brake" class="pedal">FREIO</button>
-      <button id="gas" class="pedal">ACELERA</button>
+      <button id="brake" class="pedal"><span class="pad"></span><em id="brakeLabel">FREIO</em></button>
+      <button id="gas" class="pedal"><span class="pad"></span><em>ACELERA</em></button>
     </div>
   </div>
 
@@ -79,7 +84,7 @@
     <h1 id="endTitle"></h1>
     <p id="endSub" class="sub"></p>
     <ol id="rank"></ol>
-    <h2>Curva a curva (perto da volta perfeita)</h2>
+    <h2 id="endH">Curva a curva (perto da volta perfeita)</h2>
     <table id="corners"></table>
     <button id="again" class="big">De novo</button>
     <button id="toMenu" class="ghost">Trocar carro ou pista</button>

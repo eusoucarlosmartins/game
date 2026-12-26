@@ -110,3 +110,12 @@ export function buildCircuit(id) {
   return { def, pts, n, length, corners, pose };
 }
 /** @typedef {ReturnType<typeof buildCircuit>} Circuit */
+
+/** Uma reta (para a arrancada), no mesmo formato de um circuito. @param {number} length @returns {Circuit} */
+export function buildStrip(length) {
+  return {
+    def: { id: 'reta', name: 'Reta', shape: '', km: length / 1000 },
+    pts: [{ x: 0, y: 0 }, { x: length, y: 0 }], n: 2, length, corners: [],
+    pose: (s) => ({ x: s, y: 0, a: 0 }),
+  };
+}
