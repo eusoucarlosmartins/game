@@ -210,3 +210,7 @@ O código fica em `src/`. Todas as posições são medidas em células da grade:
 | `ui.js`, `main.js` | interface e laço do jogo |
 
 Cada push em `main` publica o jogo no GitHub Pages. A versão anterior do jogo (Tapuia) está guardada no branch `backup/tapuia-2026-12`.
+
+## Ponto de Freada (`freada/`)
+
+Corrida em 3D (three.js): a curva é automática e o jogador só acelera e freia. Traçados reais (os mesmos das Tampinhas) em metros, seis carros populares com 0–100 e máxima de fichas publicadas (frenagem estimada, exceto Sandero RS), três adversários, volta perfeita para comparar curva a curva e fantasma do recorde.

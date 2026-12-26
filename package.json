@@ -16,13 +16,14 @@
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src tests hub futebol fabrica tampinha taco",
-    "lint:fix": "eslint --fix src tests hub futebol fabrica tampinha taco",
+    "lint": "eslint src tests hub futebol fabrica tampinha taco freada",
+    "lint:fix": "eslint --fix src tests hub futebol fabrica tampinha taco freada",
     "format": "prettier --write \"src/**/*.{js,ts,json,css,html}\" \"tests/**/*.{js,ts}\" \"*.{html,json,md}\"",
     "format:check": "prettier --check \"src/**/*.{js,ts,json,css,html}\" \"tests/**/*.{js,ts}\""
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/three": "^0.188.0",
     "@vitest/ui": "^2.1.0",
     "eslint": "^9.15.0",
     "globals": "^15.12.0",
@@ -33,6 +34,7 @@
     "vitest": "^2.1.0"
   },
   "dependencies": {
-    "peerjs": "^1.5.5"
+    "peerjs": "^1.5.5",
+    "three": "^0.188.0"
   }
 }

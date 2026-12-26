@@ -1,0 +1,201 @@
+// sim.js — a corrida: cada carro só tem dois pedais. A curva é automática, mas
+// quem chega rápido demais (freou tarde ou acelerou cedo) escapa da pista.
+import { accel, resist, physics, CARS } from './cars.js';
+import { STEP } from './track.js';
+
+export const DT = 1 / 60;
+const OFF_KEEP = 0.55; // velocidade que sobra depois de escapar
+const TOL = 1.05; // passou 5% do limite: escapa
+
+/** @typedef {import('./track.js').Circuit} Circuit */
+/** @typedef {import('./cars.js').Phys} Phys */
+
+/**
+ * O percurso: volta inteira ou só as primeiras curvas.
+ * @param {Circuit} T @param {'trecho' | 'volta'} len
+ */
+export function course(T, len) {
+  // a largada fica antes da primeira curva, com espaço para pegar velocidade
+  const corners = len === 'trecho' ? T.corners.slice(0, 3) : T.corners;
+  const finish = len === 'trecho' ? Math.min(T.length, corners[corners.length - 1].end + 250) : T.length;
+  return { T, len, finish, corners };
+}
+/** @typedef {ReturnType<typeof course>} Course */
+
+/** Velocidade máxima (m/s) permitida pela curva na posição s. @param {Course} C @param {Phys} p @param {number} s */
+export function limitAt(C, p, s) {
+  for (const c of C.corners) {
+    if (s < c.start) return Infinity;
+    if (s > c.end) continue;
+    const v = Math.sqrt(p.lat * c.radius);
+    // depois da tangência a curva abre e dá para ir acelerando
+    return s <= c.apex ? v : v * (1 + 0.45 * ((s - c.apex) / Math.max(1, c.end - c.apex)));
+  }
+  return Infinity;
+}
+
+/**
+ * Volta perfeita: tempo em cada ponto, velocidade e onde começar a frear.
+ * @param {Course} C @param {Phys} p
+ */
+export function ideal(C, p) {
+  const n = Math.ceil(C.finish / STEP) + 1;
+  const cap = Array.from({ length: n }, (_, i) => limitAt(C, p, i * STEP));
+  const back = cap.slice();
+  for (let i = n - 2; i >= 0; i--) {
+    back[i] = Math.min(cap[i], Math.sqrt(back[i + 1] ** 2 + 2 * (p.brake + resist(p, back[i + 1])) * STEP));
+  }
+  const v = [0], t = [0], brake = [false];
+  for (let i = 1; i < n; i++) {
+    const u = v[i - 1];
+    const gas = Math.sqrt(u * u + 2 * Math.max(0, accel(p, u)) * STEP);
+    v[i] = Math.min(gas, back[i]);
+    brake[i] = back[i] < gas - 0.3 && back[i] < u;
+    t[i] = t[i - 1] + STEP / Math.max(1, (u + v[i]) / 2);
+  }
+  /** ponto de frenagem (m) de cada curva; -1 quando não precisa frear */
+  const points = C.corners.map((c, k) => {
+    const from = k ? C.corners[k - 1].end : 0;
+    for (let i = Math.floor(from / STEP); i * STEP < c.apex; i++) if (brake[i]) return i * STEP;
+    return -1;
+  });
+  return { v, t, points };
+}
+/** @typedef {ReturnType<typeof ideal>} Ideal */
+
+/** @param {Ideal} I @param {number} s */
+export const idealTime = (I, s) => {
+  const i = Math.max(0, Math.min(I.t.length - 2, Math.floor(s / STEP)));
+  return I.t[i] + (I.t[i + 1] - I.t[i]) * (s / STEP - i);
+};
+
+/** @param {string} carId */
+export const carById = (carId) => CARS.find((c) => c.id === carId) || CARS[0];
+
+/**
+ * @param {string} carId @param {string} name @param {boolean} [human]
+ * @param {{ early: number, lazy: number }} [skill] robô: freia `early` m antes e demora `lazy` m para acelerar
+ */
+export function driver(carId, name, human = false, skill) {
+  return {
+    p: physics(carById(carId)), name, human, skill: skill || { early: 20, lazy: 10 },
+    s: 0, v: 0, gas: false, brake: false, time: 0, done: false,
+    off: 0, // segundos ainda na grama
+    slip: 0, penalty: 0, jumped: false, braking: false,
+    corner: 0, mark: 0, brakeAt: -1, early: 0,
+    /** @type {{ n: number, lost: number, brakeDiff: number | null, out: boolean }[]} */
+    report: [],
+    out: false,
+  };
+}
+/** @typedef {ReturnType<typeof driver>} Driver */
+
+/** @param {Course} C @param {Driver[]} drivers @param {number} lights segundos até apagar as luzes */
+export function newRace(C, drivers, lights = 3) {
+  return {
+    C, drivers, lights, time: 0, over: false,
+    ideals: drivers.map((d) => ideal(C, d.p)),
+    /** @type {{ e: string, i: number, k?: number }[]} */
+    events: [],
+  };
+}
+/** @typedef {ReturnType<typeof newRace>} Race */
+
+/** Pedais do robô. @param {Race} R @param {Driver} d */
+export function botPedals(R, d) {
+  const { C } = R;
+  let brake = false, gas = true;
+  for (let k = d.corner; k < C.corners.length && k < d.corner + 2; k++) {
+    const c = C.corners[k];
+    const lim = Math.sqrt(d.p.lat * c.radius) * 0.99;
+    if (d.s <= c.apex) {
+      const dist = Math.max(0, c.start - d.skill.early - d.s);
+      const need = (d.v * d.v - lim * lim) / (2 * (d.p.brake + resist(d.p, (d.v + lim) / 2)));
+      if (d.v > lim && need >= dist - d.v * DT) brake = true;
+      if (d.s >= c.start - d.skill.early && d.v > lim * 0.985) gas = false;
+    }
+  }
+  const c = C.corners[d.corner];
+  if (c && d.s > c.start && d.s < c.apex + d.skill.lazy && d.v > Math.sqrt(d.p.lat * c.radius) * 0.95) gas = false;
+  d.brake = brake;
+  d.gas = gas && !brake && d.v < limitAt(C, d.p, d.s) * 0.995;
+}
+
+/** @param {Race} R @param {Driver} d @param {number} i */
+function move(R, d, i) {
+  const { C } = R;
+  if (d.done) { d.v = Math.max(0, d.v - 6 * DT); d.s += d.v * DT; return; }
+  if (R.lights > 0) {
+    if (d.gas && !d.jumped) { d.jumped = true; d.penalty += 1; R.events.push({ e: 'jump', i }); }
+    return;
+  }
+  d.time += DT;
+  d.braking = d.brake;
+  if (d.off > 0) { // na grama: só rola devagar até voltar
+    d.off -= DT;
+    d.v = Math.max(8, d.v - 3 * DT);
+  } else {
+    let a = -resist(d.p, d.v);
+    if (d.brake) a -= d.p.brake;
+    else if (d.gas) a = accel(d.p, d.v);
+    d.v = Math.max(0, d.v + a * DT);
+  }
+  const lim = limitAt(C, d.p, d.s);
+  d.slip = lim === Infinity ? 0 : Math.max(0, d.v / lim - 1);
+  if (d.off <= 0 && d.v > lim * TOL) {
+    d.v = lim * OFF_KEEP;
+    d.off = 1.2;
+    d.out = true;
+    R.events.push({ e: 'off', i, k: d.corner });
+  }
+  if (d.brake && d.brakeAt < 0 && d.v > 8) d.brakeAt = d.s;
+  d.s += d.v * DT;
+
+  // fechou uma curva: quanto perdeu nela (da saída da anterior até aqui)
+  const c = C.corners[d.corner];
+  if (c && d.s >= c.end) {
+    const I = R.ideals[i];
+    const lost = d.time - d.mark - (idealTime(I, c.end) - idealTime(I, d.corner ? C.corners[d.corner - 1].end : 0));
+    const bp = I.points[d.corner];
+    d.report.push({ n: d.corner + 1, lost, brakeDiff: bp >= 0 && d.brakeAt >= 0 ? bp - d.brakeAt : null, out: d.out });
+    R.events.push({ e: 'corner', i, k: d.corner });
+    d.mark = d.time;
+    d.corner++;
+    d.brakeAt = -1;
+    d.out = false;
+  }
+  if (d.s >= C.finish) {
+    d.done = true;
+    d.time -= (d.s - C.finish) / Math.max(1, d.v);
+    R.events.push({ e: 'finish', i });
+  }
+}
+
+/** Avança um quadro de 1/60 s. @param {Race} R */
+export function step(R) {
+  if (R.over) return;
+  R.lights -= DT;
+  if (R.lights <= 0 && R.lights + DT > 0) R.events.push({ e: 'go', i: -1 });
+  if (R.lights <= 0) R.time += DT;
+  R.drivers.forEach((d, i) => {
+    if (!d.human) {
+      if (R.lights > 0) { d.gas = false; d.brake = false; } else botPedals(R, d);
+    }
+    move(R, d, i);
+  });
+  if (R.drivers.every((d) => d.done)) R.over = true;
+}
+
+/** Tempo final, com punição. @param {Driver} d */
+export const total = (d) => d.time + d.penalty;
+
+/** Ordem de chegada (ou posição atual). @param {Race} R */
+export const ranking = (R) => [...R.drivers].sort((a, b) =>
+  a.done && b.done ? total(a) - total(b) : a.done ? -1 : b.done ? 1 : b.s - a.s);
+
+/** @param {number} t segundos → "1:05.32" */
+export function fmt(t) {
+  const c = Math.round(t * 100);
+  const m = Math.floor(c / 6000), s = (c % 6000) / 100;
+  return (m ? `${m}:${s.toFixed(2).padStart(5, '0')}` : s.toFixed(2)).replace('.', ',');
+}

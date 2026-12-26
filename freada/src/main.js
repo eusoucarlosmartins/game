@@ -1,0 +1,284 @@
+// main.js — menu, pedais, painel e o laço do jogo.
+import { CARS } from './cars.js';
+import { CIRCUITS, buildCircuit, STEP } from './track.js';
+import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, DT } from './sim.js';
+import { createScene, LANES } from './scene.js';
+import { createSound } from './sound.js';
+import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
+
+const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+const canvas = /** @type {HTMLCanvasElement} */ ($('gl'));
+const sound = createSound();
+
+const LEVELS = [
+  { id: 'facil', name: 'Tranquilos', skill: [[115, 65], [92, 52], [72, 42]] },
+  { id: 'medio', name: 'Bons de braço', skill: [[42, 26], [30, 18], [22, 14]] },
+  { id: 'dificil', name: 'Pilotos', skill: [[20, 12], [11, 6], [4, 2]] },
+];
+const NAMES = ['Tião', 'Nanda', 'Juca'];
+const LENS = [{ id: 'trecho', name: '3 curvas' }, { id: 'volta', name: 'Volta inteira' }];
+
+/** @type {{ car: string, track: string, len: 'trecho' | 'volta', level: string, help: boolean }} */
+const cfg = { car: 'gol', track: 'interlagos', len: 'trecho', level: 'facil', help: true };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('freada-opcoes') || '{}')); } catch { /* opções padrão */ }
+
+/** @type {any} */
+let game = null;
+
+/** @param {string} id @param {{ id: string, name: string }[]} list @param {'car'|'track'|'len'|'level'} key @param {(item: any) => string} [html] */
+function chooser(id, list, key, html) {
+  const box = $(id);
+  box.innerHTML = '';
+  for (const item of list) {
+    const b = document.createElement('button');
+    if (html) b.innerHTML = html(item); else b.textContent = item.name;
+    b.classList.toggle('sel', cfg[key] === item.id);
+    b.onclick = () => { /** @type {any} */ (cfg)[key] = item.id; menu(); };
+    box.append(b);
+  }
+}
+
+function menu() {
+  chooser('cars', CARS, 'car', (c) => `<i style="background:#${c.color.toString(16).padStart(6, '0')}"></i>${c.name}<small>${c.cv} cv</small>`);
+  chooser('tracks', CIRCUITS, 'track');
+  chooser('lens', LENS, 'len');
+  chooser('levels', LEVELS, 'level');
+  const c = carById(cfg.car);
+  $('carInfo').textContent = `${c.desc} ${c.kg} kg · 0 a 100 em ${String(c.t100).replace('.', ',')} s · máxima ${c.vmax} km/h · 100 a 0 em ${String(c.brake100).replace('.', ',')} m${c.id === 'sandero' ? '' : ' (estimado)'}`;
+  const r = getRecord(recordKey(cfg.car, cfg.track, cfg.len));
+  $('record').textContent = r ? `🏆 Seu recorde aqui: ${fmt(r.time)} (aparece como carro transparente)` : 'Sem recorde nesta combinação ainda.';
+  /** @type {HTMLInputElement} */ ($('help')).checked = cfg.help;
+}
+
+function start() {
+  cfg.help = /** @type {HTMLInputElement} */ ($('help')).checked;
+  try { localStorage.setItem('freada-opcoes', JSON.stringify(cfg)); } catch { /* sem espaço */ }
+  game?.scene.dispose();
+  const C = course(buildCircuit(cfg.track), cfg.len);
+  const level = LEVELS.find((l) => l.id === cfg.level) || LEVELS[0];
+  const me = driver(cfg.car, 'Você', true);
+  const rivals = level.skill.map(([early, lazy], i) => driver(cfg.car, NAMES[i], false, { early: early + Math.random() * 8, lazy: lazy + Math.random() * 6 }));
+  const race = newRace(C, [me, ...rivals], 3 + Math.random());
+  const scene = createScene(canvas, C);
+  scene.resize();
+  const key = recordKey(cfg.car, cfg.track, cfg.len);
+  const rec = getRecord(key);
+  const color = carById(cfg.car).color;
+  const paints = [color, 0xff4b33, 0x2563eb, 0xf59e0b].map((c, i) => (i && c === color ? 0x7c3aed : c));
+  const cars = race.drivers.map((_, i) => scene.car(paints[i]));
+  const tags = race.drivers.map((d, i) => tag(i ? d.name : 'EU', i ? '' : 'me'));
+  const ghost = rec ? { car: scene.car(0x93c5fd, true), tag: tag('RECORDE', 'ghost'), rec } : null;
+  $('tags').replaceChildren(...tags, ...(ghost ? [ghost.tag] : []));
+  $('lights').replaceChildren(...Array.from({ length: 5 }, () => document.createElement('i')));
+  $('lights').hidden = false;
+  game = { race, me, scene, cars, tags, ghost, key, path: [0], sample: 0, lit: 0, acc: 0, last: 0, bannerT: 0, over: 0, line: ideal(C, me.p).points };
+  $('menu').hidden = true; $('end').hidden = true; $('hud').hidden = false;
+  banner('');
+  release();
+  sound.start();
+}
+
+/** @param {string} text @param {string} cls */
+function tag(text, cls) {
+  const el = document.createElement('div');
+  el.className = `tag ${cls}`;
+  el.textContent = text;
+  return el;
+}
+
+/** @param {string} top @param {string} [main] @param {boolean} [good] */
+function banner(top, main = '', good = false) {
+  const el = $('banner');
+  el.replaceChildren();
+  if (top) {
+    el.append(top);
+    const em = document.createElement('em');
+    em.textContent = main;
+    em.className = good ? 'good' : '';
+    el.append(em);
+  }
+  el.classList.toggle('show', !!top);
+  if (game) game.bannerT = 2.8;
+}
+
+/** @param {number} k */
+function cornerNews(k) {
+  const r = game.me.report[k];
+  const lost = `${r.lost >= 0 ? '+' : '−'}${Math.abs(r.lost).toFixed(2).replace('.', ',')} s`;
+  if (r.out) banner(`Curva ${r.n} · escapou`, lost);
+  else if (r.lost < 0.15) banner(`Curva ${r.n}`, `perfeita! ${lost}`, true);
+  else if (r.brakeDiff !== null && r.brakeDiff > 8) banner(`Freou ${Math.round(r.brakeDiff)} m antes`, lost);
+  else if (r.brakeDiff !== null && r.brakeDiff < -8) banner(`Freou ${Math.round(-r.brakeDiff)} m tarde`, lost);
+  else banner(`Curva ${r.n} · acelere antes`, lost);
+}
+
+function events() {
+  const { race, me } = game;
+  for (const e of race.events.splice(0)) {
+    if (e.e === 'go') { sound.go(); $('lights').hidden = true; }
+    if (e.i !== 0) continue;
+    if (e.e === 'jump') banner('Queimou a largada', '+1 s');
+    if (e.e === 'off') { sound.skid(); banner(me.gas ? 'Acelerou cedo demais' : 'Freou tarde demais', 'foi para a grama'); navigator.vibrate?.(200); }
+    if (e.e === 'corner') cornerNews(e.k);
+    if (e.e === 'finish') { game.over = 2.2; sound.stop(); banner('Chegada!', fmt(total(me)), true); }
+  }
+}
+
+function hud() {
+  const { race, me } = game;
+  const C = race.C;
+  $('time').textContent = fmt(total(me));
+  const order = ranking(race);
+  const pos = order.indexOf(me);
+  $('pos').textContent = `${pos + 1}º de ${order.length}`;
+  $('prog').style.width = `${Math.min(100, (me.s / C.finish) * 100)}%`;
+  const rival = order[pos === 0 ? 1 : 0];
+  $('myKmh').textContent = String(Math.round(me.v * 3.6));
+  $('rvKmh').textContent = String(Math.round(rival.v * 3.6));
+  $('rvName').textContent = `${rival.name.toUpperCase()} · ${pos === 0 ? '2º' : '1º'}`;
+  const gap = me.s - rival.s;
+  $('gapM').textContent = `${gap >= 0 ? '+' : '−'}${Math.abs(gap) < 20 ? Math.abs(gap).toFixed(1).replace('.', ',') : Math.round(Math.abs(gap))} m`;
+  const bar = $('gapBar'), w = Math.min(50, Math.abs(gap));
+  bar.style.width = `${w}%`;
+  bar.style.left = `${gap >= 0 ? 50 : 50 - w}%`;
+  bar.style.background = gap >= 0 ? '#c8f31d' : '#ff4b33';
+
+  const k = me.corner, c = C.corners[k], next = $('next');
+  let text = '', now = false, mark = null;
+  if (c && !me.done) {
+    const limit = Math.round(Math.sqrt(me.p.lat * c.radius) * 3.6);
+    const bp = game.line[k];
+    const dist = c.start - me.s;
+    if (dist > 0) text = `${c.side > 0 ? '↱' : '↰'} ${Math.round(dist / 5) * 5} m · ${limit} km/h`;
+    else text = me.s < c.apex ? `segure ${limit} km/h` : 'ACELERE';
+    if (cfg.help && bp >= 0) {
+      if (me.s < bp + 3 * STEP) mark = bp;
+      if (me.s > bp - me.v * 0.25 && me.s < c.start && me.v * 3.6 > limit + 4) { text = 'FREIE!'; now = true; }
+    }
+  }
+  next.textContent = text;
+  next.classList.toggle('now', now);
+  game.scene.mark(mark);
+}
+
+function draw(/** @type {number} */ dt) {
+  const { race, me, scene, cars, tags, ghost } = game;
+  scene.follow(me.s, dt);
+  race.drivers.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
+    const wob = d.off > 0 ? Math.sin(d.off * 22) * 0.2 : 0;
+    const c = race.C.corners[d.corner];
+    // quem escapa sai para o lado de fora da curva
+    const out = d.off > 0 ? Math.sin((d.off / 1.2) * Math.PI) * 6.5 * -(c?.side || 1) : 0;
+    cars[i].place(d.s, LANES[i] + out, d.braking, wob);
+  });
+  if (ghost) ghost.car.place(ghostAt(ghost.rec, race.time), 0, false);
+  scene.render();
+  const put = (/** @type {HTMLElement} */ el, /** @type {any} */ car, /** @type {number} */ s) => {
+    const p = scene.screen(car.group);
+    const near = Math.abs(s - me.s) < 90 && s > me.s - 7;
+    el.hidden = !p.ok || !near;
+    el.style.left = `${p.x}px`; el.style.top = `${p.y}px`;
+  };
+  race.drivers.forEach((/** @type {any} */ d, /** @type {number} */ i) => put(tags[i], cars[i], d.s));
+  if (ghost) put(ghost.tag, ghost.car, ghostAt(ghost.rec, race.time));
+}
+
+function frame(/** @type {number} */ now) {
+  requestAnimationFrame(frame);
+  if (!game || !$('menu').hidden || !$('end').hidden) return;
+  const dt = Math.min(0.1, (now - (game.last || now)) / 1000);
+  game.last = now;
+  const { race, me } = game;
+  game.acc += dt;
+  while (game.acc >= DT) {
+    game.acc -= DT;
+    step(race);
+    if (race.lights <= 0 && !me.done) {
+      game.sample += DT;
+      if (game.sample >= 0.2) { game.sample -= 0.2; game.path.push(me.s); }
+    }
+    events();
+  }
+  // as cinco luzes acendem uma a uma e apagam juntas
+  if (race.lights > 0) {
+    const lit = Math.min(5, Math.max(0, Math.floor((3.2 - race.lights) / 0.5) + 1));
+    if (lit > game.lit) { game.lit = lit; sound.light(); }
+    [...$('lights').children].forEach((el, i) => el.classList.toggle('on', i < lit));
+  }
+  sound.motor(me.done ? 0 : me.v * 3.6, me.gas);
+  if (game.bannerT > 0 && (game.bannerT -= dt) <= 0) $('banner').classList.remove('show');
+  hud();
+  draw(dt);
+  if (me.done && (game.over -= dt) <= 0) finish();
+}
+
+function finish() {
+  const { race, me } = game;
+  // quem ainda não chegou termina em seguida, para a classificação sair completa
+  let guard = 0;
+  while (!race.over && guard++ < 60 * 900) step(race);
+  sound.stop();
+  game.path.push(race.C.finish);
+  const isRecord = saveRecord(game.key, total(me), game.path);
+  const order = ranking(race);
+  const pos = order.indexOf(me) + 1;
+  $('endTitle').textContent = pos === 1 ? '🏆 Você venceu!' : `${pos}º lugar`;
+  $('endSub').textContent = `Seu tempo: ${fmt(total(me))}${me.penalty ? ` (com +${me.penalty} s de largada queimada)` : ''} · volta perfeita: ${fmt(race.ideals[0].t[race.ideals[0].t.length - 1])}${isRecord ? ' · NOVO RECORDE!' : ''}`;
+  $('rank').replaceChildren(...order.map((d, i) => {
+    const li = document.createElement('li');
+    li.className = d === me ? 'me' : '';
+    const a = document.createElement('span'), b = document.createElement('b');
+    a.textContent = `${i + 1}º ${d.name}`;
+    b.textContent = i ? `+${fmt(total(d) - total(order[0]))}` : fmt(total(d));
+    li.append(a, b);
+    return li;
+  }));
+  $('corners').innerHTML = '<tr><th>Curva</th><th>Freada</th><th>Perdeu</th></tr>' + me.report.map((r) => {
+    const brake = r.out ? 'escapou' : r.brakeDiff === null ? '—' : Math.abs(r.brakeDiff) <= 8 ? 'no ponto' : `${Math.round(Math.abs(r.brakeDiff))} m ${r.brakeDiff > 0 ? 'antes' : 'tarde'}`;
+    return `<tr><td>${r.n}</td><td>${brake}</td><td class="${r.lost < 0.15 ? 'ok' : r.lost > 0.6 ? 'bad' : ''}">${r.lost.toFixed(2).replace('.', ',')} s</td></tr>`;
+  }).join('');
+  $('hud').hidden = true; $('end').hidden = false; $('tags').replaceChildren();
+}
+
+function quit() {
+  sound.stop();
+  $('hud').hidden = true; $('end').hidden = true; $('menu').hidden = false; $('tags').replaceChildren();
+  menu();
+}
+
+// ---- pedais: dá para segurar os dois; soltar fora do botão também solta ----
+/** @type {Record<'gas'|'brake', Set<string>>} */
+const held = { gas: new Set(), brake: new Set() };
+function sync() {
+  for (const k of /** @type {const} */ (['gas', 'brake'])) {
+    $(k).classList.toggle('on', held[k].size > 0);
+    if (game) game.me[k] = held[k].size > 0;
+  }
+}
+function release() { held.gas.clear(); held.brake.clear(); sync(); }
+for (const k of /** @type {const} */ (['gas', 'brake'])) {
+  const el = $(k);
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); held[k].add(`p${e.pointerId}`); sync(); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    el.addEventListener(type, (e) => { held[k].delete(`p${/** @type {PointerEvent} */ (e).pointerId}`); sync(); });
+  }
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+const KEYS = /** @type {Record<string, 'gas'|'brake'>} */ ({ ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'brake' });
+window.addEventListener('keydown', (e) => {
+  const k = KEYS[e.code];
+  if (!k || $('hud').hidden) return;
+  e.preventDefault(); held[k].add(e.code); sync();
+});
+window.addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) { held[k].delete(e.code); sync(); } });
+window.addEventListener('blur', release);
+window.addEventListener('resize', () => game?.scene.resize());
+
+$('start').onclick = start;
+$('again').onclick = start;
+$('toMenu').onclick = quit;
+$('quit').onclick = quit;
+$('mute').onclick = () => { $('mute').textContent = sound.toggle() ? '🔊' : '🔇'; };
+
+menu();
+requestAnimationFrame(frame);
