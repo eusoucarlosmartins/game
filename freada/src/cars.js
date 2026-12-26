@@ -20,6 +20,9 @@ export const G = 9.81;
 const CRR = 0.013;
 const TRACTION = 0.55 * G; // limite de aderência na arrancada (tração dianteira)
 
+export const SHIFT = 0.22; // segundos sem força a cada troca de marcha
+const RATIOS = [0.3, 0.5, 0.72, 0.94, 1.12]; // velocidade no fim de cada marcha (fração da máxima)
+
 /**
  * Ajusta o motor e o arrasto para o carro bater o 0-100 e a máxima da ficha.
  * @param {Car} car
@@ -30,9 +33,9 @@ export function physics(car) {
     const power = P * eff;
     // na máxima, potência = arrasto do ar + rolagem
     const drag = Math.max(0.05, (power / vmax - CRR * car.kg * G) / (vmax * vmax));
-    return { power, drag, car, brake: (100 / 3.6) ** 2 / (2 * car.brake100), lat: car.latG * G };
+    return { power, drag, car, brake: (100 / 3.6) ** 2 / (2 * car.brake100), lat: car.latG * G, tops: RATIOS.map((r) => r * vmax) };
   };
-  let lo = 0.3, hi = 1.3;
+  let lo = 0.3, hi = 1.6;
   for (let i = 0; i < 30; i++) {
     const mid = (lo + hi) / 2;
     if (zeroTo100(build(mid)) > car.t100) lo = mid; else hi = mid;
@@ -41,15 +44,44 @@ export function physics(car) {
 }
 /** @typedef {ReturnType<typeof physics>} Phys */
 
+/**
+ * Marcha (1 a 5): sobe perto do corte de giro e só reduz bem abaixo dele, para
+ * não ficar trocando sem parar. @param {Phys} p @param {number} v @param {number} [cur] marcha atual
+ */
+export function gearFor(p, v, cur = 1) {
+  let g = cur;
+  while (g < 5 && v > p.tops[g - 1] * 0.97) g++;
+  while (g > 1 && v < p.tops[g - 2] * 0.82) g--;
+  return g;
+}
+
+/** Giro do motor, de 0 a 1 (1 = corte). @param {Phys} p @param {number} v @param {number} [gear] */
+export const revs = (p, v, gear = gearFor(p, v)) => Math.max(0.14, Math.min(1, v / p.tops[gear - 1]));
+
+/** Força do motor conforme o giro: fraco em baixa, cheio no meio, cai um pouco no corte. */
+const band = (/** @type {number} */ r) => (r < 0.55 ? 0.55 + 0.82 * r : r > 0.9 ? 1 - (r - 0.9) * 1.2 : 1);
+
+/** Empurrão do motor com o pé no fundo (m/s²), sem descontar o ar. @param {Phys} p @param {number} v */
+export const drive = (p, v) => Math.min(TRACTION, (p.power * band(revs(p, v))) / (p.car.kg * Math.max(v, 1)));
+
 /** Aceleração com o pé no fundo, na velocidade v (m/s). @param {Phys} p @param {number} v */
-export const accel = (p, v) => Math.min(TRACTION, p.power / (p.car.kg * Math.max(v, 1))) - resist(p, v);
+export const accel = (p, v) => drive(p, v) - resist(p, v);
 
 /** Perda por ar e rolagem. @param {Phys} p @param {number} v */
 export const resist = (p, v) => (p.drag * v * v) / p.car.kg + (v > 0 ? CRR * G : 0);
 
+/** Freio-motor ao tirar o pé (mais forte nas marchas baixas). @param {number} gear */
+export const engineBrake = (gear) => 0.95 - 0.13 * gear;
+
 /** @param {Phys} p */
 export function zeroTo100(p) {
-  let v = 0, t = 0;
-  while (v < 100 / 3.6 && t < 60) { v += accel(p, v) * 0.02; t += 0.02; }
+  let v = 0, t = 0, gear = 1, cut = 0;
+  while (v < 100 / 3.6 && t < 60) {
+    const g = gearFor(p, v, gear);
+    if (g > gear) cut = SHIFT;
+    gear = g;
+    v += (cut > 0 ? -resist(p, v) : accel(p, v)) * 0.01;
+    cut -= 0.01; t += 0.01;
+  }
   return t;
 }

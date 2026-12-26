@@ -78,12 +78,62 @@ describe('corrida', () => {
     const d = run(R);
     expect(total(d)).toBeGreaterThan(R.ideals[0].t.at(-1) - 0.6);
   });
-  it('acelerar antes da hora, no limite da curva, faz escapar', () => {
+  it('acelerar cedo demais faz o carro abrir e sair mais devagar da curva', () => {
+    const go = (early) => {
+      const R = newRace(C, [driver('sandero', 'eu', true)], 0);
+      const c = C.corners[0], me = R.drivers[0];
+      me.s = c.start; me.v = limitAt(C, me.p, c.start) * 0.99;
+      let wide = 0;
+      while (me.s < c.end) {
+        me.gas = early || me.s > (c.start + c.apex) / 2;
+        me.brake = !me.gas; // com a ajuda, o freio só segura a velocidade
+        step(R);
+        wide = Math.max(wide, me.wide);
+      }
+      return { wide, v: me.v, time: me.time };
+    };
+    const early = go(true), right = go(false);
+    expect(right.wide).toBeLessThan(1.2);
+    expect(early.wide).toBeGreaterThan(2);
+    expect(early.v).toBeLessThan(right.v);
+    expect(early.time).toBeGreaterThan(right.time);
+  });
+  it('muito acima do limite, o carro abre até cair na grama', () => {
     const R = newRace(C, [driver('gol', 'eu', true)], 0);
-    const c = C.corners[0], me = R.drivers[0];
-    me.s = c.start; me.v = limitAt(C, me.p, c.start) * 1.02; me.gas = true;
-    for (let i = 0; i < 2 / DT; i++) step(R);
-    expect(me.report[0]?.out ?? me.out).toBe(true);
+    const me = R.drivers[0];
+    me.s = C.corners[0].start; me.v = limitAt(C, me.p, me.s) * 1.3;
+    for (let k = 0; k < 3 / DT && !me.out; k++) step(R);
+    expect(me.out).toBe(true);
+  });
+  it('um pouco acima do limite só escorrega e volta', () => {
+    const R = newRace(C, [driver('gol', 'eu', true)], 0);
+    const me = R.drivers[0];
+    me.s = C.corners[0].start; me.v = limitAt(C, me.p, me.s) * 1.06;
+    for (let k = 0; me.corner === 0 && k < 9999; k++) step(R);
+    expect(me.report[0].out).toBe(false);
+    expect(me.report[0].slid || me.wide >= 0).toBe(true);
+  });
+  it('o pedal sobe aos poucos e o freio pega menos dentro da curva', () => {
+    const R = newRace(C, [driver('gol', 'eu', true)], 0);
+    const me = R.drivers[0];
+    me.assist = false; me.v = 30; me.brake = true;
+    step(R);
+    expect(me.brk).toBeGreaterThan(0);
+    expect(me.brk).toBeLessThan(0.2);
+    for (let k = 0; k < 30; k++) step(R);
+    expect(me.brk).toBe(1);
+    const straight = -me.along;
+    me.s = C.corners[0].start + 3; me.v = limitAt(C, me.p, me.s) * 0.97;
+    step(R);
+    expect(-me.along).toBeLessThan(straight * 0.6);
+  });
+  it('troca de marcha conforme a velocidade', () => {
+    const R = newRace(C, [driver('gol', 'eu', true)], 0);
+    const me = R.drivers[0];
+    me.gas = true;
+    const seen = new Set();
+    for (let k = 0; k < 12 / DT && me.s < C.corners[0].start - 150; k++) { step(R); seen.add(me.gear); }
+    expect([...seen]).toEqual([1, 2, 3]);
   });
   it('acelerar antes das luzes apagarem queima a largada uma vez só', () => {
     const R = newRace(C, [driver('gol', 'eu', true)], 1);

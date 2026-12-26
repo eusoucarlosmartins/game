@@ -248,13 +248,13 @@ export function createScene(canvas, course) {
     const lean = { roll: 0, pitch: 0 };
     return {
       group: g,
-      /** @param {number} s @param {number} lane @param {boolean} braking @param {number} [wobble] */
-      place(s, lane, braking, wobble = 0) {
+      /** @param {number} s @param {number} lane @param {boolean} braking @param {number} [wobble] @param {number} [pitch] */
+      place(s, lane, braking, wobble = 0, pitch = 0) {
         // carroceria: mergulha na freada e inclina na curva, voltando suave
         let turn = T.pose(s + 6).a - T.pose(s - 6).a;
         turn = Math.atan2(Math.sin(turn), Math.cos(turn));
         lean.roll += (Math.max(-0.09, Math.min(0.09, -turn * 0.22)) - lean.roll) * 0.12;
-        lean.pitch += ((braking ? -0.04 : 0) - lean.pitch) * 0.12;
+        lean.pitch += (pitch - lean.pitch) * 0.12;
         const p = side(s, lane);
         g.position.set(p.x, 0, p.z);
         g.rotation.set(lean.roll, -p.a + wobble - turn * 0.12, lean.pitch, 'YXZ');
@@ -263,7 +263,7 @@ export function createScene(canvas, course) {
     };
   }
 
-  const cam = { a: T.pose(0).a };
+  const cam = { a: T.pose(0).a, pull: 0, fov: 60 };
   const v = new THREE.Vector3();
   return {
     car,
@@ -275,15 +275,22 @@ export function createScene(canvas, course) {
       marker.position.set(p.x, 0.045, p.z);
       marker.rotation.y = -p.a;
     },
-    /** câmera atrás e acima do carro do jogador @param {number} s @param {number} dt */
-    follow(s, dt) {
-      const p = side(s, LANES[0] * 0.45);
+    /**
+     * Câmera atrás e acima do carro do jogador: afasta na aceleração, chega
+     * perto na freada, abre o campo de visão com a velocidade e treme um pouco.
+     * @param {number} s @param {number} dt @param {number} [lane] @param {number} [speed] @param {number} [along] @param {number} [shake]
+     */
+    follow(s, dt, lane = LANES[0], speed = 0, along = 0, shake = 0) {
+      const p = side(s, lane * 0.6);
+      cam.pull += (Math.max(-1.3, Math.min(1.1, along * 0.2)) - cam.pull) * (1 - Math.exp(-dt * 3));
+      camera.fov = cam.fov + Math.min(12, speed * 0.2);
+      camera.updateProjectionMatrix();
       let d = p.a - cam.a;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       cam.a += d * (1 - Math.exp(-dt * 4.5));
       const fx = Math.cos(cam.a), fz = Math.sin(cam.a);
       const tall = camera.aspect < 1;
-      const back = tall ? 8.8 : 9, up = tall ? 6.2 : 5, ahead = tall ? 9 : 8;
+      const back = (tall ? 8.8 : 9) + cam.pull, up = (tall ? 6.2 : 5) + (Math.random() - 0.5) * shake, ahead = tall ? 9 : 8;
       camera.position.set(p.x - fx * back, up, p.z - fz * back);
       camera.lookAt(p.x + fx * ahead, tall ? -0.5 : 0.5, p.z + fz * ahead);
     },
@@ -291,7 +298,7 @@ export function createScene(canvas, course) {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      camera.fov = camera.aspect < 1 ? 68 : 58;
+      cam.fov = camera.fov = camera.aspect < 1 ? 64 : 55;
       // o painel e os pedais ocupam a parte de baixo: sobe a imagem
       camera.setViewOffset(w, h, 0, h * (camera.aspect < 1 ? 0.1 : 0.05), w, h);
     },

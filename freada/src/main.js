@@ -1,7 +1,7 @@
 // main.js — menu, pedais, painel e o laço do jogo.
 import { CARS } from './cars.js';
 import { CIRCUITS, buildCircuit, STEP } from './track.js';
-import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, targetSpeed, DT } from './sim.js';
+import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, targetSpeed, lineAt, DT } from './sim.js';
 import { createScene, LANES } from './scene.js';
 import { createSound } from './sound.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
@@ -18,8 +18,8 @@ const LEVELS = [
 const NAMES = ['Tião', 'Nanda', 'Juca'];
 const LENS = [{ id: 'trecho', name: '3 curvas' }, { id: 'volta', name: 'Volta inteira' }];
 
-/** @type {{ car: string, track: string, len: 'trecho' | 'volta', level: string, help: boolean }} */
-const cfg = { car: 'gol', track: 'interlagos', len: 'trecho', level: 'facil', help: true };
+/** @type {{ car: string, track: string, len: 'trecho' | 'volta', level: string, help: boolean, assist: boolean }} */
+const cfg = { car: 'gol', track: 'interlagos', len: 'trecho', level: 'facil', help: true, assist: true };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('freada-opcoes') || '{}')); } catch { /* opções padrão */ }
 
 /** @type {any} */
@@ -48,15 +48,18 @@ function menu() {
   const r = getRecord(recordKey(cfg.car, cfg.track, cfg.len));
   $('record').textContent = r ? `🏆 Seu recorde aqui: ${fmt(r.time)} (aparece como carro transparente)` : 'Sem recorde nesta combinação ainda.';
   /** @type {HTMLInputElement} */ ($('help')).checked = cfg.help;
+  /** @type {HTMLInputElement} */ ($('assist')).checked = cfg.assist;
 }
 
 function start() {
   cfg.help = /** @type {HTMLInputElement} */ ($('help')).checked;
+  cfg.assist = /** @type {HTMLInputElement} */ ($('assist')).checked;
   try { localStorage.setItem('freada-opcoes', JSON.stringify(cfg)); } catch { /* sem espaço */ }
   game?.scene.dispose();
   const C = course(buildCircuit(cfg.track), cfg.len);
   const level = LEVELS.find((l) => l.id === cfg.level) || LEVELS[0];
   const me = driver(cfg.car, 'Você', true);
+  me.assist = cfg.assist;
   const rivals = level.skill.map(([early, lazy], i) => driver(cfg.car, NAMES[i], false, { early: early + Math.random() * 8, lazy: lazy + Math.random() * 6 }));
   const race = newRace(C, [me, ...rivals], 3 + Math.random());
   const scene = createScene(canvas, C);
@@ -106,7 +109,8 @@ function cornerNews(k) {
   const r = game.me.report[k];
   const lost = `${r.lost >= 0 ? '+' : '−'}${Math.abs(r.lost).toFixed(2).replace('.', ',')} s`;
   if (r.out) banner(`Curva ${r.n} · escapou`, lost);
-  else if (r.lost < 0.15) banner(`Curva ${r.n}`, `perfeita! ${lost}`, true);
+  else if (r.slid) banner(`Curva ${r.n} · escorregou`, lost);
+  else if (r.lost < 0.3) banner(`Curva ${r.n}`, `perfeita! ${lost}`, true);
   else if (r.brakeDiff !== null && r.brakeDiff > 8) banner(`Freou ${Math.round(r.brakeDiff)} m antes`, lost);
   else if (r.brakeDiff !== null && r.brakeDiff < -8) banner(`Freou ${Math.round(-r.brakeDiff)} m tarde`, lost);
   else banner(`Curva ${r.n} · acelere antes`, lost);
@@ -118,7 +122,8 @@ function events() {
     if (e.e === 'go') { sound.go(); $('lights').hidden = true; }
     if (e.i !== 0) continue;
     if (e.e === 'jump') banner('Queimou a largada', '+1 s');
-    if (e.e === 'off') { sound.skid(); banner(me.gas ? 'Acelerou cedo demais' : 'Freou tarde demais', 'foi para a grama'); navigator.vibrate?.(200); }
+    if (e.e === 'slide') navigator.vibrate?.(60);
+    if (e.e === 'off') { sound.skid(); banner(me.hot ? 'Freou tarde demais' : 'Acelerou cedo demais', 'foi para a grama'); navigator.vibrate?.(200); }
     if (e.e === 'corner') cornerNews(e.k);
     if (e.e === 'finish') { game.over = 2.2; sound.stop(); banner('Chegada!', fmt(total(me)), true); }
   }
@@ -143,6 +148,13 @@ function hud() {
   bar.style.left = `${gap >= 0 ? 50 : 50 - w}%`;
   bar.style.background = gap >= 0 ? '#c8f31d' : '#ff4b33';
 
+  $('gear').textContent = `${me.gear}ª`;
+  $('rpm').style.width = `${me.rpm * 100}%`;
+  const grip = $('grip');
+  grip.style.width = `${Math.min(100, (me.grip / 1.15) * 100)}%`;
+  grip.style.background = me.grip > 1.04 ? '#ff4b33' : me.grip > 0.85 ? '#facc15' : '#c8f31d';
+  $('gas').style.setProperty('--p', `${me.thr * 100}%`);
+  $('brake').style.setProperty('--p', `${me.brk * 100}%`);
   cue();
 }
 
@@ -157,11 +169,12 @@ function cue() {
     const kmh = me.v * 3.6, bp = game.line[k], dist = c.start - me.s;
     const fast = me.v > targetSpeed(C, me) + 1;
     let state = '', title = '', sub = '';
-    if (dist <= 0 && me.s >= c.apex) { state = 'go'; title = 'ACELERE!'; sub = 'a curva está abrindo'; }
+    if (me.wide > 0.5 && me.off <= 0) { state = 'stop'; title = 'ESCORREGANDO!'; sub = 'alivie o pé até o carro voltar'; }
+    else if (dist <= 0 && me.s >= c.apex) { state = 'go'; title = 'ACELERE!'; sub = 'a curva está abrindo'; }
     else if (fast && (dist <= 0 || (bp >= 0 && me.s > bp - me.v * 0.3))) {
       state = 'stop'; title = 'FREIE!'; sub = `reduza até ${limit} km/h`;
     } else if (!fast && (dist <= 0 || me.brake)) {
-      state = 'ok'; title = `✓ MANTENHA ${limit}`; sub = dist > 0 ? `solte o freio · faltam ${Math.round(dist)} m` : 'espere o meio da curva para acelerar';
+      state = 'ok'; title = `✓ MANTENHA ${limit}`; sub = dist > 0 ? `já pode soltar o freio · faltam ${Math.round(dist)} m` : 'espere o meio da curva para acelerar';
     } else {
       title = `CURVA ${c.side > 0 ? '↱' : '↰'} em ${Math.max(0, Math.round(dist / 5) * 5)} m`;
       sub = kmh > limit ? `entre a ${limit} km/h` : `pode acelerar até a linha verde`;
@@ -180,13 +193,14 @@ function draw(/** @type {number} */ dt) {
   const { race, me, scene, cars, tags, ghost } = game;
   // entre um passo e outro da física, avança um tiquinho: movimento sem trancos
   const at = (/** @type {any} */ d) => d.s + (race.lights <= 0 ? d.v * game.acc : 0);
-  scene.follow(at(me), dt);
+  /** afastamento do carro: faixa + traçado de corrida + o quanto abriu */
+  const lane = (/** @type {any} */ d, /** @type {number} */ i) => LANES[i] * 0.7 + lineAt(race.C, d.corner, d.s)
+    + d.wideSide * (d.wide + (d.off > 0 ? Math.sin((d.off / 1.6) * Math.PI) * 2.5 : 0));
+  scene.follow(at(me), dt, lane(me, 0), me.v, me.along, (me.v / 55) * 0.05 + (me.wide > 0.3 ? 0.14 : 0));
   race.drivers.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
     const wob = d.off > 0 ? Math.sin(d.off * 22) * 0.2 : 0;
-    const c = race.C.corners[d.corner];
-    // quem escapa sai para o lado de fora da curva
-    const out = d.off > 0 ? Math.sin((d.off / 1.2) * Math.PI) * 6.5 * -(c?.side || 1) : 0;
-    cars[i].place(at(d), LANES[i] + out, d.braking, wob);
+    const slide = d.off > 0 ? 0 : -d.wideSide * Math.min(0.22, d.wide * 0.06); // escorregando, o carro aponta para dentro
+    cars[i].place(at(d), lane(d, i), d.braking, wob + slide, Math.max(-0.05, Math.min(0.03, d.along * 0.006)));
   });
   if (ghost) ghost.car.place(ghostAt(ghost.rec, race.time), 0, false);
   scene.render();
@@ -222,7 +236,7 @@ function frame(/** @type {number} */ now) {
     if (lit > game.lit) { game.lit = lit; sound.light(); }
     [...$('lights').children].forEach((el, i) => el.classList.toggle('on', i < lit));
   }
-  sound.motor(me.done ? 0 : me.v * 3.6, me.gas);
+  sound.motor(me.rpm, me.done ? 0 : me.thr, me.off > 0 ? 0 : Math.min(1, me.wide / 2));
   if (game.bannerT > 0 && (game.bannerT -= dt) <= 0) $('banner').classList.remove('show');
   hud();
   draw(dt);
@@ -251,8 +265,8 @@ function finish() {
     return li;
   }));
   $('corners').innerHTML = '<tr><th>Curva</th><th>Freada</th><th>Perdeu</th></tr>' + me.report.map((r) => {
-    const brake = r.out ? 'escapou' : r.brakeDiff === null ? '—' : Math.abs(r.brakeDiff) <= 8 ? 'no ponto' : `${Math.round(Math.abs(r.brakeDiff))} m ${r.brakeDiff > 0 ? 'antes' : 'tarde'}`;
-    return `<tr><td>${r.n}</td><td>${brake}</td><td class="${r.lost < 0.15 ? 'ok' : r.lost > 0.6 ? 'bad' : ''}">${r.lost.toFixed(2).replace('.', ',')} s</td></tr>`;
+    const brake = r.out ? 'escapou' : r.slid ? 'escorregou' : r.brakeDiff === null ? '—' : Math.abs(r.brakeDiff) <= 8 ? 'no ponto' : `${Math.round(Math.abs(r.brakeDiff))} m ${r.brakeDiff > 0 ? 'antes' : 'tarde'}`;
+    return `<tr><td>${r.n}</td><td>${brake}</td><td class="${r.lost < 0.3 ? 'ok' : r.lost > 0.6 ? 'bad' : ''}">${r.lost.toFixed(2).replace('.', ',')} s</td></tr>`;
   }).join('');
   $('hud').hidden = true; $('end').hidden = false; $('tags').replaceChildren();
 }

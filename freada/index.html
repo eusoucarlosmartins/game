@@ -28,6 +28,7 @@
     <h2>Adversários</h2>
     <div id="levels" class="chips"></div>
     <label class="check"><input type="checkbox" id="help" checked /> Mostrar onde frear (linha verde)</label>
+    <label class="check"><input type="checkbox" id="assist" checked /> Freio com ajuda (segura a velocidade da curva)</label>
     <p id="record" class="info"></p>
     <button id="start" class="big">LARGAR 🏁</button>
     <details>
@@ -35,7 +36,8 @@
       <ul>
         <li><b>Largada:</b> quando as luzes apagarem, segure ACELERA. Antes disso, queima a largada (+1 s).</li>
         <li><b>Freada:</b> segure FREIO antes da curva. O carro reduz até a velocidade da placa e mantém nela. Cedo demais perde tempo; tarde demais escapa para a grama.</li>
-        <li><b>Saída:</b> volte a acelerar no meio da curva. Cedo demais também escapa.</li>
+        <li><b>Saída:</b> volte a acelerar no meio da curva. Cedo demais o carro escorrega para fora e perde velocidade; se abrir demais, cai na grama.</li>
+        <li><b>Pneu:</b> a barra PNEU mostra quanto da aderência está em uso. Freie em linha reta: dentro da curva o freio pega menos.</li>
         <li>No computador: seta ↑ acelera, seta ↓ ou espaço freia.</li>
         <li>Dados dos carros aproximados, de fichas e testes publicados. A frenagem só é oficial no Sandero RS; nos outros é estimada.</li>
       </ul>
@@ -56,6 +58,10 @@
     <div id="lights" hidden></div>
     <div id="banner"></div>
     <div id="dash">
+      <div class="tech">
+        <b id="gear">1ª</b><div class="meter rpm"><i id="rpm"></i></div>
+        <small>PNEU</small><div class="meter"><i id="grip"></i></div>
+      </div>
       <div class="spd me"><b id="myKmh">0</b><small>EU · KM/H</small></div>
       <div class="spd rival"><b id="rvKmh">0</b><small id="rvName">RIVAL</small></div>
       <div class="gap"><small>DIFERENÇA</small><b id="gapM">0 m</b><div class="bar"><i id="gapBar"></i></div></div>

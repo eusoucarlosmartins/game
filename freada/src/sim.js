@@ -1,11 +1,22 @@
 // sim.js — a corrida: cada carro só tem dois pedais. A curva é automática, mas
 // quem chega rápido demais (freou tarde ou acelerou cedo) escapa da pista.
-import { accel, resist, physics, CARS } from './cars.js';
+import { accel, drive, resist, physics, gearFor, revs, engineBrake, SHIFT, CARS } from './cars.js';
 import { STEP } from './track.js';
 
 export const DT = 1 / 60;
-const OFF_KEEP = 0.55; // velocidade que sobra depois de escapar
-const TOL = 1.08; // passou 8% do limite: escapa
+export const WIDE_MAX = 4.5; // metros que o carro pode abrir antes de cair na grama
+const OFF_TIME = 1.6;
+
+/**
+ * Aderência que sobra para frear ou acelerar quando o pneu já está ocupado
+ * fazendo a curva (círculo de aderência). @param {number} v @param {number} lim @param {number} floor
+ */
+export function gripLeft(v, lim, floor) {
+  if (lim === Infinity) return 1;
+  const lat = Math.min(1, (v / lim) ** 2);
+  return Math.max(floor, Math.sqrt(1 - lat * lat));
+}
+const BRAKE_FLOOR = 0.4, GAS_FLOOR = 0.75;
 
 /** @typedef {import('./track.js').Circuit} Circuit */
 /** @typedef {import('./cars.js').Phys} Phys */
@@ -53,12 +64,12 @@ export function ideal(C, p) {
   const cap = Array.from({ length: n }, (_, i) => limitAt(C, p, i * STEP));
   const back = cap.slice();
   for (let i = n - 2; i >= 0; i--) {
-    back[i] = Math.min(cap[i], Math.sqrt(back[i + 1] ** 2 + 2 * (p.brake + resist(p, back[i + 1])) * STEP));
+    back[i] = Math.min(cap[i], Math.sqrt(back[i + 1] ** 2 + 2 * (p.brake * gripLeft(back[i + 1], cap[i + 1], BRAKE_FLOOR) + resist(p, back[i + 1])) * STEP));
   }
   const v = [0], t = [0], brake = [false];
   for (let i = 1; i < n; i++) {
     const u = v[i - 1];
-    const gas = Math.sqrt(u * u + 2 * Math.max(0, accel(p, u)) * STEP);
+    const gas = Math.sqrt(u * u + 2 * Math.max(0, drive(p, u) * gripLeft(u, cap[i - 1], GAS_FLOOR) - resist(p, u)) * STEP);
     v[i] = Math.min(gas, back[i]);
     brake[i] = back[i] < gas - 0.3 && back[i] < u;
     t[i] = t[i - 1] + STEP / Math.max(1, (u + v[i]) / 2);
@@ -91,9 +102,15 @@ export function driver(carId, name, human = false, skill) {
     p: physics(carById(carId)), name, human, skill: skill || { early: 20, lazy: 10 },
     s: 0, v: 0, gas: false, brake: false, time: 0, done: false,
     off: 0, // segundos ainda na grama
-    slip: 0, penalty: 0, jumped: false, braking: false,
+    penalty: 0, jumped: false, braking: false,
+    assist: true, // freio para de reduzir na velocidade da curva
+    thr: 0, brk: 0, // quanto cada pedal já está apertado (0 a 1)
+    gear: 1, shift: 0, rpm: 0.14,
+    wide: 0, wideSide: 1, slid: false, // quanto abriu na curva (m) e para que lado
+    hot: false, // entrou na curva acima do limite (freou tarde)
+    grip: 0, along: 0, // uso do pneu (1 = limite) e aceleração do momento (m/s²)
     corner: 0, mark: 0, brakeAt: -1, early: 0,
-    /** @type {{ n: number, lost: number, brakeDiff: number | null, out: boolean }[]} */
+    /** @type {{ n: number, lost: number, brakeDiff: number | null, out: boolean, slid: boolean }[]} */
     report: [],
     out: false,
   };
@@ -119,7 +136,7 @@ export function botPedals(R, d) {
     const c = C.corners[k];
     const lim = Math.sqrt(d.p.lat * c.radius) * 0.99;
     if (d.s <= c.apex) {
-      const dist = Math.max(0, c.start - d.skill.early - d.s);
+      const dist = Math.max(0, c.start - d.skill.early - d.s - d.v * 0.3);
       const need = (d.v * d.v - lim * lim) / (2 * (d.p.brake + resist(d.p, (d.v + lim) / 2)));
       if (d.v > lim && need >= dist - d.v * DT) brake = true;
       if (d.s >= c.start - d.skill.early && d.v > lim * 0.985) gas = false;
@@ -128,59 +145,122 @@ export function botPedals(R, d) {
   const c = C.corners[d.corner];
   if (c && d.s > c.start && d.s < c.apex + d.skill.lazy && d.v > Math.sqrt(d.p.lat * c.radius) * 0.95) gas = false;
   d.brake = brake;
-  d.gas = gas && !brake && d.v < limitAt(C, d.p, d.s) * 0.995;
+  d.gas = gas && !brake && d.v < limitAt(C, d.p, d.s) * 0.985;
 }
+
+/** @param {number} x @param {number} to @param {number} up @param {number} down */
+const toward = (x, to, up, down) => (to > x ? Math.min(to, x + up) : Math.max(to, x - down));
 
 /** @param {Race} R @param {Driver} d @param {number} i */
 function move(R, d, i) {
   const { C } = R;
-  if (d.done) { d.v = Math.max(0, d.v - 6 * DT); d.s += d.v * DT; return; }
+  if (d.done) { d.v = Math.max(0, d.v - 6 * DT); d.s += d.v * DT; d.thr = 0; d.along = -6; d.wide = Math.max(0, d.wide - 2 * DT); return; }
   if (R.lights > 0) {
     if (d.gas && !d.jumped) { d.jumped = true; d.penalty += 1; R.events.push({ e: 'jump', i }); }
+    d.rpm = toward(d.rpm, d.gas ? 0.8 : 0.14, DT * 3, DT * 2);
     return;
   }
   d.time += DT;
-  d.braking = d.brake && d.v > targetSpeed(C, d) + 0.3;
-  if (d.off > 0) { // na grama: só rola devagar até voltar
+  // pedais: a força sobe aos poucos, como num pé de verdade
+  d.thr = toward(d.thr, d.gas && !d.brake ? 1 : 0, DT / 0.2, DT / 0.1);
+  d.brk = toward(d.brk, d.brake ? 1 : 0, DT / 0.25, DT / 0.12);
+  const gear = gearFor(d.p, d.v, d.gear);
+  if (gear > d.gear) d.shift = SHIFT;
+  d.gear = gear;
+  d.shift -= DT;
+  d.rpm = revs(d.p, d.v, gear);
+
+  const lim = limitAt(C, d.p, d.s), v0 = d.v;
+  const c = C.corners[d.corner];
+  if (lim !== Infinity && c) {
+    d.wideSide = -c.side;
+    if (d.s < c.start + 6 && d.v > lim * 1.03) d.hot = true;
+  }
+  let over = 0, push = 0;
+  if (d.off > 0) { // na grama: freia sozinho e volta
     d.off -= DT;
-    d.v = Math.max(8, d.v - 3 * DT);
+    d.v = Math.max(9, d.v - 5 * DT);
+    d.grip = 1.3;
+    if (d.off <= 0) d.wide = WIDE_MAX * 0.8;
   } else {
-    let a = -resist(d.p, d.v);
-    const floor = targetSpeed(C, d);
-    if (d.brake) a = d.v > floor ? a - d.p.brake : 0;
-    else if (d.gas) a = accel(d.p, d.v);
+    const floor = d.assist ? targetSpeed(C, d) : 0;
+    let a = -resist(d.p, d.v) - (d.v > 3 ? engineBrake(gear) * (1 - d.thr) : 0);
+    let long = 0;
+    const holding = d.brake && d.assist && d.v <= floor;
+    if (holding) a = 0;
+    else if (d.brk > 0) {
+      const f = d.p.brake * d.brk * gripLeft(d.v, lim, BRAKE_FLOOR);
+      a -= f; long = f / d.p.brake;
+    }
+    if (d.thr > 0 && d.shift <= 0) {
+      const want = drive(d.p, d.v) * d.thr;
+      a += want * gripLeft(d.v, lim, GAS_FLOOR);
+      long = want / d.p.lat;
+      if (lim !== Infinity) push = Math.max(0, Math.hypot((d.v / lim) ** 2, long) - 1);
+    }
+    if (lim !== Infinity) {
+      // pneu que já está escorregando segura menos: só volta depois de perder velocidade
+      over = Math.max(0, d.v / (lim * (1 - Math.min(0.12, d.wide * 0.04))) - 1);
+      a -= over * 10 + d.wide * 0.9; // pneu arrastando de lado também freia
+      d.grip = Math.hypot((d.v / lim) ** 2, long);
+    } else d.grip = Math.abs(long) * 0.8;
     const next = Math.max(0, d.v + a * DT);
-    d.v = d.brake && d.v > floor ? Math.max(floor, next) : next;
+    d.v = d.brake && d.assist && v0 > floor ? Math.max(floor, next) : next;
+    // passou do limite: o carro abre para fora; dentro do limite, volta
+    const rate = (over * 1.3 + push * 0.6) * d.v;
+    d.wide = Math.max(0, d.wide + (rate > 0.05 ? rate : -2.2) * DT);
+    if (d.wide > 1.2 && !d.slid) { d.slid = true; R.events.push({ e: 'slide', i, k: d.corner }); }
+    if (d.wide >= WIDE_MAX) {
+      d.wide = WIDE_MAX;
+      d.off = OFF_TIME;
+      d.out = true;
+      R.events.push({ e: 'off', i, k: d.corner });
+    }
   }
-  const lim = limitAt(C, d.p, d.s);
-  d.slip = lim === Infinity ? 0 : Math.max(0, d.v / lim - 1);
-  if (d.off <= 0 && d.v > lim * TOL) {
-    d.v = lim * OFF_KEEP;
-    d.off = 1.2;
-    d.out = true;
-    R.events.push({ e: 'off', i, k: d.corner });
-  }
+  d.along = (d.v - v0) / DT;
+  d.braking = d.brk > 0.15 && d.along < -0.8;
   if (d.brake && d.brakeAt < 0 && d.v > 8) d.brakeAt = d.s;
   d.s += d.v * DT;
 
   // fechou uma curva: quanto perdeu nela (da saída da anterior até aqui)
-  const c = C.corners[d.corner];
   if (c && d.s >= c.end) {
     const I = R.ideals[i];
     const lost = d.time - d.mark - (idealTime(I, c.end) - idealTime(I, d.corner ? C.corners[d.corner - 1].end : 0));
     const bp = I.points[d.corner];
-    d.report.push({ n: d.corner + 1, lost, brakeDiff: bp >= 0 && d.brakeAt >= 0 ? bp - d.brakeAt : null, out: d.out });
+    d.report.push({ n: d.corner + 1, lost, brakeDiff: bp >= 0 && d.brakeAt >= 0 ? bp - d.brakeAt : null, out: d.out, slid: d.slid });
     R.events.push({ e: 'corner', i, k: d.corner });
     d.mark = d.time;
     d.corner++;
     d.brakeAt = -1;
     d.out = false;
+    d.slid = false;
+    d.hot = false;
   }
   if (d.s >= C.finish) {
     d.done = true;
     d.time -= (d.s - C.finish) / Math.max(1, d.v);
     R.events.push({ e: 'finish', i });
   }
+}
+
+/**
+ * Traçado de corrida (só visual): abre antes da curva, fecha na tangência e
+ * abre de novo na saída. Devolve o afastamento em metros (+ = lado de dentro
+ * de uma curva para a direita). @param {Course} C @param {number} k curva atual @param {number} s
+ */
+export function lineAt(C, k, s) {
+  const ease = (/** @type {number} */ t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t)));
+  let o = 0;
+  for (const c of [C.corners[k - 1], C.corners[k]]) {
+    if (!c || s < c.start - 90 || s > c.end + 70) continue;
+    let x;
+    if (s < c.start) x = -ease((s - (c.start - 90)) / 90);
+    else if (s < c.apex) x = -1 + 2 * ease((s - c.start) / Math.max(1, c.apex - c.start));
+    else if (s < c.end) x = 1 - 2 * ease((s - c.apex) / Math.max(1, c.end - c.apex));
+    else x = -1 + ease((s - c.end) / 70);
+    o += x * c.side * 1.6;
+  }
+  return Math.max(-2.2, Math.min(2.2, o));
 }
 
 /** Avança um quadro de 1/60 s. @param {Race} R */
