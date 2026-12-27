@@ -1,10 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+
+// a versão que aparece nos menus é a mesma do sw.js: %VERSAO% nas páginas vira o número
+const versao = (readFileSync(new URL('./public/sw.js', import.meta.url), 'utf8').match(/jogos-v(\d+)/) || [])[1] || '?';
 
 export default defineConfig({
   // raiz do projeto (onde está index.html)
   root: '.',
   publicDir: 'public',
   base: './', // permite servir o build em qualquer subcaminho (Steam Web, file://, GitHub Pages)
+  plugins: [{ name: 'versao', transformIndexHtml: (html) => html.replaceAll('%VERSAO%', versao) }],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

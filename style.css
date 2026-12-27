@@ -1086,7 +1086,6 @@ body.compact .modal-card { padding: 18px 16px; border-radius: 18px; }
     .mode-desc { display: block; margin: 6px 0 0; font-size: 0.8rem; text-align: center; color: var(--ui-muted); }
 }
 @media (max-width: 520px) { .city-name { display: none; } .city-pin.selected .city-name { display: block; } }
-}
 
 /* ===== abas do menu e cidades salvas ===== */
 .menu-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--ui-hover); padding: 4px; border-radius: 12px; margin: 6px 0 4px; }
