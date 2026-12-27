@@ -1,0 +1,286 @@
+// city3d.js — a cidade em 3D: terreno com rios, ruas com calçada e faixas, pontes,
+// viadutos, prédios, trânsito, dia e noite. Só lê o estado do jogo; nunca muda regra.
+import * as THREE from 'three';
+import { stage, look, land, waterMat, many, wipe, drawn } from '../comum/cena.js';
+import { COLS, ROWS } from './config.js';
+import { game, mulberry32 } from './state.js';
+import { cellKey, isWater } from './grid.js';
+import { cam, view, focal, pitch, freeCenter } from './camera.js';
+import { eventOn, incidentEdge } from './events.js';
+import { ui, trees, plantTrees, mapKey, occupiedCells, heatColor, smoke } from './render.js';
+import * as M from './city-models.js';
+
+const DAY = look({ top: 0x6ea8dc, mid: 0xbcd6e8, low: 0xe8e4d0, hill: 0x8fae88, fog: 0xc6d6d4, far: 0.0012, sun: 0xfff0d2, sunK: 3.3, amb: 1.35, env: 0.55, expo: 1.08, tint: [1.02, 1, 0.97], shade: [0.96, 0.99, 1.06], sat: 1.16 });
+const NIGHT = look({ top: 0x0c1630, mid: 0x1c2c50, low: 0x34406a, hill: 0x18223a, fog: 0x141e38, far: 0.0014, sun: 0xb8c8f4, sunK: 1.25, amb: 1.15, env: 0.34, expo: 1.2, tint: [1.04, 1, 0.98], shade: [0.97, 0.99, 1.08], sat: 0.96, night: true });
+const WATER_Y = -0.13, DECK = 0.16, EXPRESS = 0.92;
+
+const wet = (/** @type {number} */ x, /** @type {number} */ y) => (isWater(Math.min(COLS - 1, Math.max(0, x)), Math.min(ROWS - 1, Math.max(0, y))) ? 1 : 0);
+/** Quanto de água há em volta do ponto (0 a 1), suave entre as células. @param {number} x @param {number} y */
+export function wetness(x, y) {
+  const i = Math.floor(x - 0.5), j = Math.floor(y - 0.5), u = x - 0.5 - i, v = y - 0.5 - j;
+  return (wet(i, j) * (1 - u) + wet(i + 1, j) * u) * (1 - v) + (wet(i, j + 1) * (1 - u) + wet(i + 1, j + 1) * u) * v;
+}
+/** Altura do asfalto: nas pontes ele sobe por cima da água. @param {number} x @param {number} y */
+export const roadY = (x, y) => wetness(x, y) * DECK;
+/** Altura da via expressa a `d` células do começo de um trecho de tamanho `len`. @param {number} d @param {number} len */
+export const expressY = (d, len) => { const k = Math.max(0, Math.min(1, Math.min(d, len - d) / Math.min(1.8, len / 2.2))); return k * k * (3 - 2 * k) * EXPRESS; };
+
+/** @type {Record<number, number[]>} */ const circles = {};
+/** Pontos do círculo de n lados, calculados uma vez. @param {number} n */
+const circle = (n) => (circles[n] ||= Array.from({ length: n + 1 }, (_, i) => [Math.cos((i / n) * Math.PI * 2), Math.sin((i / n) * Math.PI * 2)]).flat());
+
+/** Junta quadriláteros coloridos numa malha só. @param {(x: number, z: number) => number} [H] altura do piso, somada em cada ponto */
+function sheet(H) {
+  /** @type {number[]} */ const P = [];
+  /** @type {number[]} */ const C = [];
+  const col = new THREE.Color();
+  /** @type {string | number | null} */ let last = null;
+  /** @param {number[]} a @param {number[]} b @param {number[]} c @param {number[]} d @param {string | number} color */
+  const quad = (a, b, c, d, color) => {
+    if (last !== color) col.set((last = color));
+    const w = H && S.wet, [r, g, l] = [col.r, col.g, col.b], ya = a[1] + (w ? H(a[0], a[2]) : 0), yb = b[1] + (w ? H(b[0], b[2]) : 0), yc = c[1] + (w ? H(c[0], c[2]) : 0), yd = d[1] + (w ? H(d[0], d[2]) : 0);
+    P.push(a[0], ya, a[2], b[0], yb, b[2], c[0], yc, c[2], a[0], ya, a[2], c[0], yc, c[2], d[0], yd, d[2]); C.push(r, g, l, r, g, l, r, g, l, r, g, l, r, g, l, r, g, l);
+  };
+  const S = {
+    /** Perto da água? Longe dela o piso é plano e a conta da altura é dispensada. */
+    wet: true,
+    quad,
+    /** Faixa deitada entre dois pontos. @param {number} ax @param {number} ay @param {number} az @param {number} bx @param {number} by @param {number} bz @param {number} w meia largura @param {string | number} color @param {number} [off] deslocada para a direita */
+    strip(ax, ay, az, bx, by, bz, w, color, off = 0) {
+      const l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l, p = off + w, q = off - w;
+      quad([ax + nx * q, ay, az + nz * q], [ax + nx * p, ay, az + nz * p], [bx + nx * p, by, bz + nz * p], [bx + nx * q, by, bz + nz * q], color);
+    },
+    /** Viga com lados (tabuleiro, mureta). @param {number[]} a @param {number[]} b @param {number} w @param {number} up @param {number} down @param {string | number} color @param {number} [off] */
+    beam(a, b, w, up, down, color, off = 0) {
+      const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, nx = -(b[2] - a[2]) / l, nz = (b[0] - a[0]) / l;
+      const at = (/** @type {number[]} */ p, /** @type {number} */ s, /** @type {number} */ y) => [p[0] + nx * (off + s), p[1] + y, p[2] + nz * (off + s)];
+      quad(at(a, -w, up), at(a, w, up), at(b, w, up), at(b, -w, up), color);
+      quad(at(a, w, up), at(a, w, -down), at(b, w, -down), at(b, w, up), color);
+      quad(at(a, -w, -down), at(a, -w, up), at(b, -w, up), at(b, -w, -down), color);
+    },
+    /** @param {number} x @param {number} y @param {number} z @param {number} r @param {string | number} color @param {number} [n] */
+    disc(x, y, z, r, color, n = 16) {
+      col.set((last = color));
+      const c = circle(n), w = H && S.wet; let X = x + r, Z = z, Y = y + (w ? H(X, Z) : 0); const mid = y + (w ? H(x, z) : 0);
+      for (let i = 1; i <= n; i++) { const X1 = x + c[i * 2] * r, Z1 = z + c[i * 2 + 1] * r, Y1 = y + (w ? H(X1, Z1) : 0); P.push(x, mid, z, X1, Y1, Z1, X, Y, Z); C.push(col.r, col.g, col.b, col.r, col.g, col.b, col.r, col.g, col.b); X = X1; Z = Z1; Y = Y1; }
+    },
+    geometry() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g; },
+  };
+  return S;
+}
+
+/** @param {HTMLCanvasElement} canvas @param {number} quality */
+export function createCity(canvas, quality) {
+  const S = stage(canvas, { sun: [-0.5, 0.95, 0.42], quality, far: 700 }), { scene, camera } = S;
+  S.renderer.info.autoReset = false;
+  const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.02 });
+  const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.15 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x3f6076, roughness: 0.2, metalness: 0.35, emissive: 0xffc46a, emissiveIntensity: 0 });
+  const roadMat = (/** @type {number} */ k) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -k });
+  const glow = drawn(64, (c) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,220,150,1)'); g.addColorStop(0.4, 'rgba(255,190,100,.35)'); g.addColorStop(1, 'rgba(255,170,80,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
+  const poolMat = new THREE.MeshBasicMaterial({ map: glow, transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
+
+  const dummy = new THREE.Object3D(), tone = new THREE.Color();
+  /** Lista de cópias refeita a cada quadro, que cresce quando precisa. @param {THREE.BufferGeometry} g @param {THREE.Material} mat @param {boolean} [cast] */
+  function crowd(g, mat, cast = true) {
+    let cap = 32, n = 0; const make = () => { const m = new THREE.InstancedMesh(g, mat, cap); m.castShadow = cast; m.receiveShadow = cast; m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, tone.set(0xffffff)); scene.add(m); return m; };
+    let mesh = make();
+    return {
+      begin() { n = 0; },
+      /** @param {number} x @param {number} y @param {number} z @param {number} [a] @param {number} [k] @param {string | number} [c] @param {number} [pitchA] */
+      put(x, y, z, a = 0, k = 1, c = 0xffffff, pitchA = 0) {
+        if (n >= cap) { cap *= 2; const old = mesh; mesh = make(); mesh.instanceMatrix.array.set(old.instanceMatrix.array); /** @type {THREE.InstancedBufferAttribute} */ (mesh.instanceColor).array.set(/** @type {THREE.InstancedBufferAttribute} */ (old.instanceColor).array); scene.remove(old); old.dispose(); }
+        dummy.position.set(x, y, z); dummy.rotation.set(0, a, pitchA, 'YXZ'); dummy.scale.setScalar(Math.max(0.001, k)); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix); mesh.setColorAt(n, tone.set(c)); n++;
+      },
+      end() { mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true; /** @type {THREE.InstancedBufferAttribute} */ (mesh.instanceColor).needsUpdate = true; },
+    };
+  }
+  const pair = (/** @type {{ body: THREE.BufferGeometry, glass: THREE.BufferGeometry }} */ g) => { const b = crowd(g.body, solid), w = crowd(g.glass, glass, false); return { begin() { b.begin(); w.begin(); }, end() { b.end(); w.end(); }, put(/** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ k, /** @type {string | number} */ c) { b.put(x, 0, z, 0, k, c); w.put(x, 0, z, 0, k); } }; };
+  const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const lampMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  const T = {
+    h1: pair(M.home(1)), h2: pair(M.home(2)), h3: pair(M.home(3)), h4: pair(M.home(4)), factory: pair(M.factory()), market: pair(M.market()), mall: pair(M.mall()),
+    car: crowd(M.car(), paint), full: crowd(M.truck(true), paint), empty: crowd(M.truck(false), paint), bus: crowd(M.bus(), paint),
+    crate: crowd(M.crate(), solid), person: crowd(M.person(), solid), stop: crowd(M.stop(), solid), signal: crowd(M.signal(), solid), lamp: crowd(new THREE.IcosahedronGeometry(0.05, 1), lampMat, false),
+    island: crowd(M.island(), solid), barrier: crowd(M.barrier(), solid),
+    puff: crowd(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false, roughness: 1 }), false),
+    beam: crowd(flat, poolMat, false),
+  };
+  const lists = Object.values(T);
+
+  /** @type {THREE.Group | null} */ let ground = null;
+  /** @type {THREE.Group | null} */ let net = null;
+  /** @type {THREE.Group | null} */ let green = null;
+  /** @type {THREE.LineSegments | null} */ let grid = null;
+  let groundKey = '', netKey = -1, greenKey = '', dark = /** @type {boolean | null} */ (null), beat = 0, lastGame = /** @type {any} */ (null);
+  /** @type {THREE.Group | null} */ let lights = null;
+
+  function buildGround() {
+    if (ground) wipe(ground); S.clearFloors();
+    ground = new THREE.Group(); scene.add(ground);
+    const rnd = mulberry32(77), nz = Array.from({ length: 4096 }, () => rnd());
+    const n1 = (/** @type {number} */ x, /** @type {number} */ y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, q = (/** @type {number} */ a, /** @type {number} */ b) => nz[(((a * 57 + b * 131) % 4096) + 4096) % 4096]; const s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v); return (q(i, j) * (1 - s) + q(i + 1, j) * s) * (1 - t) + (q(i, j + 1) * (1 - s) + q(i + 1, j + 1) * s) * t; };
+    const bed = (/** @type {number} */ x, /** @type {number} */ y) => { const f = (wetness(x - 0.3, y - 0.3) + wetness(x + 0.3, y - 0.3) + wetness(x - 0.3, y + 0.3) + wetness(x + 0.3, y + 0.3)) / 4 + (n1(x * 1.7, y * 1.7) - 0.5) * 0.14, k = Math.max(0, Math.min(1, (f - 0.4) / 0.4)); return -k * k * (3 - 2 * k) * 0.5; };
+    const out = (/** @type {number} */ x, /** @type {number} */ y) => Math.max(0, -x, x - COLS, -y, y - ROWS);
+    const grass = [0x86b65c, 0x9cc46a, 0x74a552].map((c) => new THREE.Color(c)), sand = new THREE.Color(0xe2cf9c), mud = new THREE.Color(0x6f7a58), far = new THREE.Color(0x7fa35e);
+    const map = drawn(128, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); const r = mulberry32(5); for (let i = 0; i < 900; i++) { c.fillStyle = r() < 0.5 ? 'rgba(90,110,60,.13)' : 'rgba(255,255,220,.2)'; c.fillRect(r() * 128, r() * 128, 1 + r() * 3, 1 + r() * 2); } });
+    map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(0.5, 0.5);
+    ground.add(land(S, {
+      x0: 0, x1: COLS, z0: 0, z1: ROWS, step: 0.25, H: bed, mat: new THREE.MeshStandardMaterial({ map, roughness: 1 }),
+      paint(x, z, y, c) {
+        const a = n1(x * 0.28, z * 0.28), b = n1(x * 1.3 + 9, z * 1.3);
+        c.copy(grass[0]).lerp(grass[1], Math.max(0, a * 1.6 - 0.5)).lerp(grass[2], b * 0.45);
+        if (y < -0.005) c.lerp(sand, Math.min(1, -y * 14)).lerp(mud, Math.max(0, Math.min(1, (-y - 0.16) * 5)));
+        const o = out(x, z); if (o > 0) c.lerp(far, 0.5).multiplyScalar(0.84);
+      },
+    }));
+    // água: um plano só, com a cor pela profundidade
+    const w = COLS + 56, h = ROWS + 56, g = new THREE.PlaneGeometry(w, h, Math.round(w * 2), Math.round(h * 2)).rotateX(-Math.PI / 2).translate(COLS / 2, WATER_Y, ROWS / 2), p = g.attributes.position, D = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) D[i] = WATER_Y - bed(p.getX(i), p.getZ(i));
+    g.setAttribute('depth', new THREE.BufferAttribute(D, 1));
+    const L = ui.dark ? NIGHT : DAY, wm = new THREE.Mesh(g, waterMat(S, ui.dark ? { deep: 0x143250, shallow: 0x28607c, sky: 0x34527c, fog: L.fog } : { deep: 0x1c78a8, shallow: 0x58c0d0, sky: 0xb4dcf0, fog: L.fog }, 0.16));
+    wm.frustumCulled = false; ground.add(wm);
+    // quadriculado da área de obra
+    const P = []; for (let y = 2; y < ROWS - 2; y++) for (let x = 1; x < COLS - 1; x++) { if (isWater(x, y)) continue; P.push(x, 0.012, y, x + 1, 0.012, y, x, 0.012, y, x, 0.012, y + 1); }
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    grid = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: ui.dark ? 0x9fc0ff : 0x24401c, transparent: true, opacity: ui.dark ? 0.1 : 0.13, depthWrite: false })); grid.frustumCulled = false; ground.add(grid);
+    // mata em volta do mapa
+    const r = mulberry32(COLS * 7 + game.seed), A = [], B = [];
+    for (let i = 0; i < 2600 && A.length + B.length < 460; i++) {
+      const x = -26 + r() * (COLS + 52), z = -30 + r() * (ROWS + 50), o = out(x, z); if (o < 0.6 || wetness(x, z) > 0.1 || n1(x * 0.22 + 40, z * 0.22) < 0.48) continue;
+      (r() < 0.45 ? B : A).push({ x, z, a: r() * 6.3, k: 0.5 + r() * 0.45, c: [0xffffff, 0xdcecc0, 0xc4dcae][Math.floor(r() * 3)] });
+    }
+    ground.add(many(M.tree(0), solid, A), many(M.tree(1), solid, B));
+    groundKey = `${mapKey()}|${ui.dark}`;
+  }
+
+  function buildGreen(/** @type {Set<string>} */ busy) {
+    if (green) wipe(green); green = new THREE.Group(); scene.add(green);
+    /** @type {{ x: number, z: number, a: number, k: number, c: number }[][]} */ const list = [[], []];
+    for (const t of trees) { if (busy.has(cellKey(Math.floor(t.x), Math.floor(t.y))) || wetness(t.x, t.y) > 0.3) continue; list[t.c === 1 ? 1 : 0].push({ x: t.x, z: t.y, a: t.x * 9, k: t.r * (t.c === 1 ? 2.1 : 2.4), c: [0xffffff, 0xf0ffe8, 0xe8f0c0][t.c] }); }
+    green.add(many(M.tree(0), solid, list[0]), many(M.tree(1), solid, list[1]));
+  }
+
+  /** As ruas mudaram? Conta barata, feita a cada quadro. */
+  function netSign() {
+    let h = game.graphVersion * 7 + game.edges.size * 31 + game.motorways.length * 131 + (game.factories.length + game.shops.length) * 977;
+    for (const e of game.edges.values()) h = (h * 33 + (e.isAvenue ? 1 : 0) + (e.oneWay + 1) * 2 + (e.flooded ? 7 : 0) + (e.a.x * 13 + e.b.y * 29) + (ui.heatmap ? Math.round(e.heat * 9) * 3 + Math.min(40, Math.round((e.flow || 0) / 2)) : 0)) | 0;
+    for (const n of game.nodes.values()) h = (h * 33 + (n.type === 'roundabout' ? n.x * 3 + n.y : 0)) | 0;
+    return h + (ui.heatmap ? 0.5 : 0);
+  }
+  function buildNet() {
+    if (net) wipe(net); net = new THREE.Group(); scene.add(net);
+    const kerb = sheet(roadY), road = sheet(roadY), line = sheet(roadY), body = sheet(roadY), flood = sheet(roadY), xRoad = sheet(), xLine = sheet(), xBody = sheet(), edges = [...game.edges.values()];
+    let max = 3; if (ui.heatmap) for (const e of edges) max = Math.max(max, e.flow || 0);
+    const ASPH = 0x4a525e, KERB = 0xc9c6bb, WHITE = 0xe9ecef, half = (/** @type {any} */ e) => (e.isAvenue ? 0.29 : 0.2);
+    /** @type {Map<string, { x: number, y: number, w: number, n: number, e?: import('./state.js').Edge }>} */ const nodes = new Map();
+    const lampList = [], pools = [];
+    for (const e of edges) for (const p of [e.a, e.b]) { const k = cellKey(p.x, p.y), n = nodes.get(k) || { x: p.x + 0.5, y: p.y + 0.5, w: 0, n: 0 }; n.w = Math.max(n.w, half(e)); n.n++; if (!n.e || e.heat * 99 + (e.flow || 0) > n.e.heat * 99 + (n.e.flow || 0)) n.e = e; nodes.set(k, n); }
+    const many2 = (/** @type {{ x: number, y: number }} */ c) => (nodes.get(cellKey(c.x, c.y))?.n || 0) > 2;
+    for (const e of edges) {
+      const a = { x: e.a.x + 0.5, y: e.a.y + 0.5 }, b = { x: e.b.x + 0.5, y: e.b.y + 0.5 }, w = half(e), len = Math.hypot(b.x - a.x, b.y - a.y), near = [a, b].some((p) => [-0.4, 0, 0.4].some((o) => wetness(p.x + o, p.y) + wetness(p.x, p.y + o) > 0)), N = e.isBridge ? 6 : near ? 4 : 1;
+      kerb.wet = road.wet = line.wet = near || e.isBridge;
+      const at = (/** @type {number} */ t, /** @type {number} */ up) => { const x = a.x + (b.x - a.x) * t, z = a.y + (b.y - a.y) * t; return [x, up, z]; };
+      const run = (/** @type {ReturnType<typeof sheet>} */ s, /** @type {number} */ t0, /** @type {number} */ t1, /** @type {number} */ up, /** @type {number} */ hw, /** @type {string | number} */ c, off = 0) => { const p = at(t0, up), q = at(t1, up); s.strip(p[0], p[1], p[2], q[0], q[1], q[2], hw, c, off); };
+      for (let i = 0; i < N; i++) {
+        run(kerb, i / N, (i + 1) / N, 0.016, w + 0.075, e.isBridge ? 0xd8d4c8 : KERB); run(road, i / N, (i + 1) / N, 0.022, w, ui.heatmap ? heatColor(e, max) : ASPH);
+        if (e.isBridge) { const p = at(i / N, 0.012), q = at((i + 1) / N, 0.012); body.beam(p, q, w + 0.09, 0, 0.075, 0xb9b4a6); const open = (i / N < 0.3 && many2(e.a)) || ((i + 1) / N > 0.7 && many2(e.b)); if (!open) for (const s of [-1, 1]) body.beam(p, q, 0.014, 0.1, 0, 0xf1eee4, s * (w + 0.075)); }
+        if (e.flooded) run(flood, i / N, (i + 1) / N, 0.05, w + 0.1, 0x4aa8dc);
+      }
+      if (e.isBridge) for (const t of [0.15, 0.5, 0.85]) { const p = at(t, 0); if (wetness(p[0], p[2]) > 0.55) body.beam([p[0], p[1], p[2] - 0.05], [p[0], p[1], p[2] + 0.05], w * 0.7, -0.05, 0.6, 0x9a958a); }
+      // pintura no asfalto: tracejada, dupla amarela nas avenidas, faixa de pedestre no cruzamento
+      const na = /** @type {{ n: number }} */ (nodes.get(cellKey(e.a.x, e.a.y))).n, nb = /** @type {{ n: number }} */ (nodes.get(cellKey(e.b.x, e.b.y))).n, big = (/** @type {{ x: number, y: number }} */ c) => game.nodes.get(cellKey(c.x, c.y))?.type === 'roundabout';
+      const t0 = (big(e.a) ? 0.5 : na > 2 ? 0.44 : 0) / len, t1 = 1 - (big(e.b) ? 0.5 : nb > 2 ? 0.44 : 0) / len;
+      if (e.isAvenue) { if (e.oneWay) run(line, t0, t1, 0.026, 0.012, WHITE); else for (const s of [-0.022, 0.022]) run(line, t0, t1, 0.026, 0.009, 0xf2c230, s); for (const s of [-1, 1]) run(line, t0, t1, 0.026, 0.008, WHITE, s * (w - 0.03)); }
+      else for (let t = 0.0625; t < 1; t += 0.25) if (t >= t0 && t + 0.125 <= t1) run(line, t, t + 0.125, 0.026, 0.012, WHITE);
+      if (!ui.heatmap) for (const [n, r, c] of /** @type {[number, number, { x: number, y: number }][]} */ ([[na, 0.31, e.a], [nb, len - 0.41, e.b]])) if (n > 2 && !big(c) && !isWater(c.x, c.y)) for (let k = -2; k <= 2; k++) run(line, r / len, (r + 0.1) / len, 0.027, 0.02, WHITE, k * (w * 0.4));
+      if (e.oneWay) for (const c of [0.38, 0.66]) { const d = e.oneWay, m = at(c, 0.028), ux = ((b.x - a.x) / len) * d, uz = ((b.y - a.y) / len) * d, tip = [m[0] + ux * 0.13, m[1], m[2] + uz * 0.13], l = [m[0] - ux * 0.06 + uz * 0.11, m[1], m[2] - uz * 0.06 - ux * 0.11], r = [m[0] - ux * 0.06 - uz * 0.11, m[1], m[2] - uz * 0.06 + ux * 0.11]; line.quad(tip, l, r, r, 0xfacc15); }
+      // postes de luz
+      const s = (e.a.x + e.a.y) % 3; if (!e.isBridge && s === 0) { const nx = -(b.y - a.y) / len, nz = (b.x - a.x) / len, o = w + 0.1, x = (a.x + b.x) / 2 + nx * o, z = (a.y + b.y) / 2 + nz * o; lampList.push({ x, z, a: Math.atan2(nx, nz) }); pools.push({ x: x - nx * 0.15, z: z - nz * 0.15 }); }
+    }
+    for (const [k, n] of nodes) {
+      kerb.wet = road.wet = line.wet = wetness(n.x, n.y) + wetness(n.x + 0.5, n.y) + wetness(n.x - 0.5, n.y) + wetness(n.x, n.y + 0.5) + wetness(n.x, n.y - 0.5) > 0;
+      const rb = game.nodes.get(k)?.type === 'roundabout', y = roadY(n.x, n.y);
+      kerb.disc(n.x, 0.016, n.y, rb ? 0.53 : n.w + 0.075, y > 0.05 ? 0xd8d4c8 : KERB, rb ? 28 : 16); road.disc(n.x, 0.019, n.y, rb ? 0.46 : n.w, ui.heatmap && n.e ? heatColor(n.e, max) : ASPH, rb ? 28 : 16);
+      if (rb) for (let i = 0; i < 12; i++) { const a0 = (i / 12) * 6.2832, a1 = a0 + 0.26; line.strip(n.x + Math.cos(a0) * 0.34, 0.026, n.y + Math.sin(a0) * 0.34, n.x + Math.cos(a1) * 0.34, 0.026, n.y + Math.sin(a1) * 0.34, 0.01, WHITE); }
+      if (y > 0.05) body.disc(n.x, -0.05, n.y, n.w + 0.08, 0xb9b4a6);
+    }
+    kerb.wet = road.wet = true;
+    for (const b of [...game.factories, ...game.shops]) { const x = b.x + 0.5, z0 = b.y + 1, z1 = b.entrance.y + 0.5; kerb.strip(x, 0.016, z0, x, 0.016, z1, 0.2, KERB); road.strip(x, 0.022, z0, x, 0.022, z1, 0.14, ASPH); road.disc(x, 0.022, z1, 0.14, ASPH); kerb.disc(x, 0.016, z1, 0.2, KERB); }
+    // vias expressas: rampa, tabuleiro, muretas e pilares
+    for (const m of game.motorways) {
+      const ax = m.a.x + 0.5, az = m.a.y + 0.5, dx = m.b.x - m.a.x, dz = m.b.y - m.a.y, len = Math.hypot(dx, dz) || 1, N = Math.max(10, Math.ceil(len * 3));
+      const at = (/** @type {number} */ d) => [ax + (dx * d) / len, expressY(d, len) + 0.03, az + (dz * d) / len];
+      for (let i = 0; i < N; i++) { const p = at((i / N) * len), q = at(((i + 1) / N) * len); xBody.beam(p, q, 0.25, 0, 0.07, 0x8b7ad8); for (const s of [-1, 1]) xBody.beam(p, q, 0.018, 0.08, 0, 0xd9d2ff, s * 0.24); xRoad.strip(p[0], p[1] + 0.006, p[2], q[0], q[1] + 0.006, q[2], 0.21, 0x565a72); if (i % 2) xLine.strip(p[0], p[1] + 0.012, p[2], q[0], q[1] + 0.012, q[2], 0.011, WHITE); }
+      for (let d = 1.4; d < len - 1; d += 1.5) { const p = at(d); xBody.beam([p[0], p[1] - 0.05, p[2] - 0.05], [p[0], p[1] - 0.05, p[2] + 0.05], 0.05, 0, p[1] + 0.3, 0x7466c0); }
+    }
+    const add = (/** @type {ReturnType<typeof sheet>} */ s, /** @type {THREE.Material} */ m, /** @type {number} */ order, cast = false) => { const o = new THREE.Mesh(s.geometry(), m); o.receiveShadow = true; o.castShadow = cast; o.frustumCulled = false; o.renderOrder = order; /** @type {THREE.Group} */ (net).add(o); };
+    add(kerb, mats.kerb, 0); add(road, mats.road, 0); add(line, mats.line, 0); add(body, mats.body, 0, true); add(flood, mats.flood, 3); if (game.motorways.length) { add(xBody, mats.body, 0, true); add(xRoad, mats.road, 0); add(xLine, mats.line, 0); }
+    net.add(many(lampGeo, solid, lampList));
+    lights = new THREE.Group(); lights.add(many(flat, poolMat, pools.map((p) => ({ ...p, y: 0.03, k: 1.35 })), false)); lights.visible = ui.dark; net.add(lights);
+  }
+  const lampGeo = M.lamppost();
+  const mats = { kerb: roadMat(1), road: roadMat(2), line: roadMat(3), body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), flood: new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.72, roughness: 0.08, metalness: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) };
+
+  /** Altura do veículo: rua, ponte ou via expressa. @param {any} v */
+  function lift(v) {
+    const t = v.path?.[v.i], p = v.i > 0 ? v.path[v.i - 1] : null;
+    if (t && p && (Math.abs(t.x - p.x) > 1 || Math.abs(t.y - p.y) > 1)) { const dx = t.x - p.x, dy = t.y - p.y, len = Math.hypot(dx, dy); return expressY(((v.x - p.x - 0.5) * dx + (v.y - p.y - 0.5) * dy) / len, len) + 0.036; }
+    return roadY(v.x, v.y) + 0.022;
+  }
+  const PEOPLE = [0xe5484d, 0x3b82f6, 0xf5b82e, 0x8b5cf6, 0x14b8a6, 0xf472b6];
+
+  function fill() {
+    for (const l of lists) l.begin();
+    const night = ui.dark;
+    for (const h of game.homes) T[/** @type {'h1'} */ (`h${h.tier}`)].put(h.x + 0.5, h.y + 0.5, h.anim * 1.12, [0xffffff, 0xfff0e0, 0xf0f6ff, 0xfff6d8][(h.x * 7 + h.y * 3) % 4]);
+    for (const f of game.factories) { T.factory.put(f.x + 0.5, f.y + 0.5, f.anim, 0xffffff); for (let i = 0; i < f.goods; i++) T.crate.put(f.x + 0.5 - 0.88 + (i % 5) * 0.19, 0.024 + Math.floor(i / 5) * 0.15, f.y + 0.99, 0, f.anim); }
+    for (const s of game.shops) {
+      const m = s.type === 'mall'; T[m ? 'mall' : 'market'].put(s.x + 0.5, s.y + 0.5, s.anim, 0xffffff);
+      const per = m ? 5 : 4; for (let i = 0; i < Math.min(s.queue, m ? 10 : 8); i++) { const side = i % 2 ? 1 : -1, c = Math.floor(i / 2); T.person.put(s.x + 0.5 + side * (0.28 + (c % per) * 0.15), 0.024 + Math.abs(Math.sin(S.time.value * 3 + i * 1.7)) * 0.018, s.y + 0.98 + (i % 3) * 0.04, i, 1, PEOPLE[(i + s.x) % 6]); }
+    }
+    const beam = (/** @type {any} */ v, /** @type {number} */ y, /** @type {number} */ d) => { if (night) T.beam.put(v.x + Math.cos(v.angle) * d, y + 0.012, v.y + Math.sin(v.angle) * d, 0, 0.62); };
+    for (const c of game.cars) if (c.state !== 'IDLE') { const y = lift(c); T.car.put(c.x, y, c.y, -c.angle, 1.06, c.purpose === 'WORK' ? 0xf59e0b : 0x38a8f8); beam(c, y, 0.36); }
+    for (const t of game.trucks) if (t.state !== 'IDLE') { const y = lift(t); T[t.cargo > 0 ? 'full' : 'empty'].put(t.x, y, t.y, -t.angle); beam(t, y, 0.52); }
+    for (const b of game.buses) { const y = lift(b); T.bus.put(b.x, y, b.y, -b.angle, 1, b.line.color); beam(b, y, 0.52); }
+    for (const s of game.busStops) T.stop.put(s.x + 0.5 + 0.02, 0.016, s.y + 0.5 - 0.36);
+    for (const n of game.nodes.values()) {
+      const x = n.x + 0.5, z = n.y + 0.5, y = roadY(x, z);
+      if (n.type === 'roundabout') T.island.put(x, y + 0.02, z);
+      if (n.type === 'light') { T.signal.put(x, y, z); for (const [lx, lz, ph] of M.LAMPS) { const go = n.phase === ph; T.lamp.put(x + Number(lx), y + (go ? 0.37 : 0.43), z + Number(lz) + 0.045, 0, 1, go ? 0x22e060 : 0xff3030); } }
+    }
+    const inc = incidentEdge();
+    if (inc) {
+      const dx = inc.b.x - inc.a.x, dy = inc.b.y - inc.a.y, a = Math.atan2(dx, dy); for (const t of [0.24, 0.76]) { const x = inc.a.x + 0.5 + dx * t, z = inc.a.y + 0.5 + dy * t; T.barrier.put(x, roadY(x, z) + 0.02, z, a); }
+      if (inc.blocked !== 'ponte') { const x = inc.a.x + 0.5 + dx * 0.5, z = inc.a.y + 0.5 + dy * 0.5, y = roadY(x, z) + 0.03; T.car.put(x - 0.12, y, z - 0.05, 0.6, 1, 0xd8dce0); T.car.put(x + 0.13, y + 0.03, z + 0.05, 2.3, 1, 0xd84040, 0.12); }
+    }
+    for (const s of smoke) T.puff.put(s.x + 0.2, 1 + (1 - s.life) * 0.85, s.y + 0.1 + (1 - s.life) * 0.3, s.x * 9, s.r * (0.5 + s.life * 0.5), night ? 0x59647c : 0xf2f2f0);
+    for (const l of lists) l.end();
+  }
+
+  return {
+    setQuality(/** @type {number} */ v) { S.setQuality(v); },
+    resize() { S.resize(view.w, view.h); },
+    info: () => ({ calls: S.renderer.info.render.calls, tris: S.renderer.info.render.triangles, quality: S.quality }),
+    /** @param {number} dt */
+    draw(dt) {
+      S.renderer.info.reset();
+      if (dark !== ui.dark) { dark = ui.dark; S.setLook(dark ? NIGHT : DAY); glass.emissiveIntensity = dark ? 1.5 : 0; glass.color.set(dark ? 0x4a3a24 : 0x3f6076); if (lights) lights.visible = dark; }
+      if (groundKey !== `${mapKey()}|${ui.dark}` || lastGame !== game) { plantTrees(); buildGround(); lastGame = game; netKey = -1; greenKey = ''; }
+      beat -= dt; const sign = netSign();
+      if (sign !== netKey && (beat <= 0 || !ui.heatmap)) { netKey = sign; beat = 0.6; buildNet(); }
+      const key = `${game.graphVersion}|${game.edges.size}|${game.homes.length}|${game.factories.length}|${game.shops.length}|${game.motorways.length}`;
+      if (key !== greenKey) { greenKey = key; buildGreen(occupiedCells()); }
+      if (grid) grid.visible = game.running && ui.tool !== 'pan';
+      S.dim(eventOn('chuva') ? 0.35 : 1);
+      fill();
+      // a mesma câmera da conta do toque (camera.js)
+      const f = focal(), p = pitch(), D = f / cam.z, c = freeCenter();
+      camera.fov = (2 * Math.atan(view.h / 2 / f) * 180) / Math.PI; camera.near = Math.max(0.2, D * 0.35); camera.far = D * 3 + 160;
+      camera.position.set(cam.cx, D * Math.cos(p), cam.cy + D * Math.sin(p)); camera.up.set(0, 1, 0); camera.lookAt(cam.cx, 0, cam.cy);
+      camera.setViewOffset(view.w, view.h, view.w / 2 - c.x, view.h / 2 - c.y, view.w, view.h);
+      const need = (Math.max(view.w, view.h / Math.cos(p)) / cam.z / 2) * 1.12, ext = 1.25 ** Math.ceil(Math.log(need) / Math.log(1.25));
+      S.draw(dt, new THREE.Vector3(cam.cx, 0, cam.cy), ext);
+    },
+  };
+}

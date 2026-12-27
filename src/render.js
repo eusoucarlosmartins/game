@@ -5,6 +5,7 @@ import { COLS, ROWS, ZONE_PALETTE } from './config.js';
 import { game, mulberry32 } from './state.js';
 import { cellKey, isWater } from './grid.js';
 import { cam, view, worldToScreen } from './camera.js';
+import { drawAbove } from './over.js';
 import { isConnected } from './zones.js';
 import { pendingStop } from './transit.js';
 import { eventOn, onStrike, incidentEdge } from './events.js';
@@ -37,7 +38,7 @@ const THEMES = {
     text: '#e2e8f0', panel: '#1e293b',
   },
 };
-const theme = () => (ui.dark ? THEMES.dark : THEMES.light);
+export const theme = () => (ui.dark ? THEMES.dark : THEMES.light);
 
 // ---------- partículas e textos (efeitos passageiros) ----------
 /** @type {{x:number,y:number,vx:number,vy:number,life:number,size:number,color:string}[]} */
@@ -45,7 +46,7 @@ const particles = [];
 /** @type {{x:number,y:number,text:string,color:string,life:number}[]} */
 const texts = [];
 /** @type {{x:number,y:number,r:number,life:number}[]} */
-const smoke = [];
+export const smoke = [];
 
 /** @param {number} gx @param {number} gy @param {string} color @param {number} n */
 export function burst(gx, gy, color, n) {
@@ -154,11 +155,11 @@ function buildTerrain(res) {
 
 // ---------- árvores decorativas (somem sob estradas e prédios) ----------
 /** @type {{x:number,y:number,r:number,c:number}[]} */
-let trees = [];
+export let trees = [];
 let treesMap = '';
 /** Identifica o terreno: tipo, tamanho e código do mapa. */
-const mapKey = () => `${game.map}|${COLS}x${ROWS}|${game.seed}|${game.water.length}`;
-function plantTrees() {
+export const mapKey = () => `${game.map}|${COLS}x${ROWS}|${game.seed}|${game.water.length}`;
+export function plantTrees() {
   trees = [];
   const rnd = mulberry32(game.map.length * 97 + 13 + game.seed * 31 + COLS);
   for (let y = 0; y < ROWS; y++) {
@@ -172,7 +173,7 @@ function plantTrees() {
 }
 
 /** Células ocupadas (estrada, prédio, ponto) — para não desenhar árvore em cima. */
-function occupiedCells() {
+export function occupiedCells() {
   const s = new Set(game.adj.keys());
   for (const h of game.homes) s.add(cellKey(h.x, h.y));
   for (const b of [...game.factories, ...game.shops]) {
@@ -606,7 +607,7 @@ function drawOverlay(c) {
   const px = Math.max(16, Math.min(26, cam.z * 0.6));
   for (const b of [...game.homes, ...game.factories, ...game.shops]) {
     if (isConnected(b) || game.time - b.bornAt < 4 || !blink) continue;
-    const s = worldToScreen(b.x + 0.5, b.y - ('entrance' in b ? 0.55 : 0.15));
+    const s = view.tilt ? worldToScreen(b.x + 0.5, b.y + 0.4, 'entrance' in b ? 1.3 : 1.05) : worldToScreen(b.x + 0.5, b.y - ('entrance' in b ? 0.55 : 0.15));
     c.fillStyle = '#ef4444';
     c.beginPath(); c.arc(s.x, s.y, px / 2, 0, Math.PI * 2); c.fill();
     c.strokeStyle = '#ffffff';
@@ -624,7 +625,7 @@ function drawOverlay(c) {
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   const badge = (/** @type {number} */ wx, /** @type {number} */ wy, /** @type {string} */ icon, /** @type {string} */ ring) => {
-    const s = worldToScreen(wx, wy);
+    const s = worldToScreen(wx, wy, 0.45);
     const r = px * 0.62;
     c.fillStyle = t.panel;
     c.beginPath(); c.arc(s.x, s.y, r, 0, Math.PI * 2); c.fill();
@@ -642,7 +643,7 @@ function drawOverlay(c) {
 
   c.font = `700 ${Math.round(Math.max(11, Math.min(16, cam.z * 0.4)))}px Inter, system-ui, sans-serif`;
   for (const ft of texts) {
-    const s = worldToScreen(ft.x, ft.y);
+    const s = worldToScreen(ft.x, ft.y, 0.7);
     c.globalAlpha = Math.max(0, ft.life);
     c.lineWidth = 3;
     c.strokeStyle = t.panel;
@@ -680,6 +681,14 @@ export function render(c) {
   const t = theme();
   const { w, h, dpr } = view;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (view.tilt) {
+    // a cidade 3D está por baixo: aqui só entram marcas, avisos e números
+    c.clearRect(0, 0, w, h);
+    drawAbove(c, particles);
+    if (eventOn('chuva')) drawRain(c);
+    drawOverlay(c);
+    return;
+  }
   c.fillStyle = t.bg;
   c.fillRect(0, 0, w, h);
 

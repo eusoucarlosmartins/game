@@ -1,0 +1,84 @@
+// over.js — o que é desenhado por cima da cidade 3D: marcas no chão (cursor, seleção,
+// tutorial, linhas de ônibus), barras de estoque, alertas e faíscas.
+import { game } from './state.js';
+import { cam, worldToScreen } from './camera.js';
+import { pendingStop } from './transit.js';
+import { tutorialTargets } from './tutorial.js';
+import { ui } from './render.js';
+
+/** @param {CanvasRenderingContext2D} c @param {[number, number][]} pts @param {boolean} [close] */
+function path(c, pts, close = false) {
+  c.beginPath();
+  pts.forEach(([x, y], i) => { const s = worldToScreen(x, y); if (i) c.lineTo(s.x, s.y); else c.moveTo(s.x, s.y); });
+  if (close) c.closePath();
+}
+/** Círculo deitado no chão. @param {CanvasRenderingContext2D} c @param {number} x @param {number} y @param {number} r */
+function ring(c, x, y, r) {
+  path(c, Array.from({ length: 32 }, (_, i) => /** @type {[number, number]} */ ([x + Math.cos((i / 16) * Math.PI) * r, y + Math.sin((i / 16) * Math.PI) * r])), true);
+}
+/** Barrinha sobre um prédio. @param {CanvasRenderingContext2D} c @param {number} x @param {number} y @param {number} up @param {number} w @param {number} k @param {string} color */
+function bar(c, x, y, up, w, k, color) {
+  const s = worldToScreen(x, y, up), W = w * cam.z, H = Math.max(3, cam.z * 0.12);
+  c.fillStyle = 'rgba(15,23,42,0.6)'; c.beginPath(); c.roundRect(s.x - W / 2 - 1, s.y - H / 2 - 1, W + 2, H + 2, H / 2 + 1); c.fill();
+  if (k <= 0.01) return;
+  c.fillStyle = color; c.beginPath(); c.roundRect(s.x - W / 2, s.y - H / 2, Math.max(H, W * Math.min(1, k)), H, H / 2); c.fill();
+}
+
+/** @param {CanvasRenderingContext2D} c @param {{ x: number, y: number, size: number, life: number, color: string }[]} particles */
+export function drawAbove(c, particles) {
+  const z = cam.z;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  // linhas de ônibus
+  for (const line of game.busLines) {
+    c.strokeStyle = line.color; c.globalAlpha = 0.45; c.lineWidth = z * 0.1; c.setLineDash([z * 0.2, z * 0.2]);
+    path(c, [[line.stopA.x + 0.5, line.stopA.y + 0.5], [line.stopB.x + 0.5, line.stopB.y + 0.5]]); c.stroke();
+  }
+  c.setLineDash([]); c.globalAlpha = 1;
+  if (pendingStop) { c.strokeStyle = '#f59e0b'; c.lineWidth = z * 0.09; ring(c, pendingStop.x + 0.5, pendingStop.y + 0.5, 0.42); c.stroke(); }
+
+  // seleção
+  const b = ui.selected;
+  if (b) {
+    const moving = 'kind' in b;
+    c.strokeStyle = '#facc15'; c.lineWidth = Math.max(2, z * 0.07);
+    if (!moving) c.setLineDash([z * 0.15, z * 0.12]);
+    ring(c, moving ? b.x : b.x + 0.5, moving ? b.y : b.y + 0.5, moving ? (b.kind === 'car' ? 0.32 : 0.5) : 'entrance' in b ? 1.25 : 0.6);
+    c.stroke(); c.setLineDash([]);
+  }
+  // destaque do tutorial
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+  for (const t of tutorialTargets()) {
+    c.strokeStyle = `rgba(37,99,235,${0.5 + 0.5 * pulse})`; c.lineWidth = Math.max(2.5, z * 0.09);
+    ring(c, t.x + 0.5, t.y + 0.5, ('entrance' in t ? 1.35 : 0.7) + pulse * 0.12); c.stroke();
+    if ('entrance' in t) { c.fillStyle = `rgba(37,99,235,${0.4 + 0.4 * pulse})`; ring(c, t.entrance.x + 0.5, t.entrance.y + 0.5, 0.24); c.fill(); }
+  }
+  // célula sob o dedo ou o mouse
+  const hv = ui.hover;
+  if (hv && game.running && ui.tool !== 'pan') {
+    const erase = ui.tool === 'erase', a = 0.06, e = 0.94;
+    path(c, [[hv.x + a, hv.y + a], [hv.x + e, hv.y + a], [hv.x + e, hv.y + e], [hv.x + a, hv.y + e]], true);
+    c.fillStyle = erase ? 'rgba(239,68,68,0.25)' : 'rgba(96,165,250,0.28)'; c.fill();
+    c.strokeStyle = erase ? '#ef4444' : '#ffffff'; c.lineWidth = Math.max(1.5, z * 0.05); c.stroke();
+    const from = ui.tool === 'motorway' ? ui.motorwayStart : ui.tool === 'bus' ? pendingStop : null;
+    if (from) {
+      c.strokeStyle = ui.tool === 'bus' ? '#10b981' : '#a78bfa'; c.lineWidth = z * 0.09; c.setLineDash([z * 0.18, z * 0.18]);
+      path(c, [[from.x + 0.5, from.y + 0.5], [hv.x + 0.5, hv.y + 0.5]]); c.stroke(); c.setLineDash([]);
+    }
+  }
+  // produção e estoque
+  for (const f of game.factories) if (f.progress > 0 && f.anim > 0.9) bar(c, f.x + 0.5, f.y + 0.5, 0.86, 1.2, f.progress, '#ffffff');
+  for (const s of game.shops) {
+    if (s.anim < 0.9) continue;
+    const k = s.goods / s.maxGoods; bar(c, s.x + 0.5, s.y + 0.5, 0.86, 1.3, k, k > 0.25 ? '#facc15' : '#ef4444');
+    if (s.alert <= 0) continue;
+    const p = worldToScreen(s.x + 0.5, s.y + 0.4, 1.35), r = Math.max(11, z * 0.38);
+    c.fillStyle = ui.dark ? '#1e293b' : '#ffffff'; c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#ef4444'; c.lineWidth = r * 0.28; c.beginPath(); c.arc(p.x, p.y, r * 0.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.alert); c.stroke();
+    c.fillStyle = '#ef4444'; c.fillRect(p.x - r * 0.08, p.y - r * 0.42, r * 0.16, r * 0.5); c.fillRect(p.x - r * 0.08, p.y + r * 0.2, r * 0.16, r * 0.16);
+  }
+  for (const p of particles) {
+    const s = worldToScreen(p.x, p.y, 0.3 + (1 - p.life) * 0.4);
+    c.globalAlpha = Math.max(0, p.life); c.fillStyle = p.color; c.beginPath(); c.arc(s.x, s.y, p.size * z * 0.8, 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = 1;
+}

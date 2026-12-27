@@ -1,14 +1,14 @@
 // main.js — liga tudo: tela, entrada, simulação, interface, som e salvamento.
 import { TOOLS } from './config.js';
 import { game, on } from './state.js';
-import { setViewport, resetCamera, zoomCenter, follow as followCam, panBy } from './camera.js';
+import { cam, worldToScreen, setViewport, resetCamera, zoomCenter, follow as followCam, panBy } from './camera.js';
 import { render, ui, burst, floatText, updateEffects, thumbnail } from './render.js';
 import { attachInput } from './input.js';
 import { step } from './sim.js';
 import { startGame, weekPackages, choosePackage } from './setup.js';
 import { rerouteAll } from './vehicles.js';
 import { listSlots, saveSlot, loadSlot, deleteSlot, renameSlot, duplicateSlot, exportSlot, importSlot, current, MAX_SLOTS } from './slots.js';
-import { beginAction, endAction, undo, canUndo, clearUndo } from './roads.js';
+import { buildEdge, buildMotorway, beginAction, endAction, undo, canUndo, clearUndo } from './roads.js';
 import { audio, play, unlockAudio, keepAudioAlive } from './audio.js';
 import {
   $, toast, buildDock, selectTool, updateInventory, updateHud, updateSpeed, pick, openInspector, closeInspector,
@@ -20,6 +20,9 @@ import { endgameTarget } from './endgame.js';
 import { phaseTools, nextPhase, campaignProgress, phaseUnlocked, phaseIndex } from './campaign.js';
 import { applyTech } from './tech.js';
 import { recordWin, starText } from './stars.js';
+import { picture, under } from '../comum/cena.js';
+import { createCity } from './city3d.js';
+import { view } from './camera.js';
 import { tutorial, startTutorial, advanceTutorial } from './tutorial.js';
 import { RESIDENTIAL_TIERS } from './config.js';
 
@@ -27,6 +30,14 @@ if (/** @type {any} */ (window).__limpando) throw new Error('limpando o cache');
 
 const canvas = /** @type {HTMLCanvasElement} */ ($('cityCanvas'));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+// cidade em 3D por baixo da tela de desenho; se o aparelho não aguentar, fica o desenho clássico
+const image = picture('trafego-imagem');
+/** @type {ReturnType<typeof createCity> | null} */
+let city = null;
+if (image.value !== 9) {
+  const cv = under(canvas);
+  try { city = createCity(cv, image.value); view.tilt = true; document.body.classList.add('em3d'); } catch (err) { console.warn(err); cv.remove(); }
+}
 /** @type {Set<string>} */
 const keys = new Set();
 
@@ -52,13 +63,14 @@ function applyMute() {
 
 // ---------- tela ----------
 function resize() {
-  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const dpr = Math.min(city ? 2 : 3, window.devicePixelRatio || 1);
   const w = window.innerWidth, h = window.innerHeight;
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   document.body.classList.toggle('compact', w < 1000 || h < 520); // antes de medir as barras
   const { top, bottom } = insets();
   setViewport(w, h, dpr, top, bottom);
+  city?.resize();
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 250));
@@ -470,6 +482,7 @@ function frame(now) {
     updateStats(raw);
     saveTimer += raw;
     if (saveTimer > 30) { saveTimer = 0; if (game.running) save(false); }
+    city?.draw(raw);
     render(ctx);
   } catch (err) {
     console.error(err);
@@ -485,6 +498,13 @@ audio.muted = Boolean(prefs.muted);
 applyTheme();
 applyMute();
 keepAudioAlive();
+document.querySelectorAll('.btn-img').forEach((b) => {
+  b.textContent = image.name;
+  b.addEventListener('click', () => {
+    image.next((v) => city?.setQuality(v));
+    document.querySelectorAll('.btn-img').forEach((o) => { o.textContent = image.name; });
+  });
+});
 syncToggles();
 buildDock();
 buildMenu();
@@ -495,6 +515,9 @@ game.running = false;
 resize();
 openMenu();
 requestAnimationFrame(frame);
+
+// gancho para testes automáticos (?teste)
+if (location.search.includes('teste')) Object.defineProperty(window, '__ta', { get: () => ({ game, ui, city, cam, step, startGame, afterStart, worldToScreen, buildEdge, buildMotorway, session }) });
 
 // PWA
 const env = /** @type {any} */ (import.meta).env || {};
