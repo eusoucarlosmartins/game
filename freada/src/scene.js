@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { STEP } from './track.js';
 import { LOOKS, cleanLook, lakes, forest, autoQuality, MAX_Q } from './looks.js';
 import { buildCar } from './bodies.js';
+import { kit } from '../../tempestade/src/models.js';
+import { trackside } from './trackside.js';
 import { surface, glowThrough, sky, skyLight, pine, mirror, trails, spray, snowfall, beam as airBeam, finish } from './effects.js';
 
 const HALF = 7; // meia largura da pista (m)
@@ -132,6 +134,9 @@ export function createScene(canvas, course, opt = {}) {
 
   floor(ribbon(-HALF - 3, HALF + 3, 0, soft(surface({ colors: L.shoulder, size: 13, cells: 5, bump: 2, rough: [0.7, 1], seed: 23, grain: L.snow ? 0.15 : 0.4 }))), -1);
   floor(ribbon(-HALF, HALF, 0.01, surface({ colors: L.road, n: 512, size: 18, cells: 4, bump: L.snow ? 1.4 : 0.9, rough: L.snow ? [0.2, 0.8] : [0.6, 0.9], seed: 37, grain: 0.4, ice: L.snow })), 0);
+  // caixa de brita do lado de fora das curvas
+  const gravel = soft(surface({ colors: L.gravel, size: 5, cells: 14, bump: 4, rough: [0.85, 1], seed: 51, grain: 0.7 }));
+  for (const c of T.corners) { const a = -c.side * 8.1, b = -c.side * 11.8; floor(ribbon(Math.min(a, b), Math.max(a, b), 0.018, gravel, c.start - 6, Math.min(T.length, c.end + 18)), 1); }
   // borracha no trilho por onde todos passam
   const rubber = new THREE.MeshStandardMaterial({ color: L.snow ? 0x2c313a : 0x101114, roughness: 0.6, transparent: true, opacity: L.snow ? 0.35 : 0.28, depthWrite: false });
   for (const o of [-2.9, -1.35, 1.7, 3.25]) ribbon(o - 0.28, o + 0.28, 0.015, rubber);
@@ -178,6 +183,8 @@ export function createScene(canvas, course, opt = {}) {
   pole.castShadow = true; pole.frustumCulled = false;
   scene.add(pole);
   const water = lakes(T, LAKE, 3), wood = forest(T, water, LAKE);
+  const edge = trackside(scene, T, water, side, L, !!course.startLine);
+  for (let i = wood.length - 1; i >= 0; i--) if (edge.places.some((q) => { const p = side(q.s, q.off * 1.3); return Math.hypot(p.x - wood[i].x, p.z - wood[i].y) < 23; })) wood.splice(i, 1);
   const tree = new THREE.InstancedMesh(pine(L), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), wood.length);
   // sombra de contato (oclusão): escuro no pé de cada árvore
   const contact = new THREE.MeshBasicMaterial({ map: glow, color: 0x000000, transparent: true, opacity: L.snow ? 0.7 : 0.9, depthWrite: false });
@@ -239,8 +246,11 @@ export function createScene(canvas, course, opt = {}) {
     line.rotation.set(-Math.PI / 2, 0, -p.a - Math.PI / 2);
     line.position.set(p.x, 0.035, p.z);
     scene.add(line);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, HALF * 2 + 4), new THREE.MeshBasicMaterial({ map: check }));
-    bar.position.set(p.x, 8, p.z); bar.rotation.y = -p.a;
+    // pórtico de treliça com painel xadrez
+    const truss = kit(); for (const y of [7.2, 8.8]) for (const x of [-0.5, 0.5]) truss.bar(0x8a92a2, [x, y, -HALF - 2], [x, y, HALF + 2], 0.09); for (let z = -HALF - 2; z < HALF + 2; z += 1.5) for (const x of [-0.5, 0.5]) truss.bar(0x8a92a2, [x, 7.2, z], [x, 8.8, z + 1.5], 0.05);
+    const arch = truss.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })); arch.position.set(p.x, 0, p.z); arch.rotation.y = -p.a; scene.add(arch);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.1, HALF * 2 + 1), new THREE.MeshBasicMaterial({ map: check }));
+    bar.position.set(p.x - Math.cos(p.a) * 0.7, 8, p.z - Math.sin(p.a) * 0.7); bar.rotation.y = -p.a;
     scene.add(bar);
     for (const off of [-HALF - 2, HALF + 2]) {
       const q = side(s, off), leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 8, 0.4), lambert(0x6b7280));
@@ -342,7 +352,7 @@ export function createScene(canvas, course, opt = {}) {
     camera.aspect = w / h;
     cam.fov = camera.fov = camera.aspect < 1 ? 64 : 55;
     // o painel e os pedais ocupam a parte de baixo: sobe a imagem
-    camera.setViewOffset(w, h, 0, h * (camera.aspect < 1 ? 0.1 : 0.05), w, h);
+    camera.setViewOffset(w, h, 0, h * (camera.aspect < 1 ? 0.1 : 0.17), w, h);
     const r = renderer.getPixelRatio();
     if (q > 0) post.size(Math.round(w * r), Math.round(h * r));
     dust.mat.uniforms.px.value = h * r * 0.9;
@@ -401,7 +411,7 @@ export function createScene(canvas, course, opt = {}) {
       camera.updateMatrixWorld();
       dome.position.copy(camera.position);
       ground.position.x = Math.round(p.x / TILE) * TILE; ground.position.z = Math.round(p.z / TILE) * TILE;
-      clock += dt;
+      clock += dt; edge.tick(clock, camera.position);
       if (flakes) flakes.mat.uniforms.t.value = clock;
       for (const d of ponds) /** @type {THREE.ShaderMaterial} */ (d.real.material).uniforms.time.value = L.snow ? 0 : clock;
       // a sombra acompanha o carro, em passos inteiros para não tremer
@@ -415,6 +425,17 @@ export function createScene(canvas, course, opt = {}) {
       eye.set(me.x, 0.9, me.z).project(camera); post.u.car.value.set((eye.x + 1) / 2, (eye.y + 1) / 2);
       if (auto && auto.frame(dt)) { setQuality(auto.level); opt.onQuality?.(q); }
     },
+    /** Vitrine do menu: a câmera dá a volta no carro, que aparece no pedaço livre da tela. @param {number} dt */
+    showcase(dt) {
+      const p = side(30, LANES[0]), w = canvas.clientWidth, h = canvas.clientHeight, tall = w < 900; clock += dt; edge.tick(clock, camera.position); if (flakes) flakes.mat.uniforms.t.value = clock;
+      const a = p.a + 2.5 + Math.sin(clock * 0.16) * 0.95, d = tall ? 11.8 : 7.4; camera.fov = 40; camera.setViewOffset(w, h, tall ? 0 : -w * 0.2, h * (tall ? 0.19 : 0), w, h);
+      camera.position.set(p.x - Math.cos(a) * d, 1.9, p.z - Math.sin(a) * d); camera.lookAt(p.x, 0.75, p.z); camera.updateMatrixWorld(); dome.position.copy(camera.position);
+      ground.position.set(Math.round(p.x / TILE) * TILE, ground.position.y, Math.round(p.z / TILE) * TILE); sun.target.position.set(p.x, 0, p.z); sun.position.copy(sun.target.position).addScaledVector(sunDir, 130); post.u.speed.value = 0;
+      if (auto && auto.frame(dt)) { setQuality(auto.level); opt.onQuality?.(q); }
+    },
+    info: () => { const old = renderer.info.autoReset; renderer.info.autoReset = false; renderer.info.reset(); renderer.render(scene, camera); const r = [renderer.info.render.triangles, renderer.info.render.calls]; renderer.info.autoReset = old; return r; },
+    /** Tira um carro de cena. @param {{ group: THREE.Object3D }} c */
+    drop(c) { scene.remove(c.group); c.group.traverse((n) => { const m = /** @type {any} */ (n); if (!m.isSprite) m.geometry?.dispose(); }); },
     resize: () => setQuality(q),
     /**
      * Rastro e poeira das rodas. slip: 0 a 1, quanto o pneu escorrega; off: está na grama.
@@ -456,6 +477,8 @@ export function createScene(canvas, course, opt = {}) {
       });
       for (const f of floors) { f.rich.dispose(); f.plain.dispose(); for (const k of ['map', 'normalMap', 'roughnessMap']) /** @type {any} */ (f.rich)[k]?.dispose(); }
       post.dispose(); env.dispose(); sun.shadow.map?.dispose();
+      // a próxima cena usa a mesma tela: devolve os ajustes que ela não espera
+      const gl = renderer.getContext(); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       renderer.dispose();
     },
   };

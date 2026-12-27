@@ -2,28 +2,29 @@
 // cabem o lago e as árvores, e a escolha automática da qualidade.
 
 /** @typedef {'tarde' | 'neve' | 'noite'} LookId */
+/** @typedef {typeof LOOKS.tarde} Look */
 
 /** Cores em 0xRRGGBB. sunAlt/sunAz em graus. */
 export const LOOKS = {
   tarde: {
     name: '🌇 Fim de tarde', snow: false, night: false,
     top: 0x3f74c4, mid: 0xf3a47e, low: 0xffb35c, hill: 0x6a5f86, fog: 0xdda58c, near: 90, far: 430,
-    sun: 0xffc07a, sunPower: 4.2, sunAlt: 15, sunAz: 35, sky: 0x9fb6e8, soil: 0x6b5a3a, hemi: 1.0, env: 1.0,
-    ground: [0x4c5e2a, 0x82803f], road: [0x3f4249, 0x55575e], shoulder: [0x6e6250, 0x8a7a5e], leaf: 0x2f5a2a, leafTop: 0x7d8f3a,
-    lamp: 0.12, beam: 0.05, tint: [1.06, 1.0, 0.92], shade: [0.94, 0.98, 1.1], sat: 1.12, expo: 1.1,
+    sun: 0xffc07a, sunPower: 4.4, sunAlt: 21, sunAz: 35, sky: 0xc6cad6, soil: 0x7a6848, hemi: 1.25, env: 0.7,
+    ground: [0x4c5e2a, 0x82803f], road: [0x46464a, 0x5c5b5c], gravel: [0xb09468, 0xd8bc8c], shoulder: [0x6e6250, 0x8a7a5e], leaf: 0x2f5a2a, leafTop: 0x7d8f3a,
+    lamp: 0.12, beam: 0.05, tint: [1.06, 1.0, 0.92], shade: [0.98, 0.98, 1.03], sat: 1.12, expo: 1.1,
   },
   neve: {
     name: '❄️ Neve', snow: true, night: false,
     top: 0x4a6fae, mid: 0xf2b9a0, low: 0xffd2a0, hill: 0x8d9abf, fog: 0xc9b9c4, near: 70, far: 380,
     sun: 0xffc48c, sunPower: 3.4, sunAlt: 13, sunAz: 35, sky: 0xa9c0f2, soil: 0x8c93ad, hemi: 0.6, env: 0.6,
-    ground: [0xc9d6ea, 0xf4f8ff], road: [0x3d434d, 0xaab4c4], shoulder: [0xb4c0d4, 0xe8eef8], leaf: 0x4d7f70, leafTop: 0xffffff,
+    ground: [0xc9d6ea, 0xf4f8ff], road: [0x3d434d, 0xaab4c4], gravel: [0xa8b4c8, 0xdce4f2], shoulder: [0xb4c0d4, 0xe8eef8], leaf: 0x4d7f70, leafTop: 0xffffff,
     lamp: 0.2, beam: 0.09, tint: [1.05, 1.0, 0.95], shade: [0.9, 0.98, 1.14], sat: 1.08, expo: 0.95,
   },
   noite: {
     name: '🌙 Noite', snow: false, night: true,
     top: 0x04060c, mid: 0x182036, low: 0x232b45, hill: 0x0a0e18, fog: 0x0d111c, near: 60, far: 340,
     sun: 0x9fb6ff, sunPower: 0.7, sunAlt: 38, sunAz: 60, sky: 0x9fb0e0, soil: 0x1a1c22, hemi: 1.7, env: 0.7,
-    ground: [0x14231a, 0x22352a], road: [0x2a2d35, 0x383b44], shoulder: [0x3a3c42, 0x4a4c52], leaf: 0x1a4330, leafTop: 0x2d6044,
+    ground: [0x14231a, 0x22352a], road: [0x2a2d35, 0x383b44], gravel: [0x3e3a34, 0x565046], shoulder: [0x3a3c42, 0x4a4c52], leaf: 0x1a4330, leafTop: 0x2d6044,
     lamp: 1, beam: 0.17, tint: [1.03, 1.0, 0.96], shade: [0.92, 0.98, 1.12], sat: 1.1, expo: 1.5,
   },
 };

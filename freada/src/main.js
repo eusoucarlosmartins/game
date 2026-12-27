@@ -105,7 +105,7 @@ function start(conf, wait = 3 + Math.random()) {
   try { localStorage.setItem('freada-opcoes', JSON.stringify(cfg)); } catch { /* sem espaço */ }
   play = { ...cfg, stage: null, ...conf };
   const st = play.stage;
-  game?.scene.dispose();
+  game?.scene.dispose(); closeShow();
   $('hud').classList.toggle('drag', play.mode === 'arrancada');
   $('brakeLabel').textContent = play.mode === 'arrancada' ? 'MARCHA' : 'FREIO';
   $('zone').style.width = '0';
@@ -295,6 +295,7 @@ function draw(/** @type {number} */ dt) {
 
 function frame(/** @type {number} */ now) {
   requestAnimationFrame(frame);
+  if (!$('menu').hidden) { showFrame(now); return; }
   if (!game || !$('menu').hidden || !$('end').hidden) return;
   const dt = Math.min(0.1, (now - (game.last || now)) / 1000);
   game.last = now;
@@ -318,6 +319,28 @@ function frame(/** @type {number} */ now) {
   draw(dt);
   if (me.done && (game.over -= dt) <= 0) finish();
 }
+
+// ---------------- Vitrine: o carro escolhido aparece na pista, atrás do menu ----------------
+/** @type {{ scene: ReturnType<typeof createScene>, look: string, gfx: string, id: string, car: any, last: number } | null} */
+let show = null;
+let showOff = false;
+function closeShow() { show?.scene.dispose(); show = null; }
+/** @param {number} now */
+function showFrame(now) {
+  if (showOff || (show && now - show.last < 30)) return; // 30 por segundo bastam no menu
+  try {
+    if (!show || show.look !== cfg.look || show.gfx !== cfg.gfx) {
+      game?.scene.dispose(); game = null; closeShow();
+      const scene = createScene(canvas, course(buildCircuit(cfg.track), 'trecho'), visual());
+      scene.resize(); show = { scene, look: cfg.look, gfx: cfg.gfx, id: '', car: null, last: now };
+    }
+    const id = cfg.mode === 'campanha' && carById(save.car) ? save.car : cfg.car;
+    if (show.id !== id) { if (show.car) show.scene.drop(show.car); show.id = id; show.car = show.scene.car(carById(id).color, false, id); show.car.place(30, LANES[0], false); }
+    show.scene.showcase(Math.min(0.1, (now - show.last) / 1000)); show.last = now;
+    show.scene.render();
+  } catch { showOff = true; closeShow(); } // sem 3D no menu, o jogo segue igual
+}
+$('menu').addEventListener('scroll', () => $('menu').style.setProperty('--dim', String(Math.min(0.86, $('menu').scrollTop / 260))), { passive: true });
 
 /** As cinco luzes acendem uma a uma e apagam juntas. @param {number} left segundos até apagar */
 function lights(left) {
@@ -817,7 +840,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) { held[k].delete(e.code); sync(); } });
 window.addEventListener('blur', release);
-window.addEventListener('resize', () => game?.scene.resize());
+window.addEventListener('resize', () => { game?.scene.resize(); show?.scene.resize(); });
 
 $('start').onclick = go;
 $('again').onclick = () => { if (play.stage && !room.link) startStage(play.stage); else go(); };
@@ -829,5 +852,7 @@ $('toMenu').onclick = quit;
 $('quit').onclick = quit;
 $('mute').onclick = () => { $('mute').textContent = sound.toggle() ? '🔊' : '🔇'; };
 
+// gancho para testes automáticos (?teste)
+if (location.search.includes('teste')) Object.defineProperty(window, '__fr', { value: { get game() { return game; }, get show() { return show; }, at(/** @type {number} */ s) { game.race.lights = 0; $('lights').hidden = true; game.race.drivers.forEach((/** @type {any} */ d, /** @type {number} */ i) => { d.s = s - i * 6; d.v = 25; d.corner = Math.max(0, game.race.C.corners.findIndex((/** @type {any} */ c) => c.end > d.s)); }); } } });
 menu();
 requestAnimationFrame(frame);
