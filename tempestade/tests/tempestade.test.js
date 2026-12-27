@@ -117,3 +117,37 @@ describe('partida', () => {
     expect(M.lost).toEqual(['remedio']); expect(M.job).toBe(2);
   });
 });
+
+describe('encostado', () => {
+  it('na mureta, na duna ou na lateral da plataforma, só acelerar já tira o triciclo dali', () => {
+    const stuck = [];
+    for (const [from, to, off] of /** @type {[number, number, (s: number) => number][]} */ ([[640, 1290, (s) => W.half(s) - 0.9], [60, 560, (s) => W.half(s)], [845, 905, () => -1.2]])) for (let s = from; s < to; s += 10) for (const side of off(s) < 0 ? [1] : [-1, 1]) for (const turn of [0, 0.4, 0.9, 1.5]) {
+      const R = newGame('facil'), o = side * off(s), p = W.at(s, o), into = off(s) < 0 ? -1 : side; R.phase = 'corre';
+      if (W.near(s, 4, 4).some((t) => t.hard && Math.abs(t.off - o) < 4)) continue;
+      Object.assign(R.t, { x: p.x, z: p.z, yaw: p.a + into * turn, s, off: o, y: W.ground(s, o).y + 0.32 });
+      for (let i = 0; i < 6 / DT; i++) { R.storm = -9999; step(R, { steer: 0, gas: 1, brake: false }); }
+      if (Math.hypot(R.t.x - p.x, R.t.z - p.z) < 8) stuck.push(`${s} ${o.toFixed(1)} ${turn}`);
+    }
+    expect(stuck).toEqual([]);
+  });
+  it('nem o nariz nem as rodas entram na mureta, na plataforma ou nos contêineres', () => {
+    let worst = 0, where = '', k = 7; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+    const see = (/** @type {number} */ v, /** @type {string} */ w) => { if (v > worst) { worst = v; where = w; } };
+    for (let run = 0; run < 60; run++) {
+      const s0 = run % 3 ? 640 + rnd() * 1100 : 850 + rnd() * 50, R = newGame('facil'), p = W.at(s0, run % 3 ? 0 : 1); R.phase = 'corre'; R.job = 2;
+      Object.assign(R.t, { x: p.x, z: p.z, yaw: p.a, s: s0, off: run % 3 ? 0 : 1, y: W.ground(s0, 0).y + 0.32 }); let I = { steer: 0, gas: 1, brake: false };
+      for (let i = 0; i < 10 / DT; i++) {
+        if (i % 50 === 0) I = { steer: rnd() * 2 - 1, gas: rnd() < 0.85 ? 1 : 0, brake: rnd() < 0.2 };
+        R.storm = -9999; step(R, I); const t = R.t;
+        if (i % 6 || R.phase !== 'corre' || t.s > 1770) continue;
+        for (const [a, b] of [[1.5, 0], [-0.75, 0.74], [-0.75, -0.74], [-1.38, 0]]) {
+          const x = t.x + Math.cos(t.yaw) * a - Math.sin(t.yaw) * b, z = t.z + Math.sin(t.yaw) * a + Math.cos(t.yaw) * b, q = W.locate(x, z, t.s);
+          if (q.s > 640) see(Math.abs(q.off) - W.half(q.s) + 0.15, `mureta ${q.s.toFixed()}`);
+          if (q.s > 850 && q.s < 921 && t.y < W.road(t.s, t.off) + 0.6) see(2.6 - Math.abs(q.off + 4.6), `plataforma ${q.s.toFixed()}`);
+          for (const o of W.near(q.s, 5, 5)) if (o.kind === 'container' && t.y < o.y + 1.5) { const c = Math.cos(o.a), n = Math.sin(o.a), dx = x - o.x, dz = z - o.z; see(Math.min(o.hl - Math.abs(dx * c + dz * n), o.hw - Math.abs(-dx * n + dz * c)), `contêiner ${q.s.toFixed()}`); }
+        }
+      }
+    }
+    expect(worst, where).toBeLessThan(0.2);
+  });
+});

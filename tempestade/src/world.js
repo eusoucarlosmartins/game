@@ -145,7 +145,7 @@ export const THINGS = [];
     THINGS.push({ id: THINGS.length, kind, s, off, x: p.x, z: p.z, y: ground(s, off).y, a: p.a + deg * Math.PI / 180, hl, hw, h, hard, seed: (Math.sin(s * 12.9 + off * 78.2) * 43758.5) % 1 });
   };
   for (const [k, s, off, deg] of PUT) add(k, s, off, deg);
-  for (let s = 630; s < 2190; s += 42) if (s < 1310 || s > 1640) add('poste', s, -half(s) + 0.5);
+  for (let s = 630; s < 2190; s += 42) if (s < 1310 || s > 1640) add('poste', s, -half(s) - 0.12);
   for (const s of [820, 1010, 1200]) for (const d of [-7, 7]) { add('guindaste', s + d, half(s) - 0.7); add('guindaste', s + d, -half(s) - 6); }
   THINGS.sort((p, q) => p.s - q.s).forEach((t, i) => { t.id = i; });
 }

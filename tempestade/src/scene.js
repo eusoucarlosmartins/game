@@ -346,7 +346,13 @@ export function createScene(canvas, opt) {
     orbit = o.menu ? orbit + dt * 0.12 : 0;
     const swing = o.menu ? 2.5 + Math.sin(orbit) * 0.5 : intro * 2.75, a = camYaw.a + swing, back = (tall2 ? 6.4 : 5) + fast * 1.3 - intro * 0.4 + (sunk ? 5 : 0) + glare * 30, hi = (tall2 ? 2.25 : 1.75) + fast * 0.25 - intro * 0.7 + glare * 2;
     cam.set(x - Math.cos(a) * back, y + hi, z - Math.sin(a) * back);
-    const cp = W.locate(cam.x, cam.z, t.s), cg = W.ground(cp.s, cp.off).y; cam.y = Math.max(cam.y, Math.max(cg, W.SEA) + 0.7);
+    const cp = W.locate(cam.x, cam.z, t.s);
+    if (!o.menu && cp.s > 600) { // a câmera também não entra na mureta nem na plataforma
+      const lim = W.half(cp.s) - 0.7; let off = Math.max(-lim, Math.min(lim, cp.off));
+      for (const r of W.RAMPS) { const d = t.off - r.off, side = Math.sign(d) || 1; if (cp.s > r.s && cp.s < r.s + r.len + (r.deck || 0) + 0.5 && Math.abs(d) > r.w && t.y < W.road(t.s, t.off) + 1 && (off - r.off) * side < r.w + 0.6) off = r.off + side * (r.w + 0.6); }
+      if (off !== cp.off) { const c = W.at(cp.s, off); cam.x = c.x; cam.z = c.z; cp.off = off; }
+    }
+    const cg = W.ground(cp.s, cp.off).y; cam.y = Math.max(cam.y, Math.max(cg, W.SEA) + 0.7);
     if (camera.userData.y === undefined || o.menu) camera.userData.y = cam.y;
     camera.userData.y += (cam.y - camera.userData.y) * Math.min(1, dt * 9); cam.y = Math.max(camera.userData.y, Math.max(cg, W.SEA) + 0.45);
     shakeAmt = Math.max(0, shakeAmt - dt * 1.8);

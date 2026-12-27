@@ -1,5 +1,5 @@
 // sim.js — a corrida: física do triciclo, carga, entregas e tempestade.
-import { at, pose, locate, ground, road, half, near, zoneAt, JOBS, RING, LENGTH, SEA } from './world.js';
+import { RAMPS, at, pose, locate, ground, road, half, near, zoneAt, JOBS, RING, LENGTH, SEA } from './world.js';
 
 /** v0 a v1: velocidade da tempestade (m/s) do começo ao fim. gap: vantagem na largada. max: o quanto dá para abrir. */
 export const LEVELS = {
@@ -24,7 +24,7 @@ export function newGame(level) {
   const p = at(12, 0), y = ground(12, 0).y + REST;
   return {
     level, phase: /** @type {'larga' | 'corre' | 'resgate' | 'chegou' | 'pego'} */ ('larga'), time: 0, wait: 3,
-    t: { x: p.x, y, z: p.z, yaw: p.a, vx: 0, vy: 0, vz: 0, spin: 0, pitch: 0, roll: 0, dp: 0, dr: 0, s: 12, off: 0, air: false, airTime: 0, drift: false, charge: 0, boost: 0, slip: 0, steer: 0, gas: 0, dist: 0, floor: /** @type {import('./world.js').Floor} */ ('areia'), squash: 0 },
+    t: { x: p.x, y, z: p.z, yaw: p.a, vx: 0, vy: 0, vz: 0, spin: 0, pitch: 0, roll: 0, dp: 0, dr: 0, s: 12, off: 0, air: false, airTime: 0, drift: false, charge: 0, boost: 0, slip: 0, steer: 0, gas: 0, dist: 0, stuck: 0, floor: /** @type {import('./world.js').Floor} */ ('areia'), squash: 0 },
     storm: 12 - LEVELS[level].gap, hold: 0, choke: 0,
     job: 0, carrying: false, cargo: 100, done: /** @type {{ id: string, cargo: number }[]} */ ([]), lost: /** @type {string[]} */ ([]),
     broken: /** @type {Set<number>} */ (new Set()), best: 12,
@@ -96,7 +96,7 @@ export function step(R, I) {
   }
   if (t.boost > 0) t.boost -= dt;
   t.slip = l;
-  const want = t.steer * Math.min(2.3, 19 / Math.max(5, Math.abs(f))) * Math.min(1, Math.abs(f) / 5) * Math.sign(f || 1) * (t.drift ? 1.6 : 1);
+  const want = t.steer * Math.min(2.3, 19 / Math.max(5, Math.abs(f))) * Math.max(gas * 0.4, Math.min(1, Math.abs(f) / 5)) * (f < -0.5 ? -1 : 1) * (t.drift ? 1.6 : 1);
   t.spin += (want - t.spin) * Math.min(1, dt * (onRoad ? 9 : 1.5));
   t.yaw += t.spin * dt;
   if (onRoad) { t.vx = f * c - l * n; t.vz = f * n + l * c; }
@@ -106,14 +106,24 @@ export function step(R, I) {
   t.x += t.vx * dt; t.z += t.vz * dt;
   let p = locate(t.x, t.z, t.s), g = ground(p.s, p.off);
   if (g.y > t.y - REST + 0.65) { // parede: lado de rampa ou beirada do buraco
-    const hit = Math.hypot(t.vx, t.vz);
-    if (g0.floor !== 'agua') { t.x = ox; t.z = oz; p = { ...before }; g = ground(p.s, p.off); }
-    t.vx *= -0.25; t.vz *= -0.25;
+    let hit = Math.hypot(t.vx, t.vz);
+    if (g0.floor === 'agua') { t.vx *= -0.25; t.vz *= -0.25; } else {
+      const free = (/** @type {number} */ s, /** @type {number} */ off) => ground(s, off).y <= t.y - REST + 0.65, a = pose(before.s).a, side = Math.sign(p.off - before.off);
+      let nx = -Math.sin(a) * side, nz = Math.cos(a) * side; // lateral de rampa ou plataforma: desliza ao longo dela
+      if (free(p.s, before.off)) p = { s: p.s, off: before.off };
+      else { const e = Math.sign(p.s - before.s); nx = Math.cos(a) * e; nz = Math.sin(a) * e; p = free(before.s, p.off) ? { s: before.s, off: p.off } : { ...before }; }
+      const q = at(p.s, p.off), out = Math.max(0, t.vx * nx + t.vz * nz); hit = out;
+      t.x = q.x; t.z = q.z; g = ground(p.s, p.off); t.vx -= nx * out * 1.2; t.vz -= nz * out * 1.2; along(R, nx, nz);
+    }
     if (hit > 3) { R.events.push({ e: 'bate', v: hit }); shake(R, hit * 0.7); }
   }
   t.s = p.s; t.off = p.off;
+  ramps(R);
   walls(R);
   things(R);
+  // última garantia: acelerando sem sair do lugar, volta para o meio da pista
+  t.stuck = !over && gas > 0.5 && !brake && Math.hypot(t.vx, t.vz) < 1.2 ? t.stuck + dt : Math.max(0, t.stuck - dt * 3);
+  if (t.stuck > 1.6) { place(R, clear(t.s), 4); R.events.push({ e: 'solta' }); return; }
   t.dist += Math.hypot(t.x - ox, t.z - oz) * Math.sign(f || 1);
 
   // ---- mola: só empurra, nunca puxa; por isso pula quando o chão some ----
@@ -155,12 +165,46 @@ export function step(R, I) {
   storm(R, dt);
 }
 
+/** Quanto o triciclo ocupa para o lado de uma parede: 0,8 m de lado, 1,5 m de frente. @param {number} yaw @param {number} nx @param {number} nz direção da parede */
+export function reach(yaw, nx, nz) {
+  const u = Math.cos(yaw) * nx + Math.sin(yaw) * nz, v = Math.abs(Math.cos(yaw) * nz - Math.sin(yaw) * nx);
+  return Math.max(1.5 * u + 0.22 * v, -0.35 * u + 0.8 * v, -1.1 * u + 0.8 * v, -1.42 * u + 0.45 * v);
+}
+/** Laterais e fundo das rampas e da plataforma, para quem está embaixo. @param {Game} R */
+function ramps(R) {
+  const t = R.t;
+  for (const r of RAMPS) {
+    const end = r.s + r.len + (r.deck || 0), u = t.s - r.s, top = (/** @type {number} */ k) => road(t.s, t.off) + r.h * Math.min(1, k / r.len);
+    if (u < 0 || t.s > end + 1.6 || t.y - REST > top(Math.min(u, end - r.s)) - 0.6) continue;
+    const a = pose(t.s).a, d = t.off - r.off, side = Math.sign(d) || 1, sx = Math.sin(a) * side, sz = -Math.cos(a) * side; // para a rampa
+    const lat = r.w + reach(t.yaw, sx, sz) - Math.abs(d), far = end + reach(t.yaw, -Math.cos(a), -Math.sin(a)) - t.s;
+    if (lat <= 0 || far <= 0) continue;
+    const back = t.s > end && Math.abs(d) < r.w, nx = back ? -Math.cos(a) : sx, nz = back ? -Math.sin(a) : sz, push = Math.min(0.06, back ? far : lat), out = t.vx * nx + t.vz * nz;
+    t.x -= nx * push; t.z -= nz * push; Object.assign(t, locate(t.x, t.z, t.s)); along(R, nx, nz);
+    if (out > 0) { t.vx -= nx * out * 1.2; t.vz -= nz * out * 1.2; if (out > 2) { R.events.push({ e: 'raspa', v: out }); shake(R, out * 0.5); } }
+  }
+}
+/** Encostado e acelerando, o nariz vira para o lado livre, seguindo a parede. @param {Game} R @param {number} nx @param {number} nz direção da parede */
+function along(R, nx, nz) {
+  const t = R.t, into = Math.cos(t.yaw) * nx + Math.sin(t.yaw) * nz;
+  if (into <= 0 || t.gas < 0.5) return;
+  let turn = Math.sign(Math.cos(t.yaw) * nz - Math.sin(t.yaw) * nx) * -1; // para longe da parede
+  if (into > 0.97) turn = Math.sign(Math.sin(pose(t.s).a - t.yaw)) || 1; // de frente: para o lado da estrada
+  t.yaw += turn * (0.6 + into) * 1.6 * DT;
+}
+/** Lugar livre no meio da estrada, aqui ou um pouco antes. @param {number} s */
+function clear(s) {
+  for (let k = s; k > Math.max(12, s - 60); k -= 2) if (!near(k, 5, 9).some((o) => o.hard && Math.abs(o.off) < 4.5) && [-3, 0, 3, 6, 9].every((d) => ground(k + d, 0).floor === ground(k, 0).floor && ground(k + d, 0).floor !== 'agua' && Math.abs(ground(k + d, 0).y - road(k + d, 0)) < 0.1)) return k;
+  return Math.max(12, s - 60);
+}
+
 /** Mureta dos lados; nas dunas, a areia só segura. @param {Game} R */
 function walls(R) {
-  const t = R.t, dunes = t.s < 590, w = dunes ? half(t.s) + 13 : half(t.s) - 0.9;
+  const t = R.t, dunes = t.s < 590, side = Math.sign(t.off) || 1, a = pose(t.s).a, w = dunes ? half(t.s) + 13 : half(t.s) - 0.15 - reach(t.yaw, -Math.sin(a) * side, Math.cos(a) * side);
   if (Math.abs(t.off) <= w) return;
-  const side = Math.sign(t.off), q = at(t.s, side * w), nx = -Math.sin(q.a) * side, nz = Math.cos(q.a) * side, out = t.vx * nx + t.vz * nz;
+  const q = at(t.s, side * w), nx = -Math.sin(q.a) * side, nz = Math.cos(q.a) * side, out = t.vx * nx + t.vz * nz;
   t.x = q.x; t.z = q.z; t.off = side * w;
+  along(R, nx, nz);
   if (out <= 0) return;
   t.vx -= nx * out * (dunes ? 1 : 1.25); t.vz -= nz * out * (dunes ? 1 : 1.25);
   if (dunes) return;
@@ -168,20 +212,21 @@ function walls(R) {
   if (out > 2) { R.events.push({ e: 'raspa', v: out }); shake(R, out * 0.5); }
 }
 
-const BODY = 0.75; // raio do triciclo nas batidas (m)
 /** @param {Game} R */
 function things(R) {
   const t = R.t;
   for (const o of near(t.s, 6, 6)) {
     if (R.broken.has(o.id) || t.y - REST > o.y + o.h - 0.1) continue;
     const c = Math.cos(o.a), n = Math.sin(o.a), dx = t.x - o.x, dz = t.z - o.z, u = dx * c + dz * n, w = -dx * n + dz * c;
+    if (Math.hypot(u, w) > o.hl + o.hw + 1.6) continue;
     const cu = Math.max(-o.hl, Math.min(o.hl, u)), cw = Math.max(-o.hw, Math.min(o.hw, w));
     let ru = u - cu, rw = w - cw, d = Math.hypot(ru, rw);
-    if (d >= BODY) continue;
+    if (d >= 1.55) continue;
     if (d < 1e-4) { // entrou no meio: sai pelo lado mais perto
       if (o.hl - Math.abs(u) < o.hw - Math.abs(w)) { ru = Math.sign(u) || 1; rw = 0; d = Math.abs(u) - o.hl; } else { ru = 0; rw = Math.sign(w) || 1; d = Math.abs(w) - o.hw; }
     } else { ru /= d; rw /= d; }
-    const nx = ru * c - rw * n, nz = ru * n + rw * c, into = -(t.vx * nx + t.vz * nz);
+    const nx = ru * c - rw * n, nz = ru * n + rw * c, into = -(t.vx * nx + t.vz * nz), body = reach(t.yaw, -nx, -nz);
+    if (d >= body) continue;
     if (!o.hard) {
       R.broken.add(o.id);
       t.vx *= o.kind === 'cone' ? 0.97 : 0.84; t.vz *= o.kind === 'cone' ? 0.97 : 0.84;
@@ -189,7 +234,7 @@ function things(R) {
       if (o.kind !== 'cone') shake(R, 4);
       continue;
     }
-    t.x += nx * (BODY - d); t.z += nz * (BODY - d);
+    t.x += nx * (body - d); t.z += nz * (body - d); along(R, -nx, -nz);
     if (into > 0) {
       t.vx += nx * into * 1.35; t.vz += nz * into * 1.35;
       if (into > 2.5) { R.events.push({ e: 'bate', v: into }); shake(R, into * 1.1); }
