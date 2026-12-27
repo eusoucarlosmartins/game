@@ -1,8 +1,11 @@
 // main.js — telas, laço do jogo, bilhetes, caderno de pistas e enigmas.
 import { LEVELS } from './levels.js';
 import { COLORS } from './puzzles.js';
-import { newGame, step, context, check, solve, stars, itemCounts } from './sim.js';
+import { newGame, step, objective, context, check, solve, stars, itemCounts } from './sim.js';
 import { render, layout, snapCamera } from './render.js';
+import { createScene } from './scene.js';
+import { path } from './world.js';
+import { picture, under } from '../../comum/cena.js';
 import { attachInput, readInput, clearInput } from './input.js';
 import { play, unlock, sound } from './sound.js';
 import { newMatch, mpStep, answer, mpContext, canSpot, worldFor, mpSnapshot, mpApply, MP } from './mp.js';
@@ -11,6 +14,12 @@ import { hostRoom, joinRoom } from './net.js';
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const canvas = /** @type {HTMLCanvasElement} */ ($('game'));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+
+// o jogo em 3D fica por baixo; sem 3D no aparelho (ou por escolha), vale o desenho clássico
+const image = picture('fabrica-imagem');
+/** @type {ReturnType<typeof createScene> | null} */
+let view3 = null;
+if (image.value !== 9) { const cv = under(canvas); try { view3 = createScene(cv, image.value); document.body.classList.add('em3d'); } catch { cv.remove(); } }
 
 // ---------- progresso ----------
 const SAVE = 'fabrica-heitor';
@@ -180,7 +189,9 @@ function showMenu() {
     lv.addEventListener('click', () => { closeModal(); renderLevels(); show('scrLevels'); });
     const snd = el('button', 'link', sound.muted ? '🔇 Ligar o som' : '🔊 Desligar o som');
     snd.addEventListener('click', () => { sound.muted = !sound.muted; snd.textContent = sound.muted ? '🔇 Ligar o som' : '🔊 Desligar o som'; });
-    b.append(go, again, el('br'), lv, el('br'), snd);
+    const img = el('button', 'link', image.name);
+    img.addEventListener('click', () => { image.next((v) => view3?.setQuality(v)); img.textContent = image.name; });
+    b.append(go, again, el('br'), lv, el('br'), snd, el('br'), img);
   });
 }
 
@@ -627,7 +638,7 @@ function mpFrame(dt, t) {
     others: [{ ...other, grace: 0, visible: canSpot(m, mp.me), noise: mp.me === 1 ? other.noise : 0, shirt: mp.me === 0 ? '#7c3aed' : '#f97316', cap: mp.me === 0 ? '#4c1d95' : '' }],
   });
   view.W.notes = []; view.W.items = []; view.W.keys = [];
-  render(ctx, view, t, dt);
+  if (view3) view3.render(ctx, view, { dt, key: m }); else render(ctx, view, t, dt);
   // alto da tela
   const opened = me.open.filter(Boolean).length;
   const clock = `${Math.floor(m.clock / 60)}:${String(Math.floor(m.clock % 60)).padStart(2, '0')}`;
@@ -713,10 +724,14 @@ function resize() {
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   layout(w, h, dpr);
+  view3?.resize(w, h);
 }
 window.addEventListener('resize', resize);
 resize();
 
+/** @type {import('./sim.js').Game | null} */
+let demo = null;
+let demoT = 0, demoGo = { x: 0, y: 0 };
 let last = performance.now();
 function frame(/** @type {number} */ now) {
   const dt = Math.min(1 / 30, (now - last) / 1000);
@@ -732,7 +747,14 @@ function frame(/** @type {number} */ now) {
       react(game);
     }
     hud(game);
-    render(ctx, game, now / 1000, paused ? 0 : dt);
+    if (view3) view3.render(ctx, game, { dt, key: game }); else render(ctx, game, now / 1000, paused ? 0 : dt);
+  } else if (view3) {
+    // atrás do menu, um Heitor de enfeite passeia pela fábrica
+    if (!demo || demo.t > 60 || demo.won) { demo = newGame(1 + Math.floor(Math.random() * (LEVELS.length - 1))); demo.power = true; }
+    if ((demoT -= dt) < 0) { demoT = 0.25; const to = objective(demo), way = path(demo.W, demo.hero, to); demoGo = way[0] || to; }
+    const dx = demoGo.x - demo.hero.x, dy = demoGo.y - demo.hero.y, d = Math.hypot(dx, dy) || 1; if (d < 0.1) demoT = 0;
+    demo.hero.grace = 0.01; step(demo, { x: dx / d, y: dy / d }, dt); demo.events.length = 0; demo.hero.grace = 0;
+    view3.render(ctx, demo, { dt, key: demo, idle: true });
   }
   requestAnimationFrame(frame);
 }
@@ -748,6 +770,8 @@ $('btnPlay').addEventListener('click', () => {
   if (progress.unlocked === 1 && !Object.keys(progress.stars).length) openIntro(0);
   else show('scrLevels');
 });
+$('btnImg').textContent = image.name;
+$('btnImg').addEventListener('click', () => { image.next((v) => view3?.setQuality(v)); $('btnImg').textContent = image.name; });
 $('levelsBack').addEventListener('click', () => show('scrTitle'));
 $('btnStart').addEventListener('click', () => { play('click'); startPlay(); });
 $('btnNotes').addEventListener('click', showNotebook);
@@ -758,7 +782,7 @@ window.addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => { if (document.hidden && game && !paused && !mp.match) showMenu(); });
 
 // gancho para testes automáticos (?teste)
-if (location.search.includes('teste')) Object.defineProperty(window, '__fab', { get: () => ({ game, paused, mp }) });
+if (location.search.includes('teste')) Object.defineProperty(window, '__fab', { get: () => ({ game, paused, mp, view3 }) });
 
 const env = /** @type {any} */ (import.meta).env || {};
 if ('serviceWorker' in navigator && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {

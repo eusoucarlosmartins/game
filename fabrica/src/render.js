@@ -41,7 +41,7 @@ function rr(c, x, y, w, h, r) {
 }
 
 /** Número "sorteado" fixo para cada casa do mapa. */
-const hash = (/** @type {number} */ x, /** @type {number} */ y) => (((x * 73856093) ^ (y * 19349663)) >>> 3) % 100;
+export const hash = (/** @type {number} */ x, /** @type {number} */ y) => (((x * 73856093) ^ (y * 19349663)) >>> 3) % 100;
 
 /** Detalhes do piso: grades, manchas, faixas amarelas. @param {Ctx} c */
 function floorDecor(c, x, y, px, py, T) {
@@ -246,7 +246,7 @@ function drawItems(c, g, t) {
 }
 
 /** Mapinha no canto: o que já foi visto. @param {Ctx} c @param {any} g @param {number} t */
-function minimap(c, g, t) {
+export function minimap(c, g, t) {
   const W = g.W;
   const s = Math.min(3.2, 128 / W.w, 100 / W.h);
   const x0 = cam.w - W.w * s - 10, y0 = 74;
