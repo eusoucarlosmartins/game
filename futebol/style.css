@@ -123,3 +123,10 @@ h2 { font-size: 1.7rem; margin: 14px 0 8px; }
 
 /* durante a partida o aviso fica pequeno e não pega toque */
 body.playing .toast { pointer-events: none; font-size: 0.9rem; padding: 6px 12px; max-width: min(360px, 80vw); }
+
+.img-btn { border: 0; background: #e2e8f0; color: #334155; border-radius: 12px; padding: 8px 14px; margin-top: 10px; font: inherit; font-weight: 700; cursor: pointer; }
+/* com a cena 3D, os menus ficam de vidro e o estádio aparece atrás */
+.em3d #field { display: none; }
+.em3d .screen { background: linear-gradient(180deg, rgba(8, 30, 20, 0.1), rgba(8, 30, 20, 0.45)); }
+.em3d .card { background: rgba(255, 255, 255, 0.93); }
+.em3d .creature canvas { border-radius: 50%; }

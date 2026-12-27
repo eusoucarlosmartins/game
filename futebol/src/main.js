@@ -5,6 +5,8 @@ import { newMatch, step } from './sim.js';
 import { aiInput, LEVELS } from './ai.js';
 import { CREATURES, CREATURE_BY_ID } from './creatures.js';
 import { render, layout, view, drawCreatureIcon, powerCharge } from './render.js';
+import { createScene } from './scene.js';
+import { picture, under } from '../../comum/cena.js';
 import { attachInput, readInput } from './input.js';
 import { hostRoom, joinRoom } from './net.js';
 import { play, unlock } from './sound.js';
@@ -14,6 +16,14 @@ import { snapshot, smooth } from './sync.js';
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const canvas = /** @type {HTMLCanvasElement} */ ($('field'));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+
+// o jogo em 3D fica por baixo; sem 3D no aparelho (ou por escolha), vale o desenho clássico
+const image = picture('futebol-imagem');
+/** @type {ReturnType<typeof createScene> | null} */
+let view3 = null;
+if (image.value !== 9) { const cv = under(canvas); try { view3 = createScene(cv, image.value); document.body.classList.add('em3d'); } catch { cv.remove(); } }
+/** partida de enfeite, atrás do menu @type {import('./sim.js').Match | null} */
+let demo = null;
 
 // ---------- preferências ----------
 const PREFS = 'bikebola-prefs';
@@ -58,7 +68,8 @@ function buildCreatures() {
     <canvas width="112" height="112"></canvas><b>${c.type} ${c.name}</b><small>${c.power}</small></button>`).join('');
   $('creatures').querySelectorAll('.creature').forEach((b) => {
     const el = /** @type {HTMLElement} */ (b);
-    drawCreatureIcon(/** @type {HTMLCanvasElement} */ (el.querySelector('canvas')), /** @type {string} */ (el.dataset.c));
+    const cv = /** @type {HTMLCanvasElement} */ (el.querySelector('canvas')), id = /** @type {string} */ (el.dataset.c);
+    if (view3) view3.portrait(cv, id); else drawCreatureIcon(cv, id);
     el.addEventListener('click', () => {
       prefs.creature = /** @type {string} */ (el.dataset.c);
       savePrefs();
@@ -88,7 +99,7 @@ const remote = { x: 0, y: 0, kickN: 0, powerN: 0, seenKick: 0, seenPower: 0 };
 const local = { kickN: 0, powerN: 0 };
 let lastEndShown = false;
 // gancho só para testes automáticos (?teste na URL)
-if (location.search.includes('teste')) Object.defineProperty(window, '__bb', { get: () => ({ match, mode }) });
+if (location.search.includes('teste')) Object.defineProperty(window, '__bb', { get: () => ({ match, mode, view3 }) });
 let wantAgain = { me: false, them: false };
 
 /** @param {0 | 1} me @param {any} p0 @param {any} p1 */
@@ -151,7 +162,7 @@ function showEnd() {
 
 // ---------- laço ----------
 const DT = 1 / 60;
-let acc = 0, last = performance.now(), netTimer = 0;
+let demoT = 0, acc = 0, last = performance.now(), netTimer = 0;
 /** @type {any} estado mais recente recebido pelo convidado */
 let target = null;
 
@@ -198,8 +209,14 @@ function frame(now) {
     if (target) smooth(match, target, raw);
     if (match.phase === 'end') showEnd();
   }
+  if (view3 && !match) {
+    if (!demo || demo.phase === 'end') { const a = Math.floor(Math.random() * 4); demo = newMatch({ creature: CREATURES[a].id, name: '' }, { creature: CREATURES[(a + 1 + Math.floor(Math.random() * 3)) % 4].id, name: '' }); }
+    for (demoT += raw; demoT >= DT; demoT -= DT) step(demo, [aiInput(demo, 0, LEVELS[1]), aiInput(demo, 1, LEVELS[1])], DT);
+    demo.events.length = 0;
+    view3.render(demo, { dt: raw, me: 0, idle: true });
+  }
   if (match) {
-    render(ctx, match);
+    if (view3) view3.render(match, { dt: raw, me: view.me }); else render(ctx, match);
     updateHud();
   }
   requestAnimationFrame(frame);
@@ -342,6 +359,8 @@ $('btnAgain').addEventListener('click', () => {
   $('againWait').classList.remove('hidden');
   maybeRematch();
 });
+$('btnImg').textContent = image.name;
+$('btnImg').addEventListener('click', () => { image.next((v) => view3?.setQuality(v)); $('btnImg').textContent = image.name; });
 const nameInput = /** @type {HTMLInputElement} */ ($('nameInput'));
 nameInput.value = prefs.name;
 nameInput.addEventListener('input', () => { prefs.name = nameInput.value.slice(0, 12); savePrefs(); });
@@ -355,6 +374,7 @@ function resize() {
   // espaço do placar em cima e dos botões embaixo (no celular em pé)
   const portrait = h > w * 1.1;
   layout(w, h, dpr, portrait ? 96 : 66, portrait ? 150 : 8);
+  view3?.resize(w, h);
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
