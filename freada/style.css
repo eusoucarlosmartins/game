@@ -139,3 +139,7 @@ td.bad { color: #ff7a66; } td.ok { color: #c8f31d; }
 #next.soon { background: #8a5a00; border-color: #ffd23f; } #next.soon small { color: #fff; }
 #hud::before { content: ''; position: absolute; inset: 0 0 auto; height: 110px; background: linear-gradient(rgb(11 13 20 / 0.72), transparent); pointer-events: none; z-index: -1; }
 .big.go { background: #c8f31d; color: #0b0d14; margin-top: 16px; } .big.go small { display: block; margin-top: 3px; font: 600 13px Inter, system-ui, sans-serif; }
+.need { font: 800 20px 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #ffd54a; margin: 16px 0 4px; }
+.ways button { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; margin-top: 8px; padding: 12px; border-radius: 10px; border: 2px solid #c8f31d; background: #171b26; color: #f8fafc; font: 700 15px Inter, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.ways button:disabled { border-color: #262c3b; opacity: .65; } .ways b { color: #c8f31d; } .ways small { grid-column: 1 / -1; font-weight: 600; }
+.parts .gain { color: #c8f31d; font-weight: 700; }

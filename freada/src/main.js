@@ -8,7 +8,7 @@ import { createSound } from './sound.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
 import { hostRoom, joinRoom } from '../../futebol/src/net.js';
 import { PREFIX, SEND_EVERY, cleanName, startMsg, readStart, posMsg, readPos, readDone, pedalForce } from './online.js';
-import { CHAPTERS, STAGES, PRICE, PARTS, MAX_LEVEL, cleanSave, tunedCar, rivalCar, rivalSkills, dragLevel, upgradeCost, chapterOpen, blocked, carFor, resume, nextStage, starsFor, award, buyCar, buyUpgrade } from './campaign.js';
+import { CHAPTERS, STAGES, PRICE, PARTS, maxLevel, levels, cleanSave, tunedCar, rivalCar, rivalSkills, dragLevel, upgradeCost, chapterOpen, blocked, carFor, resume, ways, take, nextStage, starsFor, award, buyCar, buyUpgrade } from './campaign.js';
 import { newDrag, stepDrag, QUARTER, LAUNCH, SHIFT_ZONE } from './drag.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -525,18 +525,37 @@ function race(st) {
 
 /** O botão grande no topo da campanha: começar ou continuar de onde parou. */
 function resumeView() {
-  const r = resume(save), st = r.stage, done = STAGES.filter((s) => save.stars[s.id]).length;
-  const b = el('button', 'big go', { start: 'COMEÇAR CAMPANHA ▶', continue: 'CONTINUAR ▶', stars: 'BUSCAR 3 ESTRELAS ▶', again: 'CORRER DE NOVO ▶', earn: 'GANHAR MOEDAS ▶' }[r.kind]);
-  const where = st.mode === 'arrancada' ? '' : ` · ${CIRCUITS.find((t) => t.id === st.track)?.name}`;
-  b.append(el('small', '', `Capítulo ${st.chapter + 1}, fase ${st.n + 1}: ${st.name}${where}`), el('small', '', `com ${carById(r.car).name}`));
+  const r = resume(save, play.stage?.id), st = r.stage, done = STAGES.filter((s) => save.stars[s.id]).length;
+  const b = el('button', 'big go', { start: 'COMEÇAR CAMPANHA', continue: 'CONTINUAR', stars: 'BUSCAR 3 ESTRELAS', again: 'CORRER DE NOVO', power: 'CORRER PARA GANHAR MOEDAS' }[r.kind]);
+  const where = st.mode === 'arrancada' ? '' : ` · ${CIRCUITS.find((t) => t.id === st.track)?.name}`, mine = tunedCar(save, r.car);
+  b.append(el('small', '', `Capítulo ${st.chapter + 1}, fase ${st.n + 1}: ${st.name}${where}`), el('small', '', `com ${mine.name} · ${mine.cv} cv (mínimo ${st.min})`));
   b.onclick = () => race(st);
   const kids = [b, el('p', 'info', `${done} de ${STAGES.length} fases passadas. O progresso fica salvo sozinho ao fim de cada corrida.`)];
-  if (r.need.length) {
-    const [id, price] = r.need.map((c) => /** @type {[string, number]} */ ([c, PRICE[c]])).sort((x, y) => x[1] - y[1])[0], miss = price - save.coins;
-    kids.unshift(el('p', 'info', `A próxima é a fase ${r.wanted.n + 1} do capítulo ${r.wanted.chapter + 1}, que pede outro carro. O mais barato é o ${carById(id).name}, por ${price.toLocaleString('pt-BR')} moedas: ${miss > 0 ? `faltam ${miss.toLocaleString('pt-BR')}` : 'você já pode comprar na Garagem, aqui embaixo'}.`));
-  }
+  if (r.kind === 'power') kids.unshift(...powerView(r.wanted));
   $('resume').replaceChildren(...kids);
 }
+
+/** Orientação: falta potência para a fase, e estes são os jeitos de chegar lá. @param {import('./campaign.js').Stage} st */
+function powerView(st) {
+  const best = save.cars.map((id) => tunedCar(save, id)).sort((x, y) => y.cv - x.cv)[0], all = ways(save, st);
+  const tune = all.find((w) => !w.buy), shop = all.filter((w) => w.buy), rich = shop.filter((w) => w.cost <= save.coins).pop();
+  const list = [...new Set([tune, shop[0], rich && rich !== shop[0] ? rich : shop[1]])].filter((w) => !!w);
+  const box = el('div', 'ways');
+  for (const w of list) {
+    const short = w.cost - save.coins, name = carById(w.car).name, up = PARTS.filter((p) => w.parts[p.id]).map((p) => `${p.emoji} ${p.name} ${w.parts[p.id]}`).join('  ');
+    const o = /** @type {HTMLButtonElement} */ (el('button', '', w.buy ? `🚗 Comprar ${name}${up ? ' e preparar' : ''}` : `🔧 Preparar ${name}`));
+    o.append(el('b', '', `${w.cv} cv`), el('small', '', up || 'já serve do jeito que vem'), el('small', 'price', `${coins(w.cost)}${short > 0 ? ` · faltam ${money(short)}` : ''}`));
+    o.disabled = short > 0;
+    o.onclick = () => { if (confirm(`${w.buy ? 'Comprar' : 'Preparar'} ${name} por ${money(w.cost)} moedas?`) && take(save, w)) { keep(); say(`${name} pronto, com ${w.cv} cv!`); } };
+    box.append(o);
+  }
+  return [
+    el('p', 'need', `Próxima: capítulo ${st.chapter + 1}, fase ${st.n + 1} · mínimo ${st.min} cv`),
+    el('p', 'info', `Seu carro mais forte é o ${best.name}, com ${best.cv} cv. ${tune ? 'Prepare o motor ou use um carro mais potente.' : 'Nem com todas as peças ele chega lá: é hora de mudar de categoria.'} Você tem ${money(save.coins)} moedas:`), box,
+  ];
+}
+/** @param {number} n */
+function money(n) { return n.toLocaleString('pt-BR'); }
 
 function campaignView() {
   resumeView();
@@ -559,27 +578,31 @@ function campaignView() {
     };
     cars.append(b);
   }
-  kids.push(cars, el('h2', '', `Oficina · ${carById(save.car).name}`));
-  const parts = el('div', 'parts');
-  for (const p of PARTS) {
-    const lv = save.up[save.car]?.[p.id] || 0, full = lv >= MAX_LEVEL, cost = upgradeCost(save.car, lv);
-    const b = /** @type {HTMLButtonElement} */ (el('button', '', `${p.emoji} ${p.name}`));
-    b.append(el('span', 'lv', '●'.repeat(lv) + '○'.repeat(MAX_LEVEL - lv)), el('small', '', p.desc), el('small', 'price', full ? 'no máximo' : coins(cost)));
-    b.disabled = full || save.coins < cost;
-    b.onclick = () => { if (buyUpgrade(save, p.id)) { keep(); menu(); } };
-    parts.append(b);
+  const now = tunedCar(save, save.car);
+  kids.push(cars, el('h2', '', `Oficina · ${now.name} · ${now.cv} cv`));
+  for (const [title, list] of /** @type {[string, typeof PARTS][]} */ ([['Potência', PARTS.filter((p) => p.gain)], ['Freada e curva', PARTS.filter((p) => !p.gain)]])) {
+    const parts = el('div', 'parts');
+    for (const p of list) {
+      const u = levels(save, save.car), lv = u[p.id], top = maxLevel(p.id), full = lv >= top, cost = upgradeCost(save.car, p.id, lv);
+      const more = p.gain && !full ? tunedCar({ ...save, up: { ...save.up, [save.car]: { ...u, [p.id]: lv + 1 } } }, save.car).cv - now.cv : 0;
+      const b = /** @type {HTMLButtonElement} */ (el('button', '', `${p.emoji} ${p.name}`));
+      b.append(el('span', 'lv', '●'.repeat(lv) + '○'.repeat(top - lv)), el('small', 'gain', more ? `+${more} cv` : ''), el('small', '', p.desc), el('small', 'price', full ? 'no máximo' : coins(cost)));
+      b.disabled = full || save.coins < cost;
+      b.onclick = () => { if (buyUpgrade(save, p.id)) { keep(); menu(); } };
+      parts.append(b);
+    }
+    kids.push(el('p', 'info', title), parts);
   }
-  kids.push(parts);
   const next = resume(save).wanted;
   CHAPTERS.forEach((c, i) => {
     const open = chapterOpen(save, i);
     kids.push(el('h2', '', `${open ? c.emoji : '🔒'} ${i + 1}. ${c.name}`));
     if (!open) { kids.push(el('p', 'info', 'Passe 4 fases do capítulo anterior para abrir.')); return; }
-    kids.push(el('p', 'info', `Adversários de ${carById(c.rival).name}. Aceita: ${c.allowed.map((id) => carById(id).name).join(', ')}.`));
+    kids.push(el('p', 'info', `Adversários de ${carById(c.rival).name} (${carById(c.rival).cv} cv). Qualquer carro vale, com a potência mínima da fase.`));
     for (const st of STAGES.filter((s) => s.chapter === i)) {
       const stars = save.stars[st.id] || 0, b = el('button', `stage${st === next ? ' next' : ''}`);
       const label = el('span', '', `${st.n + 1}. ${st.name}`);
-      label.append(el('small', '', st.mode === 'arrancada' ? 'reta de 402 m, contra 1' : CIRCUITS.find((t) => t.id === st.track)?.name));
+      label.append(el('small', '', `${st.mode === 'arrancada' ? 'reta de 402 m, contra 1' : CIRCUITS.find((t) => t.id === st.track)?.name} · mín. ${st.min} cv${carFor(save, st) ? '' : ' 🔒'}`));
       b.append(label, el('b', '', stars ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : coins(st.prize)));
       b.onclick = () => startStage(st);
       kids.push(b);
@@ -627,7 +650,11 @@ function stageResult(place, behind = 0) {
     + (opened ? ` · abriu o capítulo ${st.chapter + 2}: ${CHAPTERS[st.chapter + 1].name}!` : '')
     + (all ? ' · 🏆 Campanha completa! Parabéns!' : '');
   const n = nextStage(save, st);
-  if (stars && n && carFor(save, n)) { $('nextStage').hidden = false; $('nextStage').onclick = () => race(n); }
+  if (!stars || !n) return;
+  const ready = !!carFor(save, n);
+  $('nextStage').hidden = false;
+  $('nextStage').textContent = ready ? 'Próxima fase' : `A próxima pede ${n.min} cv: ver opções`;
+  $('nextStage').onclick = () => (ready ? race(n) : $('toMenu').click());
 }
 
 // ---------------- Online: sala com código e senha ----------------

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as K from '../src/campaign.js';
-import { STAGES, resume, cleanSave, blocked } from '../src/campaign.js';
+import { STAGES, resume, award, cleanSave, blocked } from '../src/campaign.js';
 import { CARS } from '../src/cars.js';
 import { CIRCUITS, buildCircuit } from '../src/track.js';
 import { course, driver, newRace, step, total } from '../src/sim.js';
@@ -17,7 +17,7 @@ function race(st, car, early) {
   return 1 + riv.filter((d) => total(d) < total(me)).length;
 }
 const car = (id) => CARS.find((c) => c.id === id);
-const full = (id) => { const S = K.freshSave(); S.up[id] = { motor: 3, freio: 3, pneu: 3 }; return K.tunedCar(S, id); };
+const full = (id) => { const S = K.freshSave(); S.up[id] = { ...K.levels(S, id), filtro: 2, escape: 2, chip: 2, comando: 2, freio: 3, pneu: 3 }; return K.tunedCar(S, id); };
 
 describe('campanha: fases', () => {
   it('30 fases sem repetir, com carros e pistas que existem', () => {
@@ -26,7 +26,6 @@ describe('campanha: fases', () => {
     expect(new Set(K.STAGES.filter((s) => s.len === 'trecho' && s.mode === 'circuito').map((s) => s.track + s.part)).size).toBe(18);
     for (const s of K.STAGES) {
       expect(CIRCUITS.some((c) => c.id === s.track)).toBe(true);
-      expect(K.CHAPTERS[s.chapter].allowed).toContain(s.rival);
     }
     for (const c of CARS) expect(K.PRICE[c.id]).toBeGreaterThanOrEqual(0);
   });
@@ -66,7 +65,7 @@ describe('campanha: progresso', () => {
     const S = K.freshSave(), buy = ['gol', 'onix', 'sandero', 'rally2', 'cup'];
     K.CHAPTERS.forEach((_, ch) => {
       expect(K.chapterOpen(S, ch)).toBe(true);
-      for (const st of K.STAGES.filter((s) => s.chapter === ch)) { expect(K.blocked(S, st), st.id).toBe(''); K.award(S, st, 2); }
+      for (const st of K.STAGES.filter((s) => s.chapter === ch)) K.award(S, st, 2);
       if (buy[ch]) expect(K.buyCar(S, buy[ch]), buy[ch]).toBe(true);
     });
   });
@@ -94,19 +93,19 @@ describe('campanha: progresso', () => {
   });
   it('oficina e garagem não vendem fiado', () => {
     const S = K.freshSave();
-    expect(K.buyUpgrade(S, 'motor')).toBe(false);
+    expect(K.buyUpgrade(S, 'turbo')).toBe(false);
     expect(K.buyCar(S, 'gol')).toBe(false);
     expect(K.buyCar(S, 'fusca')).toBe(false);
     S.coins = 99999;
-    for (let i = 0; i < 3; i++) expect(K.buyUpgrade(S, 'motor')).toBe(true);
-    expect(K.buyUpgrade(S, 'motor')).toBe(false);
+    for (let i = 0; i < 3; i++) expect(K.buyUpgrade(S, 'turbo')).toBe(true);
+    expect(K.buyUpgrade(S, 'turbo')).toBe(false);
     expect(K.tunedCar(S, 'kwid').t100).toBeLessThan(car('kwid').t100);
     expect(K.tunedCar(K.freshSave(), 'kwid').brake100).toBe(car('kwid').brake100);
   });
   it('arquivo estranho não quebra nem dá vantagem impossível', () => {
     for (const bad of [null, 'x', 5, [], {}]) expect(K.cleanSave(bad)).toEqual(K.freshSave());
-    const S = K.cleanSave({ coins: -5, cars: ['cup', '<img>'], car: 'stock', up: { cup: { motor: 99, freio: 'a' } }, stars: { c1f1: 7, zzz: 3 } });
-    expect(S).toEqual({ coins: 0, cars: ['kwid', 'cup'], car: 'kwid', up: { cup: { motor: 3, freio: 0, pneu: 0 } }, stars: { c1f1: 3 } });
+    const S = K.cleanSave({ coins: -5, cars: ['cup', '<img>'], car: 'stock', up: { cup: { turbo: 99, freio: 'a' } }, stars: { c1f1: 7, zzz: 3 } });
+    expect(S).toEqual({ coins: 0, cars: ['kwid', 'cup'], car: 'kwid', up: { cup: { filtro: 0, escape: 0, chip: 0, comando: 0, turbo: 3, freio: 0, pneu: 0 } }, stars: { c1f1: 3 } });
     expect(K.cleanSave(JSON.parse(JSON.stringify(S)))).toEqual(S);
   });
 });
@@ -115,21 +114,68 @@ describe('continuar de onde parou', () => {
   const pass = (S, n, stars = 3) => { for (const s of STAGES.slice(0, n)) S.stars[s.id] = stars; return S; };
   it('jogo novo começa na fase 1; depois, na primeira não passada', () => {
     expect(resume(cleanSave({}))).toMatchObject({ kind: 'start', stage: STAGES[0] });
-    expect(resume(pass(cleanSave({}), 3))).toMatchObject({ kind: 'continue', stage: STAGES[3] });
+    expect(resume(pass(cleanSave({}), 2))).toMatchObject({ kind: 'continue', stage: STAGES[2] });
   });
-  it('em qualquer ponto e com qualquer garagem, oferece uma fase que dá para correr', () => {
+  it('em qualquer ponto e com qualquer garagem, oferece uma fase que dá para correr e, se falta potência, jeitos de chegar lá', () => {
     for (let n = 0; n <= STAGES.length; n++) for (const c of CARS) {
       const S = pass(cleanSave({}), n, 1);
       S.cars = [...new Set([...S.cars, c.id])];
       const r = resume(S);
       expect(r.car, `${n} ${c.id}`).toBeTruthy();
       expect(blocked({ ...S, car: r.car }, r.stage)).toBe('');
-      expect(r.kind === 'earn').toBe(r.need.length > 0);
+      expect(r.kind === 'power').toBe(!K.carFor(S, r.wanted));
+      for (const w of K.ways(S, r.wanted)) {
+        const T = cleanSave(JSON.parse(JSON.stringify(S)));
+        T.coins = w.cost;
+        expect(K.take(T, w)).toBe(true);
+        expect(T.coins).toBe(0);
+        expect(K.tunedCar(T, T.car).cv).toBe(w.cv);
+        expect(blocked(T, r.wanted)).toBe('');
+      }
+      expect(K.ways(S, r.wanted).length).toBeGreaterThan(0);
     }
+  });
+  it('dá para preparar o carro ou comprar outro: Kwid com 2.280 moedas no capítulo 3', () => {
+    const S = pass(cleanSave({ coins: 2280, up: { kwid: { motor: 3 } } }), 10);
+    expect(K.levels(S, 'kwid')).toMatchObject({ filtro: 2, escape: 2, chip: 2, turbo: 0 }); // progresso antigo convertido
+    expect(K.tunedCar(S, 'kwid').cv).toBeGreaterThan(80);
+    const r = resume(S), w = K.ways(S, r.wanted);
+    expect(r).toMatchObject({ kind: 'power', wanted: STAGES[10] });
+    expect(w.some((x) => x.car === 'kwid' && !x.buy) && w.some((x) => x.buy && x.cost <= 2280)).toBe(true);
+    K.take(S, w.find((x) => x.car === 'kwid'));
+    expect(resume(S)).toMatchObject({ kind: 'continue', stage: STAGES[10], car: 'kwid' });
+  });
+  it('o mínimo só sobe, e o carro dos adversários sempre serve com no máximo as peças simples', () => {
+    STAGES.forEach((s, i) => {
+      if (i) expect(s.min).toBeGreaterThanOrEqual(STAGES[i - 1].min);
+      expect(K.ways(cleanSave({}), s).find((w) => w.car === s.rival)?.cv, s.id).toBeLessThanOrEqual(CARS.find((c) => c.id === s.rival).cv * 1.12);
+    });
+  });
+  it('carro básico tem limite: não entra nos capítulos finais nem com todas as peças', () => {
+    const S = cleanSave({ coins: 9e6, cars: CARS.map((c) => c.id) });
+    const max = (id) => { S.car = id; for (const p of K.PARTS) while (K.buyUpgrade(S, p.id)); return K.tunedCar(S, id); };
+    const first = (ch) => STAGES.find((s) => s.chapter === ch).min;
+    for (const id of ['kwid', 'mobi', 'gol']) expect(max(id).cv, id).toBeLessThan(first(3));
+    for (const id of ['onix', 'polo', 'sandero']) expect(max(id).cv, id).toBeLessThan(first(4));
+    expect(max('rally2').cv).toBeLessThan(first(5));
+  });
+  it('campanha inteira em 2º lugar, pelo jeito mais barato: termina sem repetir demais nem a mesma fase seguida', () => {
+    const S = cleanSave({});
+    let last = '', races = 0;
+    while (STAGES.some((s) => !S.stars[s.id])) {
+      const r = resume(S, last), w = r.kind === 'power' && K.ways(S, r.wanted)[0];
+      if (w && K.take(S, w)) continue;
+      if (r.kind === 'power') expect(r.stage.id).not.toBe(last);
+      S.car = r.car;
+      award(S, r.stage, 2); last = r.stage.id;
+      expect(++races).toBeLessThan(60);
+    }
+    process.stdout.write(`CORRIDAS ${races} moedas ${S.coins} ${S.cars}\n`);
   });
   it('tudo passado: procura as 3 estrelas e, no fim, repete a última', () => {
     const S = pass(cleanSave({}), STAGES.length);
-    S.cars = CARS.map((c) => c.id);
+    S.cars = CARS.map((c) => c.id); S.coins = 99999;
+    K.take(S, K.ways(S, STAGES[29])[0]);
     expect(resume(S).kind).toBe('again');
     S.stars[STAGES[7].id] = 1;
     expect(resume(S)).toMatchObject({ kind: 'stars', stage: STAGES[7] });
