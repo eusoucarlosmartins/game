@@ -36,6 +36,9 @@ export function attachInput(stick, knob, base, kickBtn, powerBtn) {
     pad.jx = dx / R;
     pad.jy = dy / R;
   };
+  // segurar o dedo abriria a lupa de texto do iPhone
+  const noLens = (/** @type {TouchEvent} */ e) => { if (e.cancelable) e.preventDefault(); };
+  stick.addEventListener('touchstart', noLens, { passive: false });
   stick.addEventListener('pointerdown', (e) => {
     if (id !== -1) return;
     id = e.pointerId;
@@ -60,6 +63,7 @@ export function attachInput(stick, knob, base, kickBtn, powerBtn) {
 
   // botões: dispara no toque (não no soltar) para ser rápido
   const hold = (/** @type {HTMLElement} */ el, /** @type {(v: boolean) => void} */ set) => {
+    el.addEventListener('touchstart', noLens, { passive: false });
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); set(true); el.classList.add('down'); });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, () => { set(false); el.classList.remove('down'); });
   };

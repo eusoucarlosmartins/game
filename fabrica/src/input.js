@@ -30,6 +30,8 @@ export function attachInput(stick, knob, base, runBtn, useBtn, toyBtn) {
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
     pad.jx = dx / R; pad.jy = dy / R;
   };
+  // segurar o dedo abriria a lupa de texto do iPhone
+  for (const el of [stick, runBtn, useBtn, toyBtn]) el.addEventListener('touchstart', (/** @type {TouchEvent} */ e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   stick.addEventListener('pointerdown', (e) => {
     if (id !== -1) return;
     id = e.pointerId;

@@ -756,6 +756,8 @@ for (const k of /** @type {const} */ (['gas', 'brake'])) {
   }
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
+// segurar o dedo abriria a lupa de texto do iPhone por cima do jogo
+for (const id of ['pedals', 'dash', 'gl']) $(id).addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 const KEYS = /** @type {Record<string, 'gas'|'brake'>} */ ({ ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'brake' });
 window.addEventListener('keydown', (e) => {
   const k = KEYS[e.code];

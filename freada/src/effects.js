@@ -148,7 +148,7 @@ export function mirror(r, L, px) {
           if (edge < 0.) discard;
           vec2 q = u.xy / u.w + vec2(n, n * .6) * mix(.022, .008, ice);
           vec3 c = texture2D(tDiffuse, q).rgb;
-          float f = pow(1. - max(normalize(e).y, 0.), 3.);
+          float f = pow(1. - clamp(normalize(e).y, 0., 1.), 3.);
           c = mix(deep, c, mix(.45, .92, f));
           c = mix(c, vec3(.85, .92, 1.), ice * smoothstep(.55, .75, fbm(w.xz * .22)) * .55);
           c = mix(c * .6, c, smoothstep(0., 1.4, edge));
@@ -261,7 +261,7 @@ export function beam(power) {
   return new THREE.Mesh(beamGeo(), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: power } },
     vertexShader: 'varying float d; varying vec3 n, e; void main(){ d = position.x / 13.; vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; e = -p.xyz; gl_Position = projectionMatrix * p; }',
-    fragmentShader: 'varying float d; varying vec3 n, e; uniform float k; void main(){ float s = pow(abs(dot(normalize(n), normalize(e))), 1.6); gl_FragColor = vec4(vec3(1., .93, .74) * k * s * pow(1. - d, 1.8), 1.); }',
+    fragmentShader: 'varying float d; varying vec3 n, e; uniform float k; void main(){ float s = pow(min(abs(dot(normalize(n), normalize(e))), 1.), 1.6); gl_FragColor = vec4(vec3(1., .93, .74) * k * s * pow(clamp(1. - d, 0., 1.), 1.8), 1.); }',
   }));
 }
 
@@ -273,12 +273,14 @@ export function finish(renderer, L) {
     uniforms: { t: { value: rt.texture }, speed: { value: 0 }, mid: { value: new THREE.Vector2(0.5, 0.6) }, car: { value: new THREE.Vector2(0.5, 0.4) }, asp: { value: 1 }, tint: { value: new THREE.Vector3(...L.tint) }, shade: { value: new THREE.Vector3(...L.shade) }, sat: { value: L.sat } },
     vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `uniform sampler2D t; uniform float speed, asp, sat; uniform vec2 mid, car; uniform vec3 tint, shade; varying vec2 u;
+      // um ponto inválido (nem número é) viraria uma mancha preta: vira zero
+      vec3 ok(vec3 c){ return vec3(c.r >= 0. ? min(c.r, 16.) : 0., c.g >= 0. ? min(c.g, 16.) : 0., c.b >= 0. ? min(c.b, 16.) : 0.); }
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){
         vec2 d = u - mid, q = (u - car) * vec2(asp, 1.);
         float k = speed * smoothstep(.1, .55, length(d * vec2(max(asp, .8), 1.))) * smoothstep(.1, .24, length(q));
-        vec3 c = texture2D(t, u).rgb;
-        if (k > .004) { float j = h(gl_FragCoord.xy); c = vec3(0.); for (int i = 0; i < 9; i++) c += min(texture2D(t, u - d * k * (float(i) + j) / 9.).rgb, vec3(6.)); c /= 9.; }
+        vec3 c = ok(texture2D(t, u).rgb);
+        if (k > .004) { float j = h(gl_FragCoord.xy); c = vec3(0.); for (int i = 0; i < 9; i++) c += ok(texture2D(t, u - d * k * (float(i) + j) / 9.).rgb); c /= 9.; }
         float l = dot(c, vec3(.2126, .7152, .0722));
         c = mix(vec3(l), c, sat) * mix(shade, tint, smoothstep(.05, .6, l));
         c *= 1. - .32 * smoothstep(.45, .95, length((u - .5) * vec2(.9, 1.)));
