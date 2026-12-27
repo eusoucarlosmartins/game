@@ -34,5 +34,23 @@ export function recordWin(id, seconds) {
   return { stars, best: better, prev: prev || null };
 }
 
+/** Junta recordes vindos de outro aparelho: fica o melhor de cada fase. Só aceita fases que existem e valores possíveis. @param {any} other @returns {number} estrelas a mais */
+export function mergeStars(other) {
+  if (!other || typeof other !== 'object') return 0;
+  const all = bestStars();
+  let gain = 0, changed = false;
+  for (const [id, r] of Object.entries(other)) {
+    if (!Object.hasOwn(SCENARIO_BY_ID, id) || !r) continue;
+    const stars = Math.floor(Number(r.stars)), time = Math.round(Number(r.time)), prev = all[id];
+    if (!(stars >= 1 && stars <= 3) || !(time >= 0 && Number.isFinite(time))) continue;
+    if (prev && (prev.stars > stars || (prev.stars === stars && prev.time <= time))) continue;
+    gain += stars - (prev?.stars || 0);
+    all[id] = { stars, time };
+    changed = true;
+  }
+  if (changed) try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { return 0; }
+  return gain;
+}
+
 /** @param {number} n */
 export const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);

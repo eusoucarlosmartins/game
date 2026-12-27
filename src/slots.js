@@ -3,6 +3,7 @@
 import { MODES, MAPS, SCENARIO_BY_ID, SIZE_BY_ID } from './config.js';
 import { game } from './state.js';
 import { serialize, deserialize, SAVE_KEY } from './save.js';
+import { exportProgress, mergeProgress } from './world.js';
 import { population } from './zones.js';
 
 export const MAX_SLOTS = 6;
@@ -128,8 +129,10 @@ export function exportSlot(id) {
   const s = listSlots().find((x) => x.id === id);
   const d = read(DATA_PREFIX + id);
   if (!s || !d) return null;
-  return JSON.stringify({ app: 'traffic-architect', meta: { ...s, thumb: s.thumb }, data: d });
+  return JSON.stringify({ app: 'traffic-architect', meta: { ...s, thumb: s.thumb }, data: d, progress: exportProgress() });
 }
+/** Só as estrelas e a árvore, sem nenhuma cidade. */
+export const exportOnlyProgress = () => JSON.stringify({ app: 'traffic-architect', progress: exportProgress() });
 
 /**
  * Arquivo vindo de fora pode ter qualquer coisa: só aceita os campos que o
@@ -147,17 +150,24 @@ export function cleanMeta(m) {
   });
 }
 
-/** @param {string} text @returns {{ ok: true, id: string } | { ok: false, reason: 'invalid' | 'full' | 'storage' }} */
+/**
+ * Traz a cidade do arquivo (se houver uma) e junta as estrelas e a árvore com as deste aparelho.
+ * @param {string} text
+ * @returns {{ ok: true, id: string | null, progress?: { stars: number, techs: number } } | { ok: false, reason: 'invalid' | 'full' | 'storage', progress?: { stars: number, techs: number } }}
+ */
 export function importSlot(text) {
   let f;
   try { f = JSON.parse(text); } catch { return { ok: false, reason: 'invalid' }; }
-  if (!f || f.app !== 'traffic-architect' || !f.data || !f.meta) return { ok: false, reason: 'invalid' };
+  const city = Boolean(f && f.data && f.meta);
+  if (!f || f.app !== 'traffic-architect' || (!city && !f.progress)) return { ok: false, reason: 'invalid' };
+  const got = mergeProgress(f.progress), extra = got ? { progress: got } : {}; // mesmo com a lista de cidades cheia, o progresso entra
+  if (!city) return { ok: true, id: null, ...extra };
   const list = listSlots();
-  if (list.length >= MAX_SLOTS) return { ok: false, reason: 'full' };
+  if (list.length >= MAX_SLOTS) return { ok: false, reason: 'full', ...extra };
   const id = newId();
-  if (!write(DATA_PREFIX + id, f.data)) return { ok: false, reason: 'storage' };
+  if (!write(DATA_PREFIX + id, f.data)) return { ok: false, reason: 'storage', ...extra };
   writeIndex([...list, { ...cleanMeta(f.meta), id, savedAt: Date.now() }]);
-  return { ok: true, id };
+  return { ok: true, id, ...extra };
 }
 
 /** O save único das versões anteriores vira a primeira cidade da lista. */

@@ -3,7 +3,7 @@
 import { CAMPAIGN_PHASES } from './config.js';
 import { WORLD, WORLD_BY_ID } from './world-cities.js';
 import { TECHS, TECH_BY_ID } from './tech.js';
-import { bestStars } from './stars.js';
+import { bestStars, mergeStars } from './stars.js';
 
 const KEY = 'traffic-architect-world';
 /** Estrelas que custa cada nível, e quantas cidades é preciso ter para ele abrir. */
@@ -13,15 +13,20 @@ export const CITIES_FOR = [0, 1, 2, 4, 7, 10];
 /** @param {string} id */
 export const isWorld = (id) => Boolean(WORLD_BY_ID[id]);
 
+/** Só melhorias que existem, na ordem da árvore; sem a anterior, a seguinte não vale. @param {any} list @returns {string[]} */
+function valid(list) {
+  const has = new Set(Array.isArray(list) ? list : []), out = /** @type {string[]} */ ([]);
+  for (const t of TECHS) if (has.has(t.id) && (!t.req || out.includes(t.req))) out.push(t.id);
+  return out;
+}
+/** @param {string[]} tech */
+const costOf = (tech) => tech.reduce((n, id) => n + STAR_COST[TECH_BY_ID[id].tier - 1], 0);
+
 /** Melhorias permanentes já abertas, em ordem válida. @returns {string[]} */
 export function permanent() {
   let list = [];
   try { list = JSON.parse(localStorage.getItem(KEY) || '{}').tech; } catch { /* nada guardado */ }
-  const has = new Set(Array.isArray(list) ? list : []);
-  // ordem da árvore; sem a anterior, a seguinte não vale
-  const out = /** @type {string[]} */ ([]);
-  for (const t of TECHS) if (has.has(t.id) && (!t.req || out.includes(t.req))) out.push(t.id);
-  return out;
+  return valid(list);
 }
 /** @param {string[]} tech */
 function store(tech) { try { localStorage.setItem(KEY, JSON.stringify({ tech })); } catch { /* sem armazenamento */ } }
@@ -30,7 +35,7 @@ export function worldProgress() {
   const best = bestStars();
   const sum = (/** @type {{ id: string }[]} */ l) => l.reduce((n, c) => n + (best[c.id]?.stars || 0), 0);
   const won = WORLD.filter((c) => best[c.id]).length, stars = sum(WORLD), total = stars + sum(CAMPAIGN_PHASES);
-  const spent = permanent().reduce((n, id) => n + STAR_COST[TECH_BY_ID[id].tier - 1], 0);
+  const spent = costOf(permanent());
   return { won, cities: WORLD.length, stars, total, spent, free: Math.max(0, total - spent), done: won === WORLD.length };
 }
 
@@ -61,3 +66,23 @@ export function buyPermanent(id) {
 }
 /** Devolve todas as estrelas para escolher de novo. */
 export const resetPermanent = () => store([]);
+
+// ---------- levar para outro aparelho ----------
+/** Estrelas e árvore, para ir junto no arquivo de cópia. */
+export const exportProgress = () => ({ stars: bestStars(), tree: permanent() });
+
+/**
+ * Junta o progresso de um arquivo com o deste aparelho, sem perder nada: a melhor
+ * marca de cada fase e as melhorias dos dois lados. Se as estrelas não pagarem as
+ * duas árvores somadas, fica a maior que elas pagam (o resto volta como estrela).
+ * @param {any} p @returns {{ stars: number, techs: number } | null}
+ */
+export function mergeProgress(p) {
+  if (!p || typeof p !== 'object') return null;
+  const mine = permanent(), stars = mergeStars(p.stars), { total, won } = worldProgress();
+  const theirs = valid(p.tree).filter((id) => won >= CITIES_FOR[TECH_BY_ID[id].tier - 1]);
+  const fits = [valid([...mine, ...theirs]), mine, theirs].filter((t) => costOf(t) <= total).sort((a, b) => costOf(b) - costOf(a));
+  const best = fits[0] || mine;
+  if (best.join() !== mine.join()) store(best);
+  return { stars, techs: Math.max(0, best.length - mine.length) };
+}

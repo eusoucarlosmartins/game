@@ -7,7 +7,7 @@ import { attachInput } from './input.js';
 import { step } from './sim.js';
 import { startGame, weekPackages, choosePackage } from './setup.js';
 import { rerouteAll } from './vehicles.js';
-import { listSlots, saveSlot, loadSlot, deleteSlot, renameSlot, duplicateSlot, exportSlot, importSlot, current, MAX_SLOTS } from './slots.js';
+import { listSlots, saveSlot, loadSlot, deleteSlot, renameSlot, duplicateSlot, exportSlot, importSlot, exportOnlyProgress, current, MAX_SLOTS } from './slots.js';
 import { buildEdge, buildMotorway, beginAction, endAction, undo, canUndo, clearUndo } from './roads.js';
 import { audio, play, unlockAudio, keepAudioAlive } from './audio.js';
 import {
@@ -17,7 +17,7 @@ import {
 } from './ui.js';
 import { SCENARIO_BY_ID } from './config.js';
 import { endgameTarget } from './endgame.js';
-import { phaseTools, nextPhase, campaignProgress, phaseUnlocked, phaseIndex } from './campaign.js';
+import { phaseTools, nextPhase, campaignProgress, currentPhase, phaseUnlocked, phaseIndex } from './campaign.js';
 import { applyTech } from './tech.js';
 import { permanent, isWorld, nextCityId, cityOpen, worldProgress } from './world.js';
 import { WORLD_BY_ID } from './world-cities.js';
@@ -300,15 +300,22 @@ document.querySelectorAll('.menu-tab').forEach((b) => b.addEventListener('click'
   menuTab(tab);
 }));
 $('btnSaveAsNew').addEventListener('click', () => { if (save(true, { asNew: true })) refreshSlots(); });
+$('btnExportProgress').addEventListener('click', () => { if (worldProgress().total) download('traffic-architect-progresso.json', exportOnlyProgress()); else toast('Ainda não há estrelas para copiar: vença uma cidade ou uma fase.'); });
 $('btnImport').addEventListener('click', () => $('importFile').click());
 $('importFile').addEventListener('change', async () => {
   const input = /** @type {HTMLInputElement} */ ($('importFile'));
   const file = input.files && input.files[0];
   input.value = '';
   if (!file) return;
-  const r = importSlot(await file.text());
-  if (r.ok) { toast('Cidade importada!'); refreshSlots(); }
-  else toast(/** @type {any} */ (r).reason === 'full' ? `Limite de ${MAX_SLOTS} cidades: exclua uma antes.` : /** @type {any} */ (r).reason === 'invalid' ? 'Esse arquivo não é uma cidade do Traffic Architect.' : 'Armazenamento cheio.');
+  const r = /** @type {{ ok: boolean, id?: string | null, reason?: string, progress?: { stars: number, techs: number } }} */ (importSlot(await file.text()));
+  const n = r.progress, got = [n?.stars ? `+${n.stars} ★` : '', n?.techs ? `+${n.techs} ${n.techs === 1 ? 'melhoria' : 'melhorias'}` : ''].filter(Boolean).join(' e ');
+  if (n) { menu.city = nextCityId() || menu.city; menu.phase = currentPhase(); refreshMenu(); }
+  if (r.ok) {
+    toast(r.id ? `Cidade importada!${got ? ` ${got}` : ''}` : got ? `Progresso importado: ${got}` : 'Este aparelho já tem todo esse progresso.');
+    refreshSlots();
+  } else {
+    toast(r.reason === 'full' ? `${got ? `${got}. Mas a cidade não coube: ` : ''}limite de ${MAX_SLOTS} cidades, exclua uma antes.` : r.reason === 'invalid' ? 'Esse arquivo não é uma cópia do Traffic Architect.' : 'Armazenamento cheio.');
+  }
 });
 $('slotList').addEventListener('click', (e) => {
   const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-act]'));

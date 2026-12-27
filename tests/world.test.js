@@ -13,6 +13,7 @@ import { serialize, deserialize } from '../src/save.js';
 import { research, techStatus, TECHS } from '../src/tech.js';
 import { recordWin, bestStars } from '../src/stars.js';
 import { permanent, buyPermanent, permStatus, worldProgress, cityOpen, nextCityId, resetPermanent, STAR_COST } from '../src/world.js';
+import { saveSlot, exportSlot, exportOnlyProgress, importSlot, listSlots, MAX_SLOTS } from '../src/slots.js';
 import { connect } from './helpers.js';
 
 const run = { result: '', why: '' };
@@ -87,5 +88,40 @@ describe('árvore permanente', () => {
   });
   it('o total de estrelas do jogo basta para a árvore inteira', () => {
     const cost = TECHS.reduce((n, t) => n + STAR_COST[t.tier - 1], 0); expect(cost).toBe(72); expect((14 + 15) * 3).toBeGreaterThanOrEqual(cost);
+  });
+});
+
+describe('levar estrelas e árvore para outro aparelho', () => {
+  beforeEach(() => { localStorage.clear(); setRandom(mulberry32(1)); startGame({ mode: 'career', map: 'valley' }); });
+  const file = (/** @type {any} */ progress) => JSON.stringify({ app: 'traffic-architect', progress });
+  it('o arquivo da cidade leva o progresso, e o outro aparelho recebe tudo', () => {
+    recordWin('w_blumenau', 10); recordWin('c_first', 10); buyPermanent('motores'); buyPermanent('defensiva');
+    const text = /** @type {string} */ (exportSlot(/** @type {any} */ (saveSlot()).id)), before = JSON.stringify([bestStars(), permanent()]);
+    localStorage.clear(); expect(importSlot(text)).toMatchObject({ ok: true, progress: { stars: 6, techs: 2 } });
+    expect(JSON.stringify([bestStars(), permanent()])).toBe(before); expect(listSlots().length).toBe(1);
+    expect(importSlot(text).progress).toEqual({ stars: 0, techs: 0 }); // de novo: não duplica
+  });
+  it('soma com o que já existe, ficando a melhor marca de cada fase', () => {
+    recordWin('w_blumenau', 10); recordWin('w_itajai', 9999); buyPermanent('motores');
+    importSlot(file({ stars: { w_blumenau: { stars: 1, time: 700 }, w_itajai: { stars: 3, time: 200 }, c_first: { stars: 2, time: 200 } }, tree: ['esteira'] }));
+    expect(bestStars()).toEqual({ w_blumenau: { stars: 3, time: 10 }, w_itajai: { stars: 3, time: 200 }, c_first: { stars: 2, time: 200 } });
+    expect(permanent().sort()).toEqual(['esteira', 'motores']);
+  });
+  it('as duas árvores somadas nunca custam mais do que as estrelas pagam', () => {
+    recordWin('w_blumenau', 10); for (const t of ['motores', 'defensiva', 'esteira']) buyPermanent(t);
+    importSlot(file({ stars: { w_blumenau: { stars: 3, time: 10 } }, tree: ['usina', 'gondolas'] }));
+    expect(permanent()).toEqual(['motores', 'defensiva', 'esteira']); expect(worldProgress().spent).toBeLessThanOrEqual(worldProgress().total);
+  });
+  it('arquivo adulterado não inventa estrela nem melhoria', () => {
+    importSlot(file({ stars: { w_blumenau: { stars: 99, time: 1 }, inventada: { stars: 3, time: 1 }, constructor: { stars: 3, time: 1 }, w_itajai: null, c_first: { stars: 3, time: 'x' } }, tree: ['autonomo', '<b>', 7] }));
+    expect(bestStars()).toEqual({}); expect(permanent()).toEqual([]);
+    for (const bad of [file(null), file([]), file({ stars: 'x', tree: 'y' })]) expect(() => importSlot(bad)).not.toThrow();
+  });
+  it('com a lista de cidades cheia o progresso entra mesmo assim; cópia antiga continua valendo', () => {
+    recordWin('w_blumenau', 10); const only = exportOnlyProgress(), full = /** @type {string} */ (exportSlot(/** @type {any} */ (saveSlot()).id)), old = JSON.parse(full); delete old.progress;
+    localStorage.clear(); expect(importSlot(JSON.stringify(old))).toMatchObject({ ok: true }); expect(bestStars()).toEqual({});
+    expect(importSlot(only)).toEqual({ ok: true, id: null, progress: { stars: 3, techs: 0 } });
+    while (listSlots().length < MAX_SLOTS) saveSlot({ asNew: true });
+    localStorage.removeItem('traffic-architect-stars'); expect(importSlot(full)).toMatchObject({ ok: false, reason: 'full', progress: { stars: 3 } }); expect(worldProgress().stars).toBe(3);
   });
 });
