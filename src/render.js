@@ -2,7 +2,7 @@
 // como transformação; textos flutuantes e avisos são desenhados em pixels de tela
 // para ficarem nítidos em qualquer zoom.
 import { highland, isSC } from './sc.js';
-import { roadHalf, ringOf } from './roads.js';
+import { roadHalf, ringOf, stopSpot } from './roads.js';
 import { RIG } from './lots.js';
 import { COLS, ROWS, ZONE_PALETTE } from './config.js';
 import { game, mulberry32 } from './state.js';
@@ -479,15 +479,15 @@ function drawTransit(c) {
     c.globalAlpha = 1;
   }
   for (const s of game.busStops) {
-    const pending = s === pendingStop;
+    const pending = s === pendingStop, q = stopSpot(s);
     c.fillStyle = '#ffffff';
-    c.beginPath(); c.arc(s.x + 0.5, s.y + 0.5, 0.3, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(q.x, q.y, 0.19, 0, Math.PI * 2); c.fill();
     c.fillStyle = pending ? '#f59e0b' : '#10b981';
-    c.beginPath(); c.arc(s.x + 0.5, s.y + 0.5, 0.24, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(q.x, q.y, 0.155, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#ffffff';
-    c.fillRect(s.x + 0.38, s.y + 0.4, 0.24, 0.16);
-    c.fillRect(s.x + 0.4, s.y + 0.56, 0.05, 0.05);
-    c.fillRect(s.x + 0.55, s.y + 0.56, 0.05, 0.05);
+    c.fillRect(q.x - 0.08, q.y - 0.065, 0.16, 0.105);
+    c.fillRect(q.x - 0.065, q.y + 0.04, 0.035, 0.035);
+    c.fillRect(q.x + 0.03, q.y + 0.04, 0.035, 0.035);
   }
   for (const m of game.motorways) {
     const ax = m.a.x + 0.5, ay = m.a.y + 0.5, bx = m.b.x + 0.5, by = m.b.y + 0.5;

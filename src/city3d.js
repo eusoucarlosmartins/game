@@ -8,7 +8,7 @@ import { cellKey, isWater } from './grid.js';
 import { cam, view, focal, pitch, freeCenter } from './camera.js';
 import { eventOn, incidentEdge } from './events.js';
 import { ui, trees, plantTrees, mapKey, occupiedCells, heatColor, smoke } from './render.js';
-import { roadHalf, ringOf } from './roads.js';
+import { roadHalf, ringOf, stopSpot } from './roads.js';
 import { highland, isSC } from './sc.js';
 import { RIG } from './lots.js';
 import * as M from './city-models.js';
@@ -254,7 +254,7 @@ export function createCity(canvas, quality) {
     }
     const add = (/** @type {ReturnType<typeof sheet>} */ s, /** @type {THREE.Material} */ m, /** @type {number} */ order, cast = false) => { const o = new THREE.Mesh(s.geometry(), m); o.receiveShadow = true; o.castShadow = cast; o.frustumCulled = false; o.renderOrder = order; /** @type {THREE.Group} */ (net).add(o); };
     add(kerb, mats.kerb, 0); add(road, mats.road, 0); add(line, mats.line, 0); add(body, mats.body, 0, true); add(flood, mats.flood, 3); if (game.motorways.length) { add(xBody, mats.body, 0, true); add(xRoad, mats.road, 0); add(xLine, mats.line, 0); }
-    net.add(many(lampGeo, solid, lampList));
+    net.add(many(lampGeo, solid, lampList)); posts = lampList;
     lights = new THREE.Group(); lights.add(many(flat, poolMat, pools.map((p) => ({ ...p, y: 0.03, k: 1.35 })), false)); lights.visible = ui.dark; net.add(lights);
   }
   const lampGeo = M.lamppost();
@@ -272,6 +272,13 @@ export function createCity(canvas, quality) {
   const PEOPLE = [0xe5484d, 0x3b82f6, 0xf5b82e, 0x8b5cf6, 0x14b8a6, 0xf472b6];
 
   /** Passa avenida por aqui? @param {{ x: number, y: number }} c */
+  // o lugar do abrigo só muda quando mudam as ruas ou os prédios
+  let spots = new Map(), spotsFor = '', posts = /** @type {{ x: number, z: number }[]} */ ([]);
+  const shelter = (/** @type {{ x: number, y: number }} */ s) => {
+    const now = `${netKey}/${game.homes.length}/${game.factories.length}/${game.shops.length}`;
+    if (now !== spotsFor) { spots = new Map(); spotsFor = now; }
+    const k = cellKey(s.x, s.y); if (!spots.has(k)) spots.set(k, stopSpot(s, posts)); return spots.get(k);
+  };
   const wideAt = (c) => { for (const k of game.adj.get(cellKey(c.x, c.y)) || []) if (game.edges.get(k)?.isAvenue) return true; return false; };
 
   function fill() {
@@ -295,7 +302,7 @@ export function createCity(canvas, quality) {
       if (!t.lot || t.moves.length) beam(t, y, 0.52);
     }
     for (const b of game.buses) { const y = lift(b); T.bus.put(b.x, y, b.y, -b.angle, 1, b.line.color); beam(b, y, 0.64); }
-    for (const s of game.busStops) T.stop.put(s.x + 0.5 + 0.02, 0.016, s.y + 0.5 - (wideAt(s) ? 0.6 : 0.45));
+    for (const s of game.busStops) { const q = shelter(s); T.stop.put(q.x, Math.max(0.016, roadY(q.x, q.y)), q.y, q.a); }
     for (const n of game.nodes.values()) {
       const x = n.x + 0.5, z = n.y + 0.5, y = roadY(x, z);
       if (n.type === 'roundabout') T.island.put(x, y + 0.02, z, 0, ringOf(n.x, n.y).island);
@@ -321,8 +328,8 @@ export function createCity(canvas, quality) {
       if (groundKey !== `${mapKey()}|${ui.dark}` || lastGame !== game) { plantTrees(); buildGround(); lastGame = game; netKey = -1; greenKey = ''; }
       beat -= dt; const sign = netSign();
       if (sign !== netKey && (beat <= 0 || !ui.heatmap)) { netKey = sign; beat = 0.6; buildNet(); }
-      const key = `${game.graphVersion}|${game.edges.size}|${game.homes.length}|${game.factories.length}|${game.shops.length}|${game.motorways.length}`;
-      if (key !== greenKey) { greenKey = key; buildGreen(occupiedCells()); }
+      const key = `${game.graphVersion}|${game.edges.size}|${game.homes.length}|${game.factories.length}|${game.shops.length}|${game.motorways.length}|${game.busStops.length}`;
+      if (key !== greenKey) { greenKey = key; { const used = occupiedCells(); for (const s of game.busStops) { const q = shelter(s); used.add(cellKey(Math.floor(q.x), Math.floor(q.y))); } buildGreen(used); } }
       if (grid) grid.visible = game.running && ui.tool !== 'pan';
       S.dim(eventOn('chuva') ? 0.35 : 1);
       fill();

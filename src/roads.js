@@ -506,3 +506,39 @@ export function widenRoundabout(x, y) {
   if (n) emit('toast', n === legs.length ? 'Rotatória alargada: virou avenida!' : `Faltou avenida no estoque: ${n} de ${legs.length} ruas alargadas.`);
   return true;
 }
+
+/**
+ * Onde fica o abrigo do ponto de ônibus: na calçada livre mais perto da célula, de frente
+ * para a rua, sem cair em pista, prédio, pátio, água nem poste.
+ * @param {{ x: number, y: number }} s @param {{ x: number, z: number }[]} [posts]
+ * @returns {{ x: number, y: number, a: number, free: number }} a = giro; free = folga até a pista mais próxima (negativo: em cima dela)
+ */
+export function stopSpot(s, posts = []) {
+  const cx = s.x + 0.5, cy = s.y + 0.5, near = [], rings = [];
+  for (const e of game.edges.values()) if (Math.abs(e.a.x - s.x) <= 3 && Math.abs(e.a.y - s.y) <= 3) near.push(e);
+  for (const n of game.nodes.values()) if (n.type === 'roundabout' && Math.abs(n.x - s.x) <= 3 && Math.abs(n.y - s.y) <= 3) rings.push({ x: n.x + 0.5, y: n.y + 0.5, r: ringOf(n.x, n.y).r });
+  /** @param {number} x @param {number} y */
+  const clear = (x, y) => {
+    let d = 9;
+    for (const e of near) d = Math.min(d, segDist(x, y, e.a.x + 0.5, e.a.y + 0.5, e.b.x + 0.5, e.b.y + 0.5) - roadHalf(e));
+    for (const g of rings) d = Math.min(d, Math.hypot(x - g.x, y - g.y) - g.r);
+    return d;
+  };
+  /** @param {number} x @param {number} y */
+  const taken = (x, y) => isWater(Math.floor(x), Math.floor(y)) || !isInside(Math.floor(x), Math.floor(y))
+    || game.homes.some((h) => Math.abs(x - h.x - 0.5) < 0.5 && Math.abs(y - h.y - 0.5) < 0.52)
+    || [...game.factories, ...game.shops].some((b) => Math.abs(x - b.x - 0.5) < 1.66 && Math.abs(y - b.y - 0.5) < 0.68);
+  let best = { x: cx, y: cy - 0.46, a: 0, free: -9 }, score = -Infinity;
+  for (const k of game.adj.get(cellKey(s.x, s.y)) || []) {
+    const e = /** @type {Edge} */ (game.edges.get(k)), o = e.a.x === s.x && e.a.y === s.y ? e.b : e.a, len = Math.hypot(o.x - s.x, o.y - s.y), ux = (o.x - s.x) / len, uy = (o.y - s.y) / len;
+    for (const side of [1, -1]) for (let t = -0.3; t <= 1.01; t += 0.1) {
+      const nx = -uy * side, ny = ux * side, off = roadHalf(e) + 0.19, x = cx + ux * t + nx * off, y = cy + uy * t + ny * off;
+      // cantos do abrigo (0,58 de comprido, com a placa numa ponta)
+      const pts = [[-0.24, -0.13], [-0.24, 0.12], [0.03, -0.13], [0.03, 0.12], [0.33, -0.13], [0.33, 0.12]].map(([u, v]) => [x - ny * u - nx * v, y + nx * u - ny * v]);
+      const free = Math.min(...pts.map(([px, py]) => clear(px, py))), bad = pts.some(([px, py]) => taken(px, py)), post = posts.some((q) => Math.hypot(q.x - x, q.z - y) < 0.38);
+      const value = (free > 0.02 ? 0 : free * 20 - 5) - (bad ? 8 : 0) - (post ? 2 : 0) - Math.abs(t) + (ny < 0 ? 0.05 : 0);
+      if (value > score) { score = value; best = { x, y, a: Math.atan2(-nx, -ny), free }; }
+    }
+  }
+  return best;
+}
