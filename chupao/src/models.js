@@ -7,8 +7,9 @@ import { kit, paint } from '../../tempestade/src/models.js';
 const M = paint(0.55, 0.2), DULL = paint(0.9, 0);
 const GLASS = new THREE.MeshStandardMaterial({ color: 0x16242c, roughness: 0.08, metalness: 0.7 });
 const LAMP = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffe2a8, emissiveIntensity: 2.5 });
+const LOADED = new THREE.MeshStandardMaterial({ color: 0xc99a5e, roughness: 1 });
 const steel = 0x6f7478, dark = 0x24221f, rubber = 0x1a1917, worn = 0x9a9184;
-/** @typedef {(o: { c: number, busy: boolean, t: number, dt: number, depth: number, v: number }) => void} Move c: ciclo do balde (0 a 1); depth: metros até o fundo; v: velocidade */
+/** @typedef {(o: { c: number, busy: boolean, t: number, dt: number, depth: number, v: number, turn: number }) => void} Move turn: giro da casa para despejar na esteira; c: ciclo do balde (0 a 1); depth: metros até o fundo; v: velocidade */
 /** @param {number} x @param {number} y @param {number} z @param {THREE.Object3D[]} parts */
 const joint = (x, y, z, ...parts) => { const g = new THREE.Group(); g.position.set(x, y, z); g.add(...parts); return g; };
 /** @param {[number, number, number, number, number, number][]} list [x, y, z, l, a, p] */
@@ -56,10 +57,11 @@ function digger(color, size) {
   const K = kit().bar(color, [0, 0, 0], [0, 2.3, 2], 0.3, 0.36, 4).bar(color, [0, 2.3, 2], [0, 1.9, 4.5], 0.36, 0.2, 4).bar(worn, [0.35, 0.1, 0.7], [0.35, 1.6, 1.7], 0.07).bar(worn, [-0.35, 0.1, 0.7], [-0.35, 1.6, 1.7], 0.07).bar(dark, [0, 2.75, 2], [0, 2.55, 3.6], 0.12);
   const S = kit().bar(color, [0, 0.45, -0.35], [0, -2.5, 0.5], 0.26, 0.16, 4).bar(worn, [0, 0.4, 0.2], [0, -1.5, 0.75], 0.07);
   const bucket = joint(0, -2.5, 0.5, scoop(1.25, 1.15)), stick = joint(0, 1.9, 4.5, S.mesh(M), bucket), boom = joint(0.45, 1.8, 0.9, K.mesh(M), stick), lamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.06).translate(-0.8, 4.05, 1.22), LAMP);
-  g.add(U.mesh(M), B.mesh(M), win, boom, lamp); g.scale.setScalar(size);
+  const top = joint(0, 0, 0, B.mesh(M), win, boom, lamp), full = new THREE.Mesh(heap(1.1, 1.1, 0.5).translate(0, -0.35, 0.1), LOADED); bucket.add(full);
+  g.add(U.mesh(M), top); g.scale.setScalar(size);
   /** @type {Move} */
-  const move = ({ c }) => { const p = Math.sin(c * 6.283 - 1.57), q = Math.sin(c * 6.283); boom.rotation.x = 0.1 + p * 0.26; stick.rotation.x = 0.25 - q * 0.45; bucket.rotation.x = -0.25 + q * 0.55 - p * 0.25; };
-  return { g, move };
+  const move = ({ c, turn, busy }) => { const p = Math.sin(c * 6.283 + 0.6), q = Math.sin(c * 6.283 + 2.2); top.rotation.y = turn; full.visible = busy && (c < 0.24 || c > 0.93); boom.rotation.x = 0.1 + p * 0.26; stick.rotation.x = 0.25 - q * 0.45; bucket.rotation.x = -0.25 + q * 0.55 - p * 0.25; };
+  return { g, move, slews: true };
 }
 /** Pá carregadeira. */
 function loader() {
@@ -77,18 +79,18 @@ function loader() {
 /** Guindaste de arrasto. */
 function dragline() {
   const g = new THREE.Group(), K = kit(), c = 0xb23a24;
-  track(K, -2.4, 6.6, 1.2, 1.1); track(K, 2.4, 6.6, 1.2, 1.1); K.bar(dark, [0, 0.9, 0], [0, 1.9, 0], 2.2, 2.2, 22);
+  const U = kit(); track(U, -2.4, 6.6, 1.2, 1.1); track(U, 2.4, 6.6, 1.2, 1.1); K.bar(dark, [0, 0.9, 0], [0, 1.9, 0], 2.2, 2.2, 22);
   K.box(c, 0, 3.6, -1.6, 5, 3.4, 6.6).box(0x7d2818, 0, 5.4, -1.6, 5.2, 0.2, 6.9).box(dark, 0, 3.2, -5, 4.6, 2.2, 0.5).bar(dark, [1.6, 5.4, -3], [1.6, 6.8, -3], 0.2).bar(c, [-1.4, 5.4, -0.5], [0, 9.4, -1.6], 0.14).bar(c, [1.4, 5.4, -0.5], [0, 9.4, -1.6], 0.14);
   const a = [0, 2.6, 2], tip = [0, 12.4, 14.4], P = (/** @type {number} */ t, /** @type {number} */ x, /** @type {number} */ u) => [x * (1 - t * 0.6), a[1] + (tip[1] - a[1]) * t + u * 0.78, a[2] + (tip[2] - a[2]) * t - u * 0.62];
   for (const x of [-0.8, 0.8]) for (const u of [0, 1]) K.bar(0xd9b04a, P(0, x, u), P(1, x, u * 0.4), 0.1);
   for (let i = 0; i < 9; i++) for (const x of [-0.8, 0.8]) K.bar(0xd9b04a, P(i / 9, x, i % 2), P((i + 1) / 9, x, (i + 1) % 2), 0.055, 0.055, 5);
   K.bar(dark, [0, 9.4, -1.6], tip, 0.05, 0.05, 5);
   const win = cab(K, c, 1.7, 3.2, 2.2, 1.15), b = scoop(2.3, 1.9), rope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 5).translate(0, 0.5, 0), M), drag = new THREE.Mesh(rope.geometry, M), bucket = joint(0, 4, 13, b);
-  g.add(K.mesh(M), win, bucket, rope, drag);
+  const top = joint(0, 0, 0, K.mesh(M), win, bucket, rope, drag); g.add(U.mesh(M), top);
   const up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), line = (/** @type {THREE.Mesh} */ m, /** @type {number[]} */ p, /** @type {number[]} */ q) => { d.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); m.position.set(p[0], p[1], p[2]); m.scale.set(1, d.length(), 1); m.quaternion.setFromUnitVectors(up, d.normalize()); };
   /** @type {Move} */
-  const move = ({ c: k }) => { const p = Math.sin(k * 6.283 + 1.57), y = 4.6 + p * 3.8, z = 12.4 + Math.cos(k * 6.283 + 1.57) * 2.2; bucket.position.set(0, y, z); bucket.rotation.x = -0.3 - p * 0.4; line(rope, [0, y, z], tip); line(drag, [0, 2.4, 2.4], [0, y - 1, z + 0.4]); };
-  return { g, move };
+  const move = ({ c: k, turn }) => { top.rotation.y = turn; const p = Math.sin(k * 6.283 + 1.57), y = 4.6 + p * 3.8, z = 12.4 + Math.cos(k * 6.283 + 1.57) * 2.2; bucket.position.set(0, y, z); bucket.rotation.x = -0.3 - p * 0.4; line(rope, [0, y, z], tip); line(drag, [0, 2.4, 2.4], [0, y - 1, z + 0.4]); };
+  return { g, move, slews: true };
 }
 /** Roda de caçambas. */
 function wheelDigger() {
@@ -144,7 +146,7 @@ function worker() {
   const move = ({ c, busy, t, v }) => { const p = Math.sin(c * 6.283 - 1.57); arm.rotation.x = 0.1 + p * 0.45; body.rotation.x = 0.12 + p * 0.14; body.position.y = v > 0.4 && !busy ? Math.abs(Math.sin(t * 8)) * 0.06 : 0; };
   return { g, move };
 }
-/** @param {string} k @returns {{ g: THREE.Group, move: Move }} */
+/** @param {string} k @returns {{ g: THREE.Group, move: Move, slews?: boolean }} */
 export function machineModel(k) {
   if (k === 'ajudante') return worker();
   if (k === 'retro') return digger(0xe8b01c, 0.95);

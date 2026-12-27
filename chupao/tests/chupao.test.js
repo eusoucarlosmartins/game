@@ -50,8 +50,8 @@ describe('areal', () => {
   it('areais diferentes, com tamanho parecido', () => {
     const v = [1, 2, 3, 4, 5].map((s) => makeTerrain(s).total);
     expect(new Set(v).size).toBe(5);
-    expect(Math.min(...v)).toBeGreaterThan(60000);
-    expect(Math.max(...v)).toBeLessThan(130000);
+    expect(Math.min(...v)).toBeGreaterThan(90000);
+    expect(Math.max(...v)).toBeLessThan(200000);
   });
 });
 
@@ -59,6 +59,7 @@ describe('cadeia da areia', () => {
   it('cavar, vender no carrinho e comprar a pá no primeiro minuto', () => {
     const S = G.newGame(3);
     for (let i = 0; i < 60; i++) { G.dig(S, 0, 10, G.DT); G.step(S); }
+    expect(S.belt).toBeGreaterThan(0.5); run(S, 8); // a areia vem pela esteira
     expect(G.sellCart(S)).toBeGreaterThan(20);
     expect(G.sellCart(S)).toBe(0); // carrinho ainda voltando
     expect(G.buy(S, 'tool')).toBe(true);
@@ -87,14 +88,14 @@ describe('cadeia da areia', () => {
     run(S, 200);
     expect(Math.min(...S.T.inside.filter((k) => S.T.floor[k] < 0).map((k) => S.T.h[k]))).toBeGreaterThan(-0.01);
     until(S, 'licenca', 1); until(S, 'tool', 1); until(S, 'chupao12', 2);
-    run(S, 150);
+    run(S, 240); // o areal tem 56% mais areia por cima
     expect(Math.min(...S.T.h)).toBeLessThan(-1.2); // sem licença parava em +0,3
   });
   it('conservação: o que saiu do areal está no pátio, na estrada ou vendido', () => {
     const S = rich(); until(S, 'yard', 3); until(S, 'licenca', 1); until(S, 'chupao6', 3); until(S, 'sieve', 2); until(S, 'truck', 3);
     run(S, 120);
     const road = S.hauls.reduce((a, h) => a + h.load, 0);
-    expect(S.T.total - S.left).toBeCloseTo(S.raw + S.clean + S.sold + road, 0);
+    expect(S.T.total - S.left).toBeCloseTo(S.raw + S.belt + S.clean + S.sold + road, 0);
   });
   it('balsa só na água, escavadeira só em chão firme', () => {
     const S = rich(); until(S, 'yard', 5); until(S, 'licenca', 1); until(S, 'chupao12', 4); until(S, 'escavadeira', 4); until(S, 'trem', 3); until(S, 'sieve', 5);

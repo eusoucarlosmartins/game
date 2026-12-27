@@ -1,5 +1,5 @@
 // sim.js — regras do jogo, sem tela: cavar → peneirar → pátio → caminhões.
-import { makeTerrain, take, relax, remaining, findSpot, pond, wind, silt, rng, cell, pos, N, RADIUS } from './terrain.js';
+import { makeTerrain, take, relax, remaining, findSpot, pond, wind, silt, rng, cell, pos, N, CELL, RADIUS } from './terrain.js';
 import { TOOLS, SIEVES, YARDS, MACHINES, TRUCKS, PERKS, CART_WAIT, machinesFor } from './items.js';
 import { placeOf } from './places.js';
 
@@ -8,16 +8,23 @@ export const DT = 0.1;
 const LOAD = 1.2;
 /** size: raio ocupado (m); reach: alcance do braço; speed: m/s; cycle: segundos por balde. @type {Record<string, { size: number, reach: number, speed: number, cycle: number }>} */
 export const BODY = {
-  ajudante: { size: 1.2, reach: 2, speed: 3, cycle: 1.2 }, retro: { size: 3, reach: 7, speed: 4, cycle: 2.4 }, escavadeira: { size: 4, reach: 10, speed: 3, cycle: 3 },
+  ajudante: { size: 1.2, reach: 3, speed: 3, cycle: 1.2 }, retro: { size: 3, reach: 7, speed: 4, cycle: 2.4 }, escavadeira: { size: 4, reach: 10, speed: 3, cycle: 3 },
   chupao6: { size: 4, reach: 2, speed: 3, cycle: 0 }, chupao12: { size: 5.5, reach: 2.5, speed: 2.6, cycle: 0 }, chupaorei: { size: 8, reach: 3, speed: 2.2, cycle: 0 },
   carregadeira: { size: 3.5, reach: 6, speed: 4.5, cycle: 2.6 }, dragline: { size: 5.5, reach: 15, speed: 2, cycle: 3.4 }, roda: { size: 8, reach: 15, speed: 1.6, cycle: 0.6 },
 };
-/** @typedef {{ k: string, x: number, z: number, tx: number, tz: number, vx: number, vz: number, wait: number, busy: boolean, cycle: number, stall: number, tow: number, drive: number, hold: boolean }} Unit
+/** @typedef {{ k: string, x: number, z: number, tx: number, tz: number, vx: number, vz: number, wait: number, busy: boolean, cycle: number, stall: number, tow: number, drive: number, hold: boolean, px?: number, pz?: number }} Unit
+ * px, pz: posto de trabalho, no pé do monte, onde a máquina de terra fica parada;
  * cycle: 0 a 1, movimento do balde; stall: segundos sem conseguir andar; tow: sendo levada pelo guincho;
  * drive: quem dirige (0 ninguém, 1 dono da sala, 2 visita); hold: o dedo está mandando agora */
 /** @typedef {{ k: string, st: 'wait' | 'load' | 'go', t: number, load: number, value: number, stuck: number }} Haul */
 /** @typedef {{ type: 'obra' | 'chuva' | 'cheia' | 'vento' | 'capivara' | 'atolou', left: number, need: number, got: number, bonus: number, on: boolean }} Card */
 /** @typedef {ReturnType<typeof newGame>} Game */
+
+/** Esteira principal: entra no areal pelo sul, em x = 0, e termina em cima do monte sujo. */
+export const BELT = { speed: 12, exit: RADIUS + 3, pile: { x: -17, z: RADIUS + 11 } };
+const BIN = 0.25, BINS = 72; // a areia viaja em lotes de 0,25 s
+/** Segundos do ponto da cava até o monte. @param {number} x @param {number} z */
+export const travel = (x, z) => Math.min(16, (Math.abs(x) + Math.max(0, BELT.exit - z) + Math.hypot(BELT.pile.x, BELT.pile.z - BELT.exit)) / BELT.speed);
 
 /** Quem dirige rende mais que a máquina sozinha. */
 export const DRIVE_BOOST = 2.5;
@@ -27,11 +34,12 @@ export function newGame(seed = 1, prestige = 0, where = 'areal') {
   const place = placeOf(where), T = makeTerrain(seed, place), r = rng(seed + 99);
   return {
     seed, prestige, place, floods: 0, T, left: T.total, money: 0, earned: 0, time: 0, over: false,
+    belt: 0, bin: 0, bins: new Float64Array(BINS), // areia viajando na esteira ou no tubo
     raw: 0, clean: 0, tool: 0, sieve: 0, yard: 0, cart: [0, 0, 0], sold: 0,
     /** @type {Record<string, number>} */ own: {},
     /** @type {Unit[]} */ units: [],
     /** @type {Haul[]} */ hauls: [],
-    finds: place.finds.map((_, id) => { const a = r() * 6.28, d = 6 + r() * 32; const x = Math.cos(a) * d, z = Math.sin(a) * d; return { id, x, z, y: Math.min(8 - (id / place.finds.length) * 17 + r() * 2, T.h[cell(z) * N + cell(x)] - 1.2), got: false }; }),
+    finds: place.finds.map((_, id) => { const a = r() * 6.28, d = 7 + r() * 40; const x = Math.cos(a) * d, z = Math.sin(a) * d; return { id, x, z, y: Math.min(8 - (id / place.finds.length) * 17 + r() * 2, T.h[cell(z) * N + cell(x)] - 1.2), got: false }; }),
     /** @type {Card | null} */ card: null, nextCard: 100, water: 0, boost: 0, rain: 0, rumble: 0,
     rate: { dig: 0, wash: 0, sell: 0, money: 0 }, // médias por segundo, para o painel
     /** @type {{ e: string, [k: string]: any }[]} */ events: [],
@@ -42,7 +50,7 @@ export function newGame(seed = 1, prestige = 0, where = 'areal') {
 const lvl = (/** @type {Game} */ S, /** @type {string} */ id) => S.own[id] || 0;
 export const count = lvl;
 export const capacity = (/** @type {Game} */ S) => YARDS[S.yard].cap;
-export const room = (/** @type {Game} */ S) => Math.max(0, capacity(S) - S.raw - S.clean);
+export const room = (/** @type {Game} */ S) => Math.max(0, capacity(S) - S.raw - S.clean - S.belt);
 export const wash = (/** @type {Game} */ S) => SIEVES[S.sieve].rate;
 /** Multiplicador do preço da areia. @param {Game} S */
 export const priceMult = (S) => (1 + 0.06 * lvl(S, 'freguesia')) * (1 + 0.03 * lvl(S, 'mudas')) * (1 + 0.25 * S.prestige);
@@ -82,9 +90,9 @@ export function dig(S, x, z, dt) {
   const licensed = lvl(S, 'licenca'), low = handLow(S);
   const got = take(S.T, x, z, t.radius, Math.min(space, toolRate(S) * dt), low, t.wet ? 'suga' : 'raspa');
   drop(S, got, x, z);
-  S.raw += got; S.rate.dig += got * 0.2;
+  load(S, got, x, z);
   if (got > 0) return 'ok';
-  const k = Math.round(z / 2 + (N - 1) / 2) * N + Math.round(x / 2 + (N - 1) / 2);
+  const k = cell(z) * N + cell(x);
   const more = S.T.h[k] - S.T.floor[k] > 0.05;
   return !more ? 'fundo' : licensed ? 'mangote' : 'licenca';
 }
@@ -151,7 +159,7 @@ export function buy(S, id, who = 1) {
 /** Balsa nova já entra na água, se houver; as outras chegam pela margem. @param {Game} S @param {import('./items.js').Machine} m @param {number} n */
 function start(S, m, n) {
   const spot = m.kind === 'wet' && pond(S.T) > 60 ? findSpot(S.T, 'wet', -99, S.rand) : null;
-  const x = spot ? spot.x : -20 + n * 6, z = spot ? spot.z : 38;
+  const x = spot ? spot.x : (n % 2 ? 1 : -1) * (7 + n * 5), z = spot ? spot.z : RADIUS - 5;
   return { x, z, tx: x, tz: z };
 }
 /** Deixa máquinas e caminhões em campo iguais ao que foi comprado. @param {Game} S */
@@ -171,6 +179,7 @@ export function step(S, dt = DT) {
 
   S.water = pond(S.T); // m² de lagoa
   for (const u of S.units) work(S, u, dt);
+  arrive(S);
   spread(S, dt);
   // a areia escorrega no próprio ritmo, mesmo quando o tempo passa em saltos
   S.rumble = Math.max(0, S.rumble - dt);
@@ -205,26 +214,43 @@ export function step(S, dt = DT) {
     }
   }
 
-  // achados
+  unearth(S);
+  events(S, dt);
+  S.left = remaining(S.T);
+  if (S.left < S.T.total * 0.0008) {
+    for (const k of S.T.inside) S.T.h[k] = S.T.floor[k];
+    S.raw += S.belt; S.belt = 0; S.bins.fill(0);
+    const { value, load } = loadUp(S, Infinity);
+    sell(S, load, value);
+    S.left = 0; S.over = true; S.card = null; S.T.level = Math.max(0, S.place.level); // no deserto, nasce o oásis
+    unearth(S); // o que restava no fundo aparece
+    S.events.push({ e: 'end' });
+  }
+}
+
+/** Achados que a areia já não cobre. @param {Game} S */
+function unearth(S) {
   for (const f of S.finds) {
     if (f.got) continue;
-    const i = Math.round(f.x / 2 + (N - 1) / 2), j = Math.round(f.z / 2 + (N - 1) / 2);
+    const i = cell(f.x), j = cell(f.z);
     if (S.T.h[j * N + i] > Math.max(f.y, S.T.floor[j * N + i] + 0.3)) continue;
     f.got = true;
     const money = Math.round(Math.max(40, S.rate.money * 25));
     S.money += money; S.earned += money;
     S.events.push({ e: 'find', id: f.id, money });
   }
+}
 
-  events(S, dt);
-  S.left = remaining(S.T);
-  if (S.left < S.T.total * 0.0008) {
-    for (const k of S.T.inside) S.T.h[k] = S.T.floor[k];
-    const { value, load } = loadUp(S, Infinity);
-    sell(S, load, value);
-    S.left = 0; S.over = true; S.card = null; S.T.level = Math.max(0, S.place.level); // no deserto, nasce o oásis
-    S.events.push({ e: 'end' });
-  }
+/** Põe areia na esteira (ou no tubo): ela chega ao monte depois da viagem. @param {Game} S @param {number} v @param {number} x @param {number} z */
+function load(S, v, x, z) {
+  if (v <= 0) return;
+  S.belt += v; S.bins[(Math.floor((S.time + travel(x, z)) / BIN) + 1) % BINS] += v; S.rate.dig += v * 0.2;
+}
+/** O que terminou a viagem cai no monte. @param {Game} S */
+function arrive(S) {
+  const now = Math.floor(S.time / BIN);
+  if (now - S.bin > BINS) S.bin = now - BINS;
+  while (S.bin < now) { const i = ++S.bin % BINS, v = S.bins[i]; S.bins[i] = 0; S.raw += v; S.belt = Math.max(0, S.belt - v); }
 }
 
 /** Areia que saiu de baixo d'água deixa o lugar para a água: o nível baixa. @param {Game} S @param {number} v @param {number} x @param {number} z */
@@ -241,55 +267,108 @@ function fits(S, wet, x, z) {
   return wet ? h < S.T.level - 0.5 : h > S.T.level - 0.7;
 }
 
-/** Entre três bons pontos, o mais longe das colegas: a frota se espalha. @param {Game} S @param {Unit} u @param {'dry' | 'wet' | 'shore'} kind @param {number} low */
-function quiet(S, u, kind, low) {
-  let best = null, top = -1;
-  for (let n = 0; n < 3; n++) {
-    const p = findSpot(S.T, kind, low, S.rand);
+/** Lugar bom para a balsa: perto de onde ela já está e longe das colegas. @param {Game} S @param {Unit} u */
+function berth(S, u) {
+  let best = null, top = -Infinity;
+  for (let n = 0; n < 6; n++) {
+    const p = findSpot(S.T, 'wet', -99, S.rand);
     if (!p) return best;
-    let near = 99;
+    let near = 24;
     for (const o of S.units) if (o !== u) near = Math.min(near, Math.hypot(o.tx - p.x, o.tz - p.z));
-    if (near > top) { top = near; best = p; }
+    const v = near * 1.5 - Math.hypot(p.x - u.x, p.z - u.z) - (Math.abs(p.x) < BODY[u.k].size + 2 ? 30 : 0) - Math.max(0, p.z - 5) * 0.6; // o meio é da esteira e o sul, das máquinas de terra
+    if (v > top) { top = v; best = p; }
   }
   return best;
 }
+/**
+ * Posto da máquina de terra: chão firme e mais baixo, com o barranco na frente, perto de onde
+ * ela já está. Assim a frente de trabalho avança aos poucos, em vez de rodar pelo areal.
+ * @param {Game} S @param {Unit} u @param {number} low
+ */
+function post(S, u, low) {
+  const T = S.T, B = BODY[u.k], hand = u.k === 'ajudante', out = B.reach * 0.7;
+  let best = null, top = -Infinity;
+  for (let n = 0; n < 150; n++) {
+    let k;
+    if (n < 90) { const a = S.rand() * 6.283, r = 3 + S.rand() * (n < 50 ? 16 : 34); const x = u.x + Math.cos(a) * r, z = u.z + Math.sin(a) * r; if (Math.hypot(x, z) > RADIUS) continue; k = cell(z) * N + cell(x); } else k = T.inside[Math.floor(S.rand() * T.inside.length)];
+    const free = T.h[k] - Math.max(T.floor[k], low);
+    if (free < 0.12) continue;
+    const x = pos(k % N), z = pos(Math.floor(k / N));
+    for (let d = 0; d < 8; d++) {
+      const px = x + Math.cos(d * 0.785) * out, pz = z + Math.sin(d * 0.785) * out;
+      if (Math.abs(px) < B.size + 1.2 || !fits(S, false, px, pz)) continue; // o meio é da esteira
+      const face = T.h[k] - T.h[cell(pz) * N + cell(px)];
+      let v = Math.min(5, face) * 1.3 + Math.min(5, free) - Math.hypot(px - u.x, pz - u.z) * 0.16 - Math.abs(px) * (hand ? 0.5 : 0.06) + (pz > z ? 0.8 : 0);
+      if (face < -0.6) v -= 7; // nunca em cima do monte, se houver outro jeito
+      if (v <= top) continue;
+      if (S.units.some((o) => o !== u && o.px !== undefined && Math.hypot(o.px - px, /** @type {number} */ (o.pz) - pz) < BODY[o.k].size + B.size + (hand ? 1.5 : 5))) continue;
+      top = v; best = { px, pz, x, z };
+    }
+  }
+  return best;
+}
+/** Próximo balde: o ponto mais alto da frente que o braço alcança. @param {Game} S @param {Unit} u @param {number} low */
+function face(S, u, low) {
+  const T = S.T, B = BODY[u.k], r = Math.ceil(B.reach / CELL), ci = cell(u.x), cj = cell(u.z), hx = u.tx - u.x, hz = u.tz - u.z, hl = Math.hypot(hx, hz) || 1;
+  let best = -1, top = -Infinity;
+  for (let j = Math.max(0, cj - r); j <= Math.min(N - 1, cj + r); j++) for (let i = Math.max(0, ci - r); i <= Math.min(N - 1, ci + r); i++) {
+    const k = j * N + i, dx = pos(i) - u.x, dz = pos(j) - u.z, d = Math.hypot(dx, dz);
+    if (d > B.reach || d < B.size * 0.7 || (dx * hx + dz * hz) / (d * hl || 1) < 0.2) continue;
+    const free = T.h[k] - Math.max(T.floor[k], low);
+    if (free < 0.1) continue;
+    const v = T.h[k] + Math.min(1, free) - Math.hypot(pos(i) - u.tx, pos(j) - u.tz) * 0.12;
+    if (v > top) { top = v; best = k; }
+  }
+  if (best < 0) return false;
+  u.tx = pos(best % N); u.tz = pos(Math.floor(best / N));
+  return true;
+}
 
-/** Uma máquina: escolhe o ponto, anda (com inércia, sem atravessar água ou terra) e tira areia. @param {Game} S @param {Unit} u @param {number} dt */
+/** Uma máquina: vai ao posto (com inércia, sem atravessar água nem subir barranco) e tira areia. @param {Game} S @param {Unit} u @param {number} dt */
 function work(S, u, dt) {
   const m = /** @type {import('./items.js').Machine} */ (MACHINES.find((x) => x.id === u.k)), B = BODY[u.k], T = S.T;
-  const wet = m.kind === 'wet', licensed = !!lvl(S, 'licenca'), low = wet ? -99 : dryLow(S);
+  const wet = m.kind === 'wet', licensed = !!lvl(S, 'licenca');
+  let low = wet ? -99 : dryLow(S);
   u.busy = false;
   const led = u.drive > 0, held = led && u.hold;
-  if (led) u.wait = 1; // com motorista, quem escolhe o lugar é ele
-  else if ((u.wait -= dt) <= 0) {
-    // acabou o seco: as máquinas de terra passam a puxar da margem
-    const spot = quiet(S, u, m.kind, low) || (licensed ? quiet(S, u, 'shore', -99) : null);
-    if (spot) { u.tx = spot.x; u.tz = spot.z; } else { const a = 3.5 + S.units.indexOf(u) * 0.21; u.tx = Math.cos(a) * 49; u.tz = Math.sin(a) * 49; } // sem serviço: estaciona
-    u.wait = 8 + S.rand() * 6;
+  if (led) { u.wait = 0; u.px = u.pz = undefined; } // com motorista, quem escolhe o lugar é ele
+  else if (wet) {
+    if ((u.wait -= dt) <= 0) { const spot = berth(S, u); if (spot) { u.tx = spot.x; u.tz = spot.z; } u.wait = 60 + S.rand() * 30; }
+  } else {
+    u.wait -= dt;
+    if (u.px === undefined && u.wait <= 0) {
+      // acabou o seco: as máquinas de terra passam a puxar da margem
+      const p = post(S, u, low) || (licensed ? post(S, u, T.level - 3) : null);
+      if (p) { u.px = p.px; u.pz = p.pz; u.tx = p.x; u.tz = p.z; u.wait = 0; } else { const a = 3.5 + S.units.indexOf(u) * 0.21; u.px = Math.cos(a) * (RADIUS + 6); u.pz = Math.sin(a) * (RADIUS + 6); u.wait = 12; } // sem serviço: estaciona
+    }
   }
-  const here = cell(u.z) * N + cell(u.x);
+  const here = cell(u.z) * N + cell(u.x), gx = !wet && !led ? u.px ?? u.x : u.tx, gz = !wet && !led ? u.pz ?? u.z : u.tz;
   // balsa encalhada na beira suga a areia de baixo dela até flutuar; no alto da duna, só de guincho
   const dryBoat = wet && S.water >= 60 && !fits(S, true, u.x, u.z);
   if (dryBoat && T.h[here] > T.level + 2) u.tow = Math.max(u.tow, 0.5);
   const aground = dryBoat && T.h[here] <= T.level + 2 && T.h[here] - T.floor[here] > 0.1;
-  const dx = u.tx - u.x, dz = u.tz - u.z, d = Math.hypot(dx, dz), near = aground || d <= B.reach;
+  const dx = gx - u.x, dz = gz - u.z, d = Math.hypot(dx, dz), near = aground || d <= (wet || led ? B.reach : 0.9);
   // anda: a velocidade muda aos poucos (balsa desliza, trator responde mais rápido)
   const goal = near ? 0 : Math.min(B.speed * (held ? 1.8 : 1), d), grip = Math.min(1, dt * (wet ? 1.1 : 3));
   u.vx += ((dx / (d || 1)) * goal - u.vx) * grip; u.vz += ((dz / (d || 1)) * goal - u.vz) * grip;
   const free = u.tow > 0 || (wet && S.water < 60);
   let moved = near;
-  for (const turn of led && wet ? [0] : [0, 0.7, -0.7, 1.4, -1.4]) { // contorna o obstáculo
-    const c = Math.cos(turn), s = Math.sin(turn), x = u.x + (u.vx * c - u.vz * s) * dt, z = u.z + (u.vx * s + u.vz * c) * dt;
-    if (!free && !fits(S, wet, x, z)) continue;
-    u.x = x; u.z = z; moved = true;
-    if (turn) u.stall += dt * 0.5; // dando a volta: se não chegar, vem o guincho
-    break;
+  if (!near) for (const steep of !wet && !led ? [true, false] : [false]) { // primeiro procura caminho sem barranco
+    for (const turn of led && wet ? [0] : [0, 0.7, -0.7, 1.4, -1.4]) { // contorna o obstáculo
+      const c = Math.cos(turn), s = Math.sin(turn), ax = u.vx * c - u.vz * s, az = u.vx * s + u.vz * c, x = u.x + ax * dt, z = u.z + az * dt;
+      if (!free && !fits(S, wet, x, z)) continue;
+      if (steep && u.tow <= 0) { const l = Math.hypot(ax, az) || 1, a = T.h[cell(u.z + (az / l) * 4) * N + cell(u.x + (ax / l) * 4)] - T.h[here]; if (a > 2.2) continue; }
+      u.x = x; u.z = z; moved = true;
+      if (turn) u.stall += dt * 0.5; // dando a volta: se não chegar, vem o guincho
+      break;
+    }
+    if (moved) break;
   }
-  if (!moved) { u.vx *= 0.5; u.vz *= 0.5; }
+  if (!moved || near) { u.vx *= 0.5; u.vz *= 0.5; }
   u.tow = Math.max(0, u.tow - dt);
   u.stall = near ? 0 : moved ? u.stall : u.stall + dt;
   if (led) u.stall = 0;
-  if (u.stall > 6) { u.stall = 0; u.tow = 25; }
+  if (u.stall > 6) { u.stall = 0; if (!wet && u.wait > -40) { u.px = undefined; u.wait = 0; } u.tow = 12; }
   if (near) u.tow = 0;
 
   // tira areia: o chupão suga embaixo de si, sem parar; o balde sai cheio a cada ciclo
@@ -302,10 +381,14 @@ function work(S, u, dt) {
     drop(S, got, u.x, u.z);
     u.busy = got > rate * dt * 0.2;
     if (got < rate * dt * 0.3 && room(S) > 0 && near) u.wait = Math.min(u.wait, 0.4);
-    S.raw += got; S.rate.dig += got * 0.2;
+    load(S, got, u.x, u.z);
     return;
   }
-  if (!near || room(S) <= 0) return;
+  if (!near || room(S) <= 0 || Math.hypot(u.x, u.z) > RADIUS + 5.5) return;
+  if (!led && u.wait <= 0 && u.cycle < dt / B.cycle * 1.5 && !face(S, u, low)) {
+    low = licensed ? T.level - 3 : low;
+    if (!face(S, u, low)) { u.px = undefined; return; } // acabou a areia deste posto: avança
+  }
   u.busy = true;
   u.cycle += dt / B.cycle;
   if (u.cycle < 1) return;
@@ -313,8 +396,8 @@ function work(S, u, dt) {
   u.cycle -= buckets;
   let got = take(T, u.tx, u.tz, m.radius, want, low);
   if (got < want * 0.5 && licensed) got += take(T, u.tx, u.tz, m.radius, (want - got) * 0.6, T.level - 3);
-  if (got < want * 0.3) u.wait = 0;
-  S.raw += got; S.rate.dig += got * 0.2;
+  if (got < want * 0.25 && !led && !face(S, u, licensed ? T.level - 3 : low)) u.px = undefined;
+  load(S, got, u.x, u.z);
 }
 
 /** Ninguém trabalha um em cima do outro. @param {Game} S @param {number} dt */
@@ -334,7 +417,7 @@ function spread(S, dt) {
 /** Assume o volante de uma máquina (ou larga, com null). Uma pessoa por máquina. @param {Game} S @param {number} who @param {Unit | null} unit */
 export function drive(S, who, unit) {
   if (unit?.drive && unit.drive !== who) return false;
-  for (const u of S.units) if (u.drive === who && u !== unit) { u.drive = 0; u.hold = false; u.wait = 0; }
+  for (const u of S.units) if (u.drive === who && u !== unit) { u.drive = 0; u.hold = false; u.wait = 0; u.px = u.pz = undefined; }
   if (unit) unit.drive = who;
   return true;
 }
@@ -379,7 +462,7 @@ export function acceptCard(S) {
 // ---------- salvar ----------
 /** @param {Game} S */
 export const pack = (S) => ({
-  v: 1, place: S.place.id, floods: S.floods, total: S.T.total, seed: S.seed, prestige: S.prestige, money: S.money, earned: S.earned, time: S.time, over: S.over, raw: S.raw, clean: S.clean, tool: S.tool, sieve: S.sieve, yard: S.yard, sold: S.sold,
+  v: 1, place: S.place.id, floods: S.floods, total: S.T.total, seed: S.seed, prestige: S.prestige, money: S.money, earned: S.earned, time: S.time, over: S.over, raw: S.raw + S.belt, clean: S.clean, tool: S.tool, sieve: S.sieve, yard: S.yard, sold: S.sold,
   own: S.own, got: S.finds.filter((f) => f.got).map((f) => f.id), h: S.T.inside.map((k) => Math.round(S.T.h[k] * 100)),
 });
 /** Refaz a partida salva; devolve null se o arquivo não presta. @param {any} d @returns {Game | null} */

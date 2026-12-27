@@ -31,7 +31,7 @@ export function snapshot(S, feed, finger, events) {
     if (cells.length >= CELLS * 2) feed.at = c + 1; // o resto vai na próxima
   }
   return {
-    t: 'snap', c: cells, n: [S.money, S.earned, S.time, S.raw, S.clean, S.T.level, S.left, S.T.total, S.boost, S.rain, S.sold].map(r2), l: [S.tool, S.sieve, S.yard], own: S.own, over: S.over ? 1 : 0,
+    t: 'snap', c: cells, n: [S.money, S.earned, S.time, S.raw, S.clean, S.T.level, S.left, S.T.total, S.boost, S.rain, S.sold, S.belt].map(r2), l: [S.tool, S.sieve, S.yard], own: S.own, over: S.over ? 1 : 0,
     r: [S.rate.dig, S.rate.wash, S.rate.sell, S.rate.money].map(r2), card: S.card, got: S.finds.filter((f) => f.got).map((f) => f.id),
     u: S.units.map((u) => [u.k, r2(u.x), r2(u.z), r2(u.tx), r2(u.tz), r2(u.cycle), u.busy ? 1 : 0, u.drive]),
     h: S.hauls.map((h) => [h.k, h.st, r2(h.t), r2(h.load), h.stuck > 0 ? 1 : 0]),
@@ -45,7 +45,7 @@ export function apply(S, m) {
   const T = S.T, big = 1e12;
   if (Array.isArray(m.c)) for (let i = 0; i + 1 < m.c.length && i < CELLS * 2; i += 2) { const k = T.inside[m.c[i]]; if (k !== undefined) T.h[k] = Math.max(T.floor[k], num(m.c[i + 1], -5000, 6000) / 100); }
   [S.money, S.earned, S.time, S.raw, S.clean] = [0, 1, 2, 3, 4].map((i) => num(m.n[i], 0, big));
-  T.level = num(m.n[5], -40, 5); S.left = num(m.n[6], 0, 1e7); T.total = num(m.n[7], 1, 1e7, 1); S.boost = num(m.n[8], 0, 60); S.rain = num(m.n[9], 0, 60); S.sold = num(m.n[10], 0, big);
+  T.level = num(m.n[5], -40, 5); S.left = num(m.n[6], 0, 1e7); T.total = num(m.n[7], 1, 1e7, 1); S.boost = num(m.n[8], 0, 60); S.rain = num(m.n[9], 0, 60); S.sold = num(m.n[10], 0, big); S.belt = num(m.n[11], 0, big);
   S.tool = Math.floor(num(m.l[0], 0, TOOLS.length - 1)); S.sieve = Math.floor(num(m.l[1], 0, SIEVES.length - 1)); S.yard = Math.floor(num(m.l[2], 0, YARDS.length - 1));
   const machines = machinesFor(S.place.id);
   for (const x of [...machines, ...TRUCKS, ...PERKS]) { const c = Math.floor(num(m.own?.[x.id], 0, x.max)); if (c) S.own[x.id] = c; }
@@ -56,7 +56,7 @@ export function apply(S, m) {
   if (Array.isArray(m.u)) {
     S.units = m.u.slice(0, 60).filter((/** @type {any} */ a) => Array.isArray(a) && machines.some((x) => x.id === a[0])).map((/** @type {any[]} */ a, /** @type {number} */ i) => {
       const old = S.units[i], u = old?.k === a[0] ? old : { k: a[0], x: 0, z: 0, tx: 0, tz: 0, vx: 0, vz: 0, wait: 0, busy: false, cycle: 0, stall: 0, tow: 0, drive: 0, hold: false };
-      [u.x, u.z, u.tx, u.tz] = [1, 2, 3, 4].map((j) => num(a[j], -80, 80));
+      [u.x, u.z, u.tx, u.tz] = [1, 2, 3, 4].map((j) => num(a[j], -RADIUS - 20, RADIUS + 20));
       u.cycle = num(a[5], 0, 1); u.busy = !!a[6]; u.drive = Math.floor(num(a[7], 0, 2));
       return u;
     });

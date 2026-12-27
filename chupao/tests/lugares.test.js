@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as G from '../src/sim.js';
-import { makeTerrain, remaining, wind, silt, relax } from '../src/terrain.js';
+import { makeTerrain, remaining, wind, silt, relax, cell, N } from '../src/terrain.js';
 import { PLACES } from '../src/places.js';
 import { YARDS } from '../src/items.js';
 import { play } from './bot.js';
@@ -28,13 +28,16 @@ describe('cada lugar tem sua regra', () => {
     expect(remaining(T)).toBeCloseTo(before, -1);
     expect(Math.max(...T.h.map((v, k) => Math.abs(v - h[k])))).toBeGreaterThan(0.4);
   });
-  it('o Areal continua com o formato da primeira versão, para o progresso guardado valer', () => {
-    expect(Math.round(makeTerrain(3).total)).toBe(89908);
+  it('o areal cresceu, mas o progresso guardado antes continua abrindo', () => {
+    const T = makeTerrain(3), S = G.newGame(3), d = G.pack(S);
+    expect(T.inside).toHaveLength(1528); // mesmas células: o arquivo antigo serve
+    d.h = d.h.map((v, i) => (i % 2 ? v : 0)); delete d.total;
+    const R = G.unpack(d); expect(R).not.toBeNull(); expect(R.left).toBeLessThan(S.left);
   });
   it('a cheia traz areia e aumenta o total', () => {
     const S = rich('rio'); until(S, 'yard', 5); until(S, 'licenca', 1); until(S, 'chupaorei', 3); until(S, 'trem', 3); until(S, 'sieve', 5); run(S, 200);
     const left = remaining(S.T), total = S.T.total, v = silt(S.T, 0.25);
-    expect(v).toBeGreaterThan(100); expect(remaining(S.T)).toBeCloseTo(left + v, 0); expect(S.T.total).toBeCloseTo(total + v, 0);
+    expect(v).toBeGreaterThan(50); expect(remaining(S.T)).toBeCloseTo(left + v, 0); expect(S.T.total).toBeCloseTo(total + v, 0);
     const R = G.unpack(JSON.parse(JSON.stringify(G.pack(S))));
     expect(R.T.total).toBeCloseTo(S.T.total, 0); expect(R.place.id).toBe('rio');
   });
@@ -89,6 +92,24 @@ describe('dirigir', () => {
   it('dirigindo ou não, nenhum grão some', () => {
     const S = field('areal', 'chupao12'); G.drive(S, 1, S.units[0]);
     for (let i = 0; i < 900; i++) { G.steer(S, 1, { x: Math.sin(i / 90) * 40, z: Math.cos(i / 70) * 40 }); G.step(S); }
-    expect(S.T.total - S.left).toBeCloseTo(S.raw + S.clean + S.sold, 0);
+    expect(S.T.total - S.left).toBeCloseTo(S.raw + S.belt + S.clean + S.sold, 0);
+  });
+});
+
+describe('máquinas de terra', () => {
+  for (const place of ['areal', 'deserto']) it(`${place}: trabalham paradas, no pé do monte, sem ficar rodando`, () => {
+    const S = rich(place); until(S, 'yard', 5); until(S, 'escavadeira', 3); until(S, 'retro', 3); until(S, 'ajudante', 4); until(S, 'trem', 3); run(S, 25);
+    let walk = 0, still = 0, all = 0, above = 0; const last = S.units.map((u) => [u.x, u.z]), left = S.left;
+    for (let i = 0; i < 1800; i++) {
+      G.step(S);
+      S.units.forEach((u, k) => { const d = Math.hypot(u.x - last[k][0], u.z - last[k][1]); walk += d; last[k] = [u.x, u.z]; all++; if (d < 0.02) still++; if (u.busy) { const h = (x, z) => S.T.h[cell(z) * N + cell(x)]; if (h(u.x, u.z) > h(u.tx, u.tz) + 1.5) above++; } });
+    }
+    process.stdout.write(`POSTO ${place} andou ${(walk / S.units.length).toFixed(0)} m em 3 min, parada ${((still / all) * 100).toFixed(0)}%, em cima ${((above / all) * 100).toFixed(1)}%, tirou ${(left - S.left).toFixed(0)}\n`);
+    expect(walk / S.units.length).toBeLessThan(150); expect(still / all).toBeGreaterThan(0.75); expect(above / all).toBeLessThan(0.06);
+  });
+  it('a areia viaja na esteira antes de chegar ao monte', () => {
+    const S = rich('areal'); until(S, 'yard', 5); until(S, 'escavadeira', 1);
+    while (S.belt === 0) G.step(S);
+    expect(S.raw).toBe(0); const v = S.belt; run(S, 14); expect(S.raw).toBeGreaterThan(v * 0.99);
   });
 });

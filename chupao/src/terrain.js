@@ -3,10 +3,10 @@
 import { PLACES } from './places.js';
 
 export const N = 64; // células por lado
-export const CELL = 2; // metros
+export const CELL = 2.5; // metros
 export const AREA = CELL * CELL;
 export const GROUND = 1.5; // altura do terreno em volta
-export const RADIUS = 44; // raio da área licenciada
+export const RADIUS = 55; // raio da área licenciada (22 células: progresso antigo continua valendo)
 const TALUDE = 0.5; // inclinação final das margens (a lei pede talude suave)
 // Ângulo de repouso (tangente): areia seca ~34°; úmida, logo acima da água, segura
 // mais (~43°, como castelo de areia); encharcada escorrega com ~29°.
@@ -35,7 +35,7 @@ export const cell = (x) => Math.max(0, Math.min(N - 1, Math.round(x / CELL + (N 
 /** @param {number} seed @param {import('./places.js').Place} [place] @returns {Terrain} */
 export function makeTerrain(seed, place = PLACES[0]) {
   const r = rng(seed), h = new Float32Array(N * N), floor = new Float32Array(N * N), inside = [];
-  const bumps = Array.from({ length: 7 }, () => { const a = r() * 6.28, d = r() * 30; return { x: Math.cos(a) * d, z: Math.sin(a) * d, s: 11 + r() * 10, k: 4 + r() * 5 }; });
+  const bumps = Array.from({ length: 7 }, () => { const a = r() * 6.28, d = r() * 37; return { x: Math.cos(a) * d, z: Math.sin(a) * d, s: 13 + r() * 12, k: 4 + r() * 5 }; });
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = pos(i), z = pos(j), k = j * N + i, edge = RADIUS - Math.hypot(x, z);
     h[k] = floor[k] = GROUND;

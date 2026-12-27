@@ -344,6 +344,7 @@ function frame(/** @type {number} */ now) {
   }
   if (!at || u) digging = !!u && u.busy && u.hold;
   if (digging && at && !u && Math.random() < dt * 20) scene.burst(at.x, surface(at.x, at.z), at.z, 2, tool.wet ? 0xbfe9f5 : 0xe8c07a);
+  if (!S.over && !(menu && !room.link)) { if (digging && at && !u && Math.random() < dt * 14) scene.toss(at.x, at.z); if (room.finger && room.link && !S.units.some((x) => x.drive === (me() === 1 ? 2 : 1)) && G.room(S) > 0.01 && Math.random() < dt * 14) scene.toss(room.finger.x, room.finger.z); }
   scene.ride(u, near);
   if (u && (near || !fingers.size)) scene.follow(u, dt);
   sound.air(u && $('menu').hidden ? (u.busy ? 1 : Math.hypot(u.vx, u.vz) > 0.5 ? 0.6 : 0.25) : 0, u ? G.BODY[u.k].size : 1, !started || S.over ? 0 : S.rain > 0 ? 0.06 : 0.018);

@@ -1,15 +1,17 @@
 // scene.js — desenha o areal, a água, as máquinas e os caminhões (three.js).
 import * as THREE from 'three';
 import { N, CELL, pos, GROUND, RADIUS, rng } from './terrain.js';
-import { MACHINES } from './items.js';
+import { MACHINES, TRUCKS } from './items.js';
 import { capacity, wash, count, BODY } from './sim.js';
+import { belts } from './belts.js';
 import { machineModel, truckModel, plant, yardStuff, treeGeo, palmGeo, cactusGeo, rockGeo, umbrellaGeo, grassGeo, capybara, M, DULL } from './models.js';
 import { surface, sky, skyLight, spray, finish } from '../../freada/src/effects.js';
 import { autoQuality, MAX_Q } from '../../freada/src/looks.js';
 import { dustyAir, dustCode, sandblow, NOISE, TAIL } from '../../tempestade/src/fx.js';
 import { buildBoat } from '../../tempestade/src/models.js';
 
-const RAW = { x: -17, z: 53 }, SIEVE = { x: 0, z: 53 }, CLEAN = { x: 17, z: 53 }, ROAD = 67, RAIL = 75;
+const YARD = RADIUS + 11, RAW = { x: -17, z: YARD }, SIEVE = { x: 0, z: YARD }, CLEAN = { x: 17, z: YARD }, ROAD = YARD + 18, RAIL = YARD + 26;
+const LANE = ROAD - 1.9, EXIT = ROAD + 1.9, BAY = ROAD - 6.4; // pista de mão única: chega por uma faixa, sai pela outra; BAY é o recuo da carga
 /** Clima de cada lugar. grass: chão em volta; sand: areia seca; deep/shallow: água; far: densidade da poeira. */
 const BASE = { snow: false, night: false, sun: 0xffc890, tint: [1.04, 1, 0.94], shade: [0.95, 0.99, 1.07], sat: 1.12 };
 /** @type {Record<string, any>} */
@@ -21,14 +23,14 @@ const LOOK = {
 };
 const smooth = (/** @type {number} */ t) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
 const FINE = N * 2 - 1; // a areia é desenhada com o dobro de pontos da física
-const VIEW = 168;
+const VIEW = 205, HOME = 24;
 
 /** Altura do terreno fora do areal. @param {string} id @param {number} x @param {number} z */
 function around(id, x, z) {
-  const r = Math.hypot(x, z), flat = smooth((Math.abs(z - 66) - 20) / 45);
-  let y = GROUND + (Math.sin(x / 37 + z / 51) + Math.sin(z / 29 - x / 63) + 1.3) * (id === 'deserto' ? 7 : 4) * smooth((r - 95) / 150) * flat;
-  if (id === 'rio') y -= (y + 3) * smooth((21 - Math.abs(z + 73)) / 9);
-  if (id === 'praia') y -= (y + 5) * smooth((-z - 53) / 26);
+  const r = Math.hypot(x, z), flat = smooth((Math.abs(z - 83) - 24) / 45);
+  let y = GROUND + (Math.sin(x / 37 + z / 51) + Math.sin(z / 29 - x / 63) + 1.3) * (id === 'deserto' ? 7 : 4) * smooth((r - 112) / 150) * flat;
+  if (id === 'rio') y -= (y + 3) * smooth((21 - Math.abs(z + 85)) / 9);
+  if (id === 'praia') y -= (y + 5) * smooth((-z - 65) / 26);
   return y;
 }
 
@@ -72,7 +74,7 @@ export function createScene(canvas, opt = {}) {
   for (let j = 0; j < FINE; j++) for (let i = 0; i < FINE; i++) {
     const k = j * FINE + i, x = pos(i / 2), z = pos(j / 2);
     P[k * 3] = x; P[k * 3 + 2] = z; UV[k * 2] = x; UV[k * 2 + 1] = z;
-    if (i < FINE - 1 && j < FINE - 1 && Math.hypot(x + 0.5, z + 0.5) < RADIUS + 3) index.push(k, k + FINE, k + 1, k + 1, k + FINE, k + FINE + 1);
+    if (i < FINE - 1 && j < FINE - 1 && Math.hypot(x + 0.6, z + 0.6) < RADIUS + 3) index.push(k, k + FINE, k + 1, k + 1, k + FINE, k + FINE + 1);
   }
   const attr = (/** @type {THREE.BufferGeometry} */ g, /** @type {[string, Float32Array, number][]} */ l) => { for (const [n, a, s] of l) g.setAttribute(n, new THREE.BufferAttribute(a, s)); };
   attr(geo, [['position', P, 3], ['color', C, 3], ['normal', NR, 3], ['uv', UV, 2], ['wet', WT, 1]]); geo.setIndex(index);
@@ -116,7 +118,7 @@ export function createScene(canvas, opt = {}) {
     mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -level * 3;
     return floor(new THREE.Mesh(g, mat));
   };
-  strip(76, 19, 0, 53.4, 0.05, surface({ colors: [0x7d6040, 0xae8a5c], n: 256, size: 37, cells: 12, bump: 2.4, rough: [0.7, 1], seed: 23, grain: 0.5 }));
+  strip(150, 23, 24, 68.2, 0.05, surface({ colors: [0x7d6040, 0xae8a5c], n: 256, size: 37, cells: 12, bump: 2.4, rough: [0.7, 1], seed: 23, grain: 0.5 }));
   strip(800, 11.4, 0, ROAD, 0.06, surface({ colors: [0x8a6f4c, 0xa88c62], size: 33, cells: 13, bump: 2, rough: [0.8, 1], seed: 29 }), 1);
   strip(800, 8.6, 0, ROAD, 0.09, surface({ colors: [0x4a4845, 0x66625c], n: 256, size: 31, cells: 11, bump: 0.9, rough: [0.6, 0.95], seed: 37 }), 2);
   strip(800, 5.4, 0, RAIL, 0.1, surface({ colors: [0x5f5850, 0x8f857a], size: 3, cells: 9, bump: 4, rough: [0.8, 1], seed: 41, grain: 1 }), 2);
@@ -141,7 +143,7 @@ export function createScene(canvas, opt = {}) {
   };
   const rawMat = pileMat(0xa87a48, 7), cleanMat = pileMat(0xe8cc98, 9); rawMat.side = cleanMat.side = THREE.DoubleSide;
   const rawPile = pile(rawMat, RAW), cleanPile = pile(cleanMat, CLEAN), sieve = plant(), yard = yardStuff();
-  sieve.g.position.set(SIEVE.x, GROUND, SIEVE.z); yard.position.y = GROUND; scene.add(sieve.g, yard);
+  sieve.g.position.set(SIEVE.x, GROUND, SIEVE.z); yard.position.set(0, GROUND, 13); scene.add(sieve.g, yard);
   const loadMat = pileMat(0xe0bd86, 15); loadMat.map?.repeat.setScalar(3); loadMat.normalMap?.repeat.setScalar(3);
 
   // ---- o que tem em volta muda com o lugar ----
@@ -164,23 +166,23 @@ export function createScene(canvas, opt = {}) {
     for (let i = 0; i < GP.length; i += 3) {
       const x = GP[i], z = GP[i + 2], r = Math.hypot(x, z), y = r < RADIUS + 1 ? GROUND + 0.04 : around(spot, x, z); GP[i + 1] = y;
       const m = 0.5 + 0.28 * Math.sin(x / 19 + Math.sin(z / 27) * 2) * Math.cos(z / 23 - x / 61) + 0.22 * Math.sin(x / 7.3 + z / 5.1 + Math.sin(x / 17) * 3);
-      c.copy(a).lerp(b, m).lerp(s, Math.max(smooth((RADIUS + 8 + m * 5 - r) / 8), spot === 'rio' ? smooth((26 - Math.abs(z + 73)) / 5) : spot === 'praia' ? 0.35 : 0) * 0.9); GC.set([c.r, c.g, c.b], i);
+      c.copy(a).lerp(b, m).lerp(s, Math.max(smooth((RADIUS + 8 + m * 5 - r) / 8), spot === 'rio' ? smooth((26 - Math.abs(z + 85)) / 5) : spot === 'praia' ? 0.35 : 0) * 0.9); GC.set([c.r, c.g, c.b], i);
     }
     groundGeo.attributes.position.needsUpdate = groundGeo.attributes.color.needsUpdate = true; groundGeo.computeVertexNormals();
     { const n = groundGeo.attributes.normal; if (n.getY(SEG * 3) < 0) for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
     scene.remove(decor); decor.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); decor = new THREE.Group(); scene.add(decor); fleet = null;
     // rio ou mar
     if (spot === 'rio' || spot === 'praia') {
-      const z0 = spot === 'rio' ? -52 : -50, d = spot === 'rio' ? 44 : 620, g = new THREE.PlaneGeometry(900, d, 90, spot === 'rio' ? 16 : 70).rotateX(-Math.PI / 2).translate(0, 0.35, z0 - d / 2), p = g.attributes.position, dp = new Float32Array(p.count);
+      const z0 = spot === 'rio' ? -64 : -62, d = spot === 'rio' ? 44 : 620, g = new THREE.PlaneGeometry(900, d, 90, spot === 'rio' ? 16 : 70).rotateX(-Math.PI / 2).translate(0, 0.35, z0 - d / 2), p = g.attributes.position, dp = new Float32Array(p.count);
       for (let i = 0; i < p.count; i++) dp[i] = 0.35 - around(spot, p.getX(i), p.getZ(i));
       g.setAttribute('depth', new THREE.BufferAttribute(dp, 1)); const w = new THREE.Mesh(g, wetMat); w.frustumCulled = false; w.renderOrder = 1; decor.add(w);
-      fleet = many(boatGeo, M, [0, 1, 2].map((i) => ({ x: -60 + i * 55, y: 0.4, z: spot === 'rio' ? -71 - i * 3 : -92 - i * 14, k: 0.9 }))); decor.add(fleet);
+      fleet = many(boatGeo, M, [0, 1, 2].map((i) => ({ x: -60 + i * 55, y: 0.4, z: spot === 'rio' ? -83 - i * 3 : -104 - i * 14, k: 0.9 }))); decor.add(fleet);
     }
     const r = rng(12), list = { tree: /** @type {any[]} */ ([]), palm: /** @type {any[]} */ ([]), cactus: /** @type {any[]} */ ([]), rock: /** @type {any[]} */ ([]), umbrella: /** @type {any[]} */ ([]) };
     const total = spot === 'rio' ? 190 : spot === 'areal' ? 130 : 90;
     for (let i = 0; i < total; i++) {
-      const t = r() * 6.283, d = 60 + r() ** 1.4 * 185, x = Math.cos(t) * d, z = Math.sin(t) * d, k = 0.9 + r() * 1.1, turn = r() * 6.28, pick = r();
-      if ((z > 41 && z < 84 && Math.abs(x) < 400) || (spot === 'rio' && z < -48 && z > -98) || (spot === 'praia' && z < -46)) continue;
+      const t = r() * 6.283, d = 72 + r() ** 1.4 * 185, x = Math.cos(t) * d, z = Math.sin(t) * d, k = 0.9 + r() * 1.1, turn = r() * 6.28, pick = r();
+      if ((z > 52 && z < 102 && Math.abs(x) < 400) || (spot === 'rio' && z < -60 && z > -110) || (spot === 'praia' && z < -58)) continue;
       const o = { x, z, y: around(spot, x, z) - 0.1, a: turn, k, sy: 0.85 + r() * 0.35 };
       if (spot === 'deserto') (pick < 0.4 ? list.cactus : list.rock).push({ ...o, k: pick < 0.4 ? k : k * (0.7 + pick * 1.6), c: pick < 0.4 ? 0xffffff : pick < 0.7 ? 0xb06e40 : 0xc98a58 });
       else if (spot === 'praia') (pick < 0.62 ? list.palm : pick < 0.85 && d < 110 ? list.umbrella : list.rock).push({ ...o, c: pick >= 0.62 && !(pick < 0.85 && d < 110) ? 0x9a8f80 : 0xffffff });
@@ -188,12 +190,12 @@ export function createScene(canvas, opt = {}) {
     }
     for (const [k, l] of Object.entries(list)) if (l.length) decor.add(many(k === 'tree' ? trees(look.trees) : /** @type {any} */ (geos)[k], k === 'umbrella' || k === 'cactus' ? M : DULL, l));
     const gl = [];
-    for (let i = 0; i < 1100; i++) { const t = r() * 6.283, d = RADIUS + 2 + r() ** 1.7 * 60, x = Math.cos(t) * d, z = Math.sin(t) * d; if ((z > 42.5 && z < 79 && Math.abs(x) < 300) || (spot === 'rio' && z < -50) || (spot === 'praia' && z < -48)) continue; gl.push({ x, z, y: around(spot, x, z), a: r() * 6.28, k: 0.7 + r() * 0.9, c: c.copy(a).lerp(b, r()).multiplyScalar(1.1).getHex() }); }
+    for (let i = 0; i < 1100; i++) { const t = r() * 6.283, d = RADIUS + 2 + r() ** 1.7 * 60, x = Math.cos(t) * d, z = Math.sin(t) * d; if ((z > 54 && z < 97 && Math.abs(x) < 300) || (spot === 'rio' && z < -62) || (spot === 'praia' && z < -60)) continue; gl.push({ x, z, y: around(spot, x, z), a: r() * 6.28, k: 0.7 + r() * 0.9, c: c.copy(a).lerp(b, r()).multiplyScalar(1.1).getHex() }); }
     tufts = many(geos.grass, DULL, spot === 'deserto' || spot === 'praia' ? gl.slice(0, 160) : gl, false); tufts.visible = q > 0; decor.add(tufts);
   }
   const tr = rng(12), planted = Array.from({ length: 56 }, (_, i) => { const a = Math.PI * (0.92 + 1.16 * ((i * 0.618) % 1)), d = RADIUS + 3 + tr() * 12; return { x: Math.cos(a) * d, z: Math.sin(a) * d, k: 0.55 + tr() * 0.55, a: i, c: [0xf4ffd0, 0xffffff, 0xe0f0c0][i % 3] }; });
   const saplings = many(trees([0x4a7a2c, 0xa6c050]), DULL, planted); scene.add(saplings);
-  const capy = Array.from({ length: 4 }, (_, i) => { const g = capybara(); g.position.set(-34 + i * 5, GROUND, 41 + i * 1.6); g.rotation.y = 1 + i; g.visible = false; scene.add(g); return g; });
+  const capy = Array.from({ length: 4 }, (_, i) => { const g = capybara(); g.position.set(-47 + i * 5, GROUND, 58 + i * 1.6); g.rotation.y = 1 + i; g.visible = false; scene.add(g); return g; });
 
   /** achados: figurinha que salta da areia @type {Map<number, { s: THREE.Sprite, t: number }>} */
   const pops = new Map();
@@ -211,13 +213,16 @@ export function createScene(canvas, opt = {}) {
   const PIPES = 420, hose = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.42, 1, 9).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x33302c, roughness: 0.6 }), PIPES), floats = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.85, 0.85, 1.3, 12).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8691c, roughness: 0.6 }), PIPES);
   for (const m of [hose, floats]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; scene.add(m); }
 
-  /** @type {Map<any, { g: THREE.Group, move: any, yaw: number, lean: THREE.Quaternion, v: number, puff: number }>} */
+  /** @type {Map<any, { g: THREE.Group, move: any, slews?: boolean, yaw: number, lean: THREE.Quaternion, v: number, puff: number }>} */
   const machines = new Map();
-  /** @type {Map<any, { g: THREE.Group, sand: THREE.Object3D, wheels: THREE.Object3D[], x: number, from: number }>} */
+  /** seq: lugar na fila; from: de onde arrancou; yaw: para onde aponta @type {Map<any, { g: THREE.Group, sand: THREE.Object3D, wheels: THREE.Object3D[], x: number, z: number, from: number, yaw: number, seq: number, end: number, fill: number }>} */
   const trucks = new Map();
-  const LANE = { kombi: 8, toco: 12, truck: 14, carreta: 20 };
+  /** da cabine para a frente e para trás, em metros @type {Record<string, [number, number]>} */
+  const BODYL = { kombi: [3, 3], toco: [3.9, 7], truck: [3.9, 9.6], carreta: [3.9, 15.8], trem: [23, 33] }, GAP = 9.5; // espaço para sair de trás do outro sem encostar
+  const line = belts(scene, loadMat, { clean: CLEAN, bay: BAY, rail: RAIL });
+  let ticket = 0;
   const tilt = new THREE.Euler(), lean = new THREE.Quaternion(), spin = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3(), cTmp = new THREE.Color();
-  const view = { x: 0, z: 19, dist: VIEW }, chase = { on: /** @type {any} */ (null), k: 0, yaw: 0, near: true, eye: new THREE.Vector3(), aim: new THREE.Vector3() };
+  const view = { x: 0, z: HOME, dist: VIEW }, chase = { on: /** @type {any} */ (null), k: 0, yaw: 0, near: true, eye: new THREE.Vector3(), aim: new THREE.Vector3() };
   let me = 1, W = 1, H = 1, below = 0, above = 0, clock = 0, mark = 0;
   /** @type {import('./terrain.js').Terrain | null} */ let ter = null;
   const hAt = (/** @type {number} */ x, /** @type {number} */ z) => { // altura da areia desenhada, sem degraus
@@ -234,7 +239,7 @@ export function createScene(canvas, opt = {}) {
   }
 
   const api = {
-    view, info: () => renderer.info.render,
+    view, info: () => renderer.info.render, trucks,
     get quality() { return q; },
     /** @param {number} v -1 = automática */
     setQuality(v) { auto = v < 0 ? autoQuality(MAX_Q) : null; q = v < 0 ? MAX_Q : v; setQuality(); },
@@ -244,20 +249,22 @@ export function createScene(canvas, opt = {}) {
       setQuality(); cam.aspect = W / H; cam.setViewOffset(W, H, 0, (below - above) / 2, W, H); cam.updateProjectionMatrix();
     },
     /** @param {string} id */
-    place(id) { decorate(id); chase.on = null; },
+    place(id) { decorate(id); chase.on = null; line.clear(); for (const m of trucks.values()) scene.remove(m.g); trucks.clear(); },
+    /** Areia cavada com o dedo voa até a esteira. @param {number} x @param {number} z */
+    toss(x, z) { line.toss(x, Math.max(ter ? ter.level : 0, hAt(x, z)) + 0.4, z); },
     /** Qual seta e qual anel são os meus na dupla. @param {number} who */
     iam(who) { me = who; },
     /** Quem você dirige: a câmera vai atrás da máquina. @param {any} u @param {boolean} near */
     ride(u, near) { if (u && !chase.on) { const m = machines.get(u); chase.yaw = m ? m.yaw : 0; } chase.on = u || null; chase.near = near; },
     /** Vista de cima: a câmera acompanha a máquina. @param {{ x: number, z: number }} u @param {number} dt */
     follow(u, dt) { const k = Math.min(1, dt * 1.5); view.x += (u.x - view.x) * k; view.z += (u.z + 6 - view.z) * k; },
-    home() { view.x = 0; view.z = 19; view.dist = VIEW; },
+    home() { view.x = 0; view.z = HOME; view.dist = VIEW; },
     /** @param {number} f */
-    zoom(f) { view.dist = Math.max(32, Math.min(300, view.dist * f)); },
+    zoom(f) { view.dist = Math.max(32, Math.min(350, view.dist * f)); },
     /** @param {number} dx @param {number} dy em pixels */
     pan(dx, dy) {
       const k = (view.dist * 0.83) / H;
-      view.x = Math.max(-70, Math.min(70, view.x - dx * k)); view.z = Math.max(-60, Math.min(90, view.z - dy * k * 1.35));
+      view.x = Math.max(-85, Math.min(85, view.x - dx * k)); view.z = Math.max(-72, Math.min(108, view.z - dy * k * 1.35));
     },
     /** Ponto do areal sob o dedo. Dirigindo de perto, apontar para o horizonte também vale. @param {number} px @param {number} py @param {import('./terrain.js').Terrain} T */
     pick(px, py, T) {
@@ -266,7 +273,7 @@ export function createScene(canvas, opt = {}) {
       for (let s = 0; s < 700 && !(near && s > 60); s++) {
         p.add(d);
         if (p.y > 30) continue;
-        const i = Math.round(p.x / 2 + (N - 1) / 2), j = Math.round(p.z / 2 + (N - 1) / 2);
+        const i = Math.round(p.x / CELL + (N - 1) / 2), j = Math.round(p.z / CELL + (N - 1) / 2);
         const h = i < 0 || j < 0 || i >= N || j >= N ? GROUND : Math.max(T.h[j * N + i], T.level);
         if (p.y <= h) { if (Math.hypot(p.x, p.z) < RADIUS) return { x: p.x, z: p.z }; break; }
       }
@@ -297,8 +304,8 @@ export function createScene(canvas, opt = {}) {
       cTmp.set(look.sand); const { r, g, b } = cTmp, level = T.level;
       for (let j = 1; j < FINE - 1; j++) for (let i = 1; i < FINE - 1; i++) {
         const o = j * FINE + i, y = S[o], bed = T.floor[(j >> 1) * N + (i >> 1)], out = bed >= GROUND, wet = out ? 0 : Math.max(0, Math.min(1, (level + 1.3 - y) / 1.5));
-        let nx = S[o - 1] - S[o + 1], nz = S[o - FINE] - S[o + FINE]; const l = 1 / Math.sqrt(nx * nx + nz * nz + 4); nx *= l; nz *= l;
-        P[o * 3 + 1] = y; NR[o * 3] = nx; NR[o * 3 + 1] = 2 * l; NR[o * 3 + 2] = nz; WT[o] = wet; DP[o] = out && y >= level ? -1 : level - y;
+        let nx = S[o - 1] - S[o + 1], nz = S[o - FINE] - S[o + FINE]; const l = 1 / Math.sqrt(nx * nx + nz * nz + CELL * CELL); nx *= l; nz *= l;
+        P[o * 3 + 1] = y; NR[o * 3] = nx; NR[o * 3 + 1] = CELL * l; NR[o * 3 + 2] = nz; WT[o] = wet; DP[o] = out && y >= level ? -1 : level - y;
         const clay = bed < GROUND - 1.5 && y - bed < 0.12, n = grainy[o] * (1 - 0.44 * wet);
         C[o * 3] = (clay ? 0.13 : r) * n; C[o * 3 + 1] = (clay ? 0.1 : g) * n; C[o * 3 + 2] = (clay ? 0.055 : b) * n;
       }
@@ -314,7 +321,7 @@ export function createScene(canvas, opt = {}) {
       sun.intensity += (look.sunK * (rain ? (storm ? 0.6 : 0.4) : 1) - sun.intensity) * Math.min(1, dt * 2);
       den.value += (look.far * (rain ? (storm ? 4 : 2.2) : 1) - den.value) * Math.min(1, dt); fog.near = den.value;
       drops.visible = rain && !storm; blow.mesh.visible = storm || spot === 'deserto'; blow.u.t.value += dt * (storm ? 1.4 : 0.5); blow.u.power.value = storm ? 1 : 0.12;
-      if (fleet) for (let i = 0; i < 3; i++) { const x = ((clock * (1.5 + i * 0.6) + i * 75 + 110) % 260) - 130; dummy.position.set(x, 0.4 + Math.sin(clock * 1.6 + i) * 0.15, spot === 'rio' ? -71 - i * 3 : -92 - i * 14); dummy.rotation.set(Math.sin(clock * 1.2 + i) * 0.04, 0, Math.sin(clock + i) * 0.03); dummy.scale.setScalar(0.9); dummy.updateMatrix(); fleet.setMatrixAt(i, dummy.matrix); fleet.instanceMatrix.needsUpdate = true; }
+      if (fleet) for (let i = 0; i < 3; i++) { const x = ((clock * (1.5 + i * 0.6) + i * 75 + 110) % 260) - 130; dummy.position.set(x, 0.4 + Math.sin(clock * 1.6 + i) * 0.15, spot === 'rio' ? -83 - i * 3 : -104 - i * 14); dummy.rotation.set(Math.sin(clock * 1.2 + i) * 0.04, 0, Math.sin(clock + i) * 0.03); dummy.scale.setScalar(0.9); dummy.updateMatrix(); fleet.setMatrixAt(i, dummy.matrix); fleet.instanceMatrix.needsUpdate = true; }
       for (const a of arrows) a.visible = false;
       const cap = capacity(S), size = (/** @type {number} */ v) => Math.cbrt(Math.min(1, v / cap)) * (0.55 + S.yard * 0.1);
       rawPile.scale.setScalar(Math.max(0.001, size(S.raw))); cleanPile.scale.setScalar(Math.max(0.001, size(S.clean)));
@@ -327,6 +334,8 @@ export function createScene(canvas, opt = {}) {
       // máquinas
       for (const [u, m] of machines) if (!S.units.includes(u)) { scene.remove(m.g); machines.delete(u); }
       let pipes = 0, balls = 0;
+      /** @type {{ u: any, x: number, z: number, y: number, w: number, on: boolean, feed: number }[]} */
+      const dry = [];
       for (const u of S.units) {
         let m = machines.get(u);
         const wet = MACHINES.find((x) => x.id === u.k)?.kind === 'wet';
@@ -337,8 +346,16 @@ export function createScene(canvas, opt = {}) {
         const turn = Math.atan2(u.tx - u.x, u.tz - u.z);
         if (Math.hypot(u.tx - u.x, u.tz - u.z) > 1) m.yaw += Math.atan2(Math.sin(turn - m.yaw), Math.cos(turn - m.yaw)) * Math.min(1, dt * (wet ? 1.2 : 3));
         const d = Math.max(2, BODY[u.k].size * 0.6), sx = floats2 ? Math.sin(clock * 1.7 + u.z) * 0.025 : Math.atan((hAt(u.x, u.z + d) - hAt(u.x, u.z - d)) / (2 * d)), sz = floats2 ? Math.sin(clock * 1.4 + u.x) * 0.03 : Math.atan((hAt(u.x + d, u.z) - hAt(u.x - d, u.z)) / (2 * d));
-        tilt.set(-sx, 0, sz); lean.setFromEuler(tilt); m.lean.slerp(lean, Math.min(1, dt * 4)); spin.setFromAxisAngle(UP, m.yaw); g.quaternion.copy(m.lean).multiply(spin);
-        m.move({ c: u.cycle, busy: u.busy, t: clock, dt, depth: S.T.level - hAt(u.x + Math.sin(m.yaw) * 8, u.z + Math.cos(m.yaw) * 8), v: m.v });
+        tilt.set(-sx, 0, sz); lean.setFromEuler(tilt); m.lean.slerp(lean, Math.min(1, dt * 4)); spin.setFromAxisAngle(UP, m.yaw);
+        // balde cheio: gira para o lado da esteira, despeja e volta para o barranco
+        const wheel = u.k === 'roda', hand = u.k === 'ajudante', side = Math.atan2(-g.position.x, 0), half = u.busy && !wet && !wheel ? smooth(u.cycle / 0.2) * (1 - smooth((u.cycle - 0.4) / 0.22)) : 0, swing = half * Math.atan2(Math.sin(side - m.yaw), Math.cos(side - m.yaw));
+        if (!m.slews) spin.setFromAxisAngle(UP, m.yaw + swing);
+        g.quaternion.copy(m.lean).multiply(spin);
+        if (!wet) {
+          const arm = Math.min(Math.abs(g.position.x), hand ? 1.7 : wheel ? 9 : u.k === 'dragline' ? 12 : u.k === 'carregadeira' ? 5 : 5.6 * g.scale.x);
+          dry.push({ u, x: g.position.x - Math.sign(g.position.x) * arm, z: g.position.z, y: g.position.y + (hand ? 0.5 : 1.1), w: hand ? 0.5 : wheel ? 1.5 : 0.85, on: Math.hypot(g.position.x, g.position.z) < RADIUS && (!!u.drive || m.v < 0.8), feed: u.busy && (wheel || (u.cycle > 0.18 && u.cycle < 0.52)) ? (hand ? 0.7 : 1.3) : 0 });
+        }
+        m.move({ turn: swing, c: u.cycle, busy: u.busy, t: clock, dt, depth: S.T.level - hAt(u.x + Math.sin(m.yaw) * 8, u.z + Math.cos(m.yaw) * 8), v: m.v });
         g.visible = !S.over; if (S.over) continue; // no fim, a frota vai embora e fica o lago
         if (u.drive && !(u.drive === me && chase.near)) { const a = arrows[u.drive === me ? 0 : 1]; a.visible = true; a.position.set(g.position.x, g.position.y + 9 + Math.sin(clock * 5) * 0.6, g.position.z); a.rotation.y = clock * 2; }
         if (u.busy && Math.random() < dt * 5) api.burst(wet ? u.x + Math.sin(m.yaw) * 9 * g.scale.x : u.tx, Math.max(y, 0), wet ? u.z + Math.cos(m.yaw) * 9 * g.scale.x : u.tz, 1, wet ? 0xbfe9f5 : 0xe0b76a);
@@ -359,25 +376,49 @@ export function createScene(canvas, opt = {}) {
       }
       hose.count = pipes; floats.count = balls; hose.instanceMatrix.needsUpdate = floats.instanceMatrix.needsUpdate = true;
 
-      // caminhões: fila antes do monte, saem pela direita e voltam pela esquerda
+      // caminhões: vêm vazios pela direita, na mão certa, encostam no recuo, carregam e seguem para a esquerda
       for (const [u, m] of trucks) if (!S.hauls.includes(u)) { scene.remove(m.g); trucks.delete(u); }
-      let line = 0, rail = 0;
-      for (const h of [...S.hauls].sort((a, b) => Number(b.st === 'load') - Number(a.st === 'load'))) {
-        const train = h.k === 'trem';
-        let m = trucks.get(h);
-        if (!m) { m = { ...truckModel(h.k, loadMat), x: -150, from: 0 }; trucks.set(h, m); m.g.scale.setScalar(1.25); scene.add(m.g); }
-        const stop = CLEAN.x + 2, was = m.x;
-        if (h.st === 'go') { const g = h.t * 2; m.x = h.t < 0.5 ? m.from + g * g * 190 : -90 - 100 * (2 - g); } // arranca acelerando; volta freando até o fim da fila
-        else { const want = train ? stop - rail++ * 56 : stop - line; if (!train) line += LANE[/** @type {keyof typeof LANE} */ (h.k)] * 1.25; m.x += Math.max(-70 * dt, Math.min(70 * dt, want - m.x)); m.from = m.x; }
-        const step = m.x - was;
-        if (Math.abs(step) < 30) for (const w of m.wheels) w.rotation.z -= step / (w.position.y * 1.25);
-        m.g.position.set(m.x, GROUND + (h.stuck > 0 ? -0.3 : train ? 0.45 : 0.1), train ? RAIL : ROAD + (h.st === 'go' && h.t < 0.5 ? 1.9 : -1.9));
-        const full = h.load > 0 ? (h.st === 'load' ? h.t : 1) : 0;
-        m.g.rotation.z = h.stuck > 0 ? 0.1 : train || h.st !== 'go' ? 0 : h.t < 0.5 ? 0.012 : -0.01;
-        m.sand.visible = full > 0; m.sand.scale.y = Math.max(0.05, full);
-        if (h.st === 'load' && Math.random() < dt * 14) api.burst(m.x - 4, GROUND + 5, m.g.position.z, 1, 0xf0d59a);
-        if (h.st === 'go' && !train && Math.abs(m.x) < 90 && Math.random() < dt * 12) dust.emit(m.x - 6, GROUND + 0.4, m.g.position.z, [-2, 1, Math.random() - 0.5], cTmp.set(0xc9a878), 2.2, 1.4);
+      const FAR = 280, trip = (/** @type {any} */ h) => (1 - h.t) * (TRUCKS.find((t) => t.id === h.k)?.trip || 10);
+      for (const h of S.hauls) if (!trucks.has(h)) { const z = h.k === 'trem' ? RAIL : LANE, m = { ...truckModel(h.k, loadMat), x: FAR + ticket * 26, z, from: 0, yaw: Math.PI, seq: h.st === 'go' ? 0 : ++ticket, end: FAR, fill: 0 }; trucks.set(h, m); m.g.scale.setScalar(1.25); scene.add(m.g); }
+      const place = (/** @type {any} */ h) => /** @type {NonNullable<ReturnType<typeof trucks.get>>} */ (trucks.get(h));
+      for (const h of S.hauls) { const m = place(h); if (h.st === 'go') m.seq = 0; }
+      for (const h of S.hauls.filter((x) => x.st !== 'go' && !place(x).seq)) place(h).seq = ++ticket;
+      // quem saiu devagar termina de sumir na estrada antes de reaparecer voltando
+      const away = (/** @type {any} */ h) => h.st === 'go' && (h.t < 0.5 || (h.t < 0.62 && place(h).fill === 1 && place(h).x > -150 && place(h).x < place(h).from + 1));
+      const coming = S.hauls.filter((h) => h.st !== 'go').sort((a, b) => place(a).seq - place(b).seq).concat(S.hauls.filter((h) => h.st === 'go' && !away(h)).sort((a, b) => trip(a) - trip(b)));
+      const leaving = S.hauls.filter((h) => h.k !== 'trem' && away(h)).sort((a, b) => place(a).x - place(b).x);
+      const slot = [CLEAN.x - 3, CLEAN.x - 5];
+      for (const h of coming) { const i = Number(h.k === 'trem'), m = place(h), L = BODYL[h.k]; let want = slot[i] + (i ? 0 : L[0] - 3);
+        for (const g of leaving) if (i === 0 && g !== h) { const o = place(g); if (o.x < m.x && o.z < LANE + 1) want = Math.max(want, o.x + BODYL[g.k][1] + L[0] + 3); } // espera o da frente desencostar
+        slot[i] = want + L[1] + GAP; m.end = m.end > want + 60 && h.st === 'go' ? want : m.end + (want - m.end) * Math.min(1, dt * 3); }
+      let ahead = -1e9, loading = 0, railing = false;
+      for (const h of [...leaving, ...S.hauls.filter((x) => !leaving.includes(x))]) {
+        const train = h.k === 'trem', m = place(h), was = m.x, wasZ = m.z, out = away(h);
+        if (out) { m.x = h.t < 0.5 ? Math.min(was, m.from - (h.t * 2) ** 2.4 * FAR) : was - 110 * dt; if (!train) { m.x = Math.min(was, Math.max(m.x, ahead + BODYL[h.k][0] + 2.5)); ahead = m.x + BODYL[h.k][1]; } m.fill = 1; m.end = 1e3; } else if (h.st === 'go') { m.x = m.end + (2 - h.t * 2) ** 2.4 * FAR; m.fill = 0; } else { m.x = Math.min(m.x, m.x + (m.end - m.x) * Math.min(1, dt * 3)); m.from = m.x; }
+        const fresh = Math.abs(m.x - was) > 60;
+        if (!train) {
+          if (out) m.z = BAY + (EXIT - BAY) * smooth((m.from - m.x) / 24);
+          else if (h.st === 'go') m.z = BAY + (LANE - BAY) * smooth((m.x - m.end - 1) / 24);
+          else m.z += Math.max(-1, Math.min(1, (BAY - m.z) * 4)) * Math.min(Math.abs(BAY - m.z), Math.abs(m.x - was) * 0.4);
+        }
+        const dx = m.x - was, dz = m.z - wasZ, step = Math.hypot(dx, dz);
+        if (fresh) m.yaw = Math.PI; else if (step > 0.004) { const t = Math.atan2(-dz, dx); m.yaw += Math.atan2(Math.sin(t - m.yaw), Math.cos(t - m.yaw)) * Math.min(1, step * 0.6); }
+        if (!fresh) for (const w of m.wheels) w.rotation.z -= step / (w.position.y * 1.25);
+        const ready = h.st === 'load' && m.x - m.end < 4;
+        if (h.st === 'wait') m.fill = 0; else if (ready) m.fill = Math.max(m.fill, h.t);
+        m.g.position.set(m.x, GROUND + (h.stuck > 0 ? -0.3 : train ? 0.45 : 0.1), m.z);
+        m.g.rotation.set(0, m.yaw, h.stuck > 0 ? 0.1 : 0);
+        m.sand.visible = m.fill > 0.02; m.sand.scale.y = Math.max(0.05, m.fill);
+        if (ready) {
+          const drop = m.x + (train ? 6 : h.k === 'kombi' ? 1.4 : 4);
+          if (train) railing = true; else loading = Math.max(loading, drop);
+          if (Math.random() < dt * 40) dust.emit(drop, GROUND + 7, m.z, [(Math.random() - 0.5) * 0.6, -5, (Math.random() - 0.5) * 0.6], cTmp.set(0xe8cc98), 0.9, 0.6);
+        }
+        if (h.st === 'go' && !train && step > 0.05 && Math.abs(m.x) < 110 && Math.random() < dt * 12) dust.emit(m.x + 6, GROUND + 0.4, m.z, [2, 1, Math.random() - 0.5], cTmp.set(0xc9a878), 2.2, 1.4);
       }
+      const rawTop = GROUND + 1.6 + 5.6 * size(S.raw);
+      line.draw(dt, { level: S.T.level, hAt, top: rawTop, cleanTop: GROUND + 1 + 4 * size(S.clean), over: S.over, train: count(S, 'trem') > 0, loading, railing, dry });
+      if (line.spill > 0.05 && !S.over && Math.random() < dt * 30) dust.emit(RAW.x, rawTop + 0.8, RAW.z, [-1 + Math.random(), -1.5, Math.random() - 0.5], cTmp.set(0xc79a62), 1, 0.7);
       for (const [id, p] of pops) { p.t += dt; p.s.position.y = 6 + p.t * 5; p.s.material.opacity = Math.min(1, 3 - p.t); if (p.t > 3) { scene.remove(p.s); p.s.material.map?.dispose(); p.s.material.dispose(); pops.delete(id); } }
       dust.update(dt);
 
@@ -389,7 +430,7 @@ export function createScene(canvas, opt = {}) {
       if (m) {
         chase.yaw += Math.atan2(Math.sin(m.yaw - chase.yaw), Math.cos(m.yaw - chase.yaw)) * Math.min(1, dt * 1.6);
         const b = BODY[chase.on.k].size, far = (W < H ? 15 : 10) + b * 3, s = Math.sin(chase.yaw), c = Math.cos(chase.yaw), p = m.g.position;
-        v1.set(p.x - s * far, p.y + 5 + b * 1.9, p.z - c * far); { const r = Math.hypot(v1.x, v1.z), l = v1.z > 30 ? 46 : 55; if (r > l) { v1.x *= l / r; v1.z *= l / r; v1.y += (r - l) * 0.5; } } v1.y = Math.max(v1.y, (Math.hypot(v1.x, v1.z) < RADIUS ? hAt(v1.x, v1.z) : around(spot, v1.x, v1.z)) + 2.5);
+        v1.set(p.x - s * far, p.y + 5 + b * 1.9, p.z - c * far); { const r = Math.hypot(v1.x, v1.z), l = v1.z > 38 ? 57 : 67; if (r > l) { v1.x *= l / r; v1.z *= l / r; v1.y += (r - l) * 0.5; } } v1.y = Math.max(v1.y, (Math.hypot(v1.x, v1.z) < RADIUS ? hAt(v1.x, v1.z) : around(spot, v1.x, v1.z)) + 2.5);
         // nada de areia entre a câmera e a máquina
         for (let i = 1; i < 6; i++) { const t = i / 6, x = v1.x + (p.x - v1.x) * t, z = v1.z + (p.z - v1.z) * t; if (Math.hypot(x, z) < RADIUS) v1.y = Math.max(v1.y, (hAt(x, z) + 1.2 - (p.y + 2) * t) / (1 - t)); }
         v1.y = Math.min(v1.y, p.y + 14 + b * 3);

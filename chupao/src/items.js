@@ -51,7 +51,7 @@ export const TRUCKS = [
   { id: 'toco', name: 'Caminhão toco', emoji: '🚚', price: 2800, grow: 1.4, max: 5, cap: 5, trip: 10, desc: 'caçamba de 5 m³' },
   { id: 'truck', name: 'Caminhão truck', emoji: '🚛', price: 18000, grow: 1.4, max: 5, cap: 12, trip: 11, desc: 'caçamba de 12 m³' },
   { id: 'carreta', name: 'Carreta', emoji: '🚛', price: 85000, grow: 1.4, max: 6, cap: 30, trip: 12, desc: 'leva 30 m³' },
-  { id: 'trem', name: 'Trem de areia', emoji: '🚂', price: 600000, grow: 1.5, max: 3, cap: 350, trip: 16, desc: 'vagões com 350 m³' },
+  { id: 'trem', name: 'Trem de areia', emoji: '🚂', price: 600000, grow: 1.5, max: 5, cap: 350, trip: 16, desc: 'vagões com 350 m³' },
 ];
 /** Melhorias em níveis. */
 export const PERKS = [
