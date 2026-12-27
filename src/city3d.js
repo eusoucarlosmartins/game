@@ -100,7 +100,7 @@ export function createCity(canvas, quality) {
   const lampMat = new THREE.MeshBasicMaterial({ toneMapped: false });
   const T = {
     h1: pair(M.home(1)), h2: pair(M.home(2)), h3: pair(M.home(3)), h4: pair(M.home(4)), factory: pair(M.factory()), market: pair(M.market()), mall: pair(M.mall()),
-    car: crowd(M.car(), paint), full: crowd(M.truck(true), paint), empty: crowd(M.truck(false), paint), bus: crowd(M.bus(), paint),
+    car: crowd(M.car(), paint), truck: crowd(M.truck(), paint), bus: crowd(M.bus(), paint),
     crate: crowd(M.crate(), solid), person: crowd(M.person(), solid), stop: crowd(M.stop(), solid), signal: crowd(M.signal(), solid), lamp: crowd(new THREE.IcosahedronGeometry(0.05, 1), lampMat, false),
     island: crowd(M.island(), solid), barrier: crowd(M.barrier(), solid),
     puff: crowd(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false, roughness: 1 }), false),
@@ -224,6 +224,7 @@ export function createCity(canvas, quality) {
 
   /** Altura do veículo: rua, ponte ou via expressa. @param {any} v */
   function lift(v) {
+    if (v.lot) return 0.026;
     const t = v.path?.[v.i], p = v.i > 0 ? v.path[v.i - 1] : null;
     if (t && p && (Math.abs(t.x - p.x) > 1 || Math.abs(t.y - p.y) > 1)) { const dx = t.x - p.x, dy = t.y - p.y, len = Math.hypot(dx, dy); return expressY(((v.x - p.x - 0.5) * dx + (v.y - p.y - 0.5) * dy) / len, len) + 0.036; }
     return roadY(v.x, v.y) + 0.022;
@@ -234,14 +235,20 @@ export function createCity(canvas, quality) {
     for (const l of lists) l.begin();
     const night = ui.dark;
     for (const h of game.homes) T[/** @type {'h1'} */ (`h${h.tier}`)].put(h.x + 0.5, h.y + 0.5, h.anim * 1.12, [0xffffff, 0xfff0e0, 0xf0f6ff, 0xfff6d8][(h.x * 7 + h.y * 3) % 4]);
-    for (const f of game.factories) { T.factory.put(f.x + 0.5, f.y + 0.5, f.anim, 0xffffff); for (let i = 0; i < f.goods; i++) T.crate.put(f.x + 0.5 - 0.88 + (i % 5) * 0.19, 0.024 + Math.floor(i / 5) * 0.15, f.y + 0.99, 0, f.anim); }
+    for (const f of game.factories) { T.factory.put(f.x + 0.5, f.y + 0.5, f.anim, 0xffffff); for (let i = 0; i < f.goods; i++) T.crate.put(f.x + 0.5 + 1.12 + (i % 2) * 0.19, 0.024 + Math.floor(i / 6) * 0.15, f.y + 0.5 - 0.16 + (Math.floor(i / 2) % 3) * 0.19, 0, f.anim); }
     for (const s of game.shops) {
       const m = s.type === 'mall'; T[m ? 'mall' : 'market'].put(s.x + 0.5, s.y + 0.5, s.anim, 0xffffff);
-      const per = m ? 5 : 4; for (let i = 0; i < Math.min(s.queue, m ? 10 : 8); i++) { const side = i % 2 ? 1 : -1, c = Math.floor(i / 2); T.person.put(s.x + 0.5 + side * (0.28 + (c % per) * 0.15), 0.024 + Math.abs(Math.sin(S.time.value * 3 + i * 1.7)) * 0.018, s.y + 0.98 + (i % 3) * 0.04, i, 1, PEOPLE[(i + s.x) % 6]); }
+      for (let i = 0; i < Math.min(s.queue, m ? 10 : 8); i++) T.person.put(s.x + 0.5 - 1.34 + i * (m ? 0.185 : 0.23), 0.034 + Math.abs(Math.sin(S.time.value * 3 + i * 1.7)) * 0.018, s.y + 0.5 + 0.005 + (i % 2) * 0.03, i, 1, PEOPLE[(i + s.x) % 6]);
+      for (let i = 0; i < Math.min(s.goods, 8); i++) T.crate.put(s.x + 0.5 + 0.72 + (i % 4) * 0.2, 0.12 + Math.floor(i / 4) * 0.12, s.y + 0.5 - 0.52, 0, 0.8 * s.anim);
     }
     const beam = (/** @type {any} */ v, /** @type {number} */ y, /** @type {number} */ d) => { if (night) T.beam.put(v.x + Math.cos(v.angle) * d, y + 0.012, v.y + Math.sin(v.angle) * d, 0, 0.62); };
-    for (const c of game.cars) if (c.state !== 'IDLE') { const y = lift(c); T.car.put(c.x, y, c.y, -c.angle, 1.06, c.purpose === 'WORK' ? 0xf59e0b : 0x38a8f8); beam(c, y, 0.36); }
-    for (const t of game.trucks) if (t.state !== 'IDLE') { const y = lift(t); T[t.cargo > 0 ? 'full' : 'empty'].put(t.x, y, t.y, -t.angle); beam(t, y, 0.52); }
+    for (const c of game.cars) if (c.state !== 'IDLE') { const y = lift(c); T.car.put(c.x, y, c.y, -c.angle, 1.06, c.purpose === 'WORK' ? 0xf59e0b : 0x38a8f8); if (!c.lot || c.moves.length) beam(c, y, 0.36); }
+    for (const t of game.trucks) {
+      if (t.lot && t.lot.anim < 1) continue;
+      const y = lift(t), ca = Math.cos(t.angle), sa = Math.sin(t.angle); T.truck.put(t.x, y, t.y, -t.angle);
+      for (let i = 0; i < t.cargo; i++) { const u = -0.27 + (i % 4) * 0.11, w = (Math.floor(i / 4) % 2 ? 1 : -1) * 0.055; T.crate.put(t.x + ca * u - sa * w, y + 0.103 + Math.floor(i / 8) * 0.09, t.y + sa * u + ca * w, -t.angle, 0.58); }
+      if (!t.lot || t.moves.length) beam(t, y, 0.52);
+    }
     for (const b of game.buses) { const y = lift(b); T.bus.put(b.x, y, b.y, -b.angle, 1, b.line.color); beam(b, y, 0.52); }
     for (const s of game.busStops) T.stop.put(s.x + 0.5 + 0.02, 0.016, s.y + 0.5 - 0.36);
     for (const n of game.nodes.values()) {
@@ -254,7 +261,7 @@ export function createCity(canvas, quality) {
       const dx = inc.b.x - inc.a.x, dy = inc.b.y - inc.a.y, a = Math.atan2(dx, dy); for (const t of [0.24, 0.76]) { const x = inc.a.x + 0.5 + dx * t, z = inc.a.y + 0.5 + dy * t; T.barrier.put(x, roadY(x, z) + 0.02, z, a); }
       if (inc.blocked !== 'ponte') { const x = inc.a.x + 0.5 + dx * 0.5, z = inc.a.y + 0.5 + dy * 0.5, y = roadY(x, z) + 0.03; T.car.put(x - 0.12, y, z - 0.05, 0.6, 1, 0xd8dce0); T.car.put(x + 0.13, y + 0.03, z + 0.05, 2.3, 1, 0xd84040, 0.12); }
     }
-    for (const s of smoke) T.puff.put(s.x + 0.2, 1 + (1 - s.life) * 0.85, s.y + 0.1 + (1 - s.life) * 0.3, s.x * 9, s.r * (0.5 + s.life * 0.5), night ? 0x59647c : 0xf2f2f0);
+    for (const s of smoke) T.puff.put(s.x - 0.92, 1 + (1 - s.life) * 0.85, s.y + 0.02 + (1 - s.life) * 0.3, s.x * 9, s.r * (0.5 + s.life * 0.5), night ? 0x59647c : 0xf2f2f0);
     for (const l of lists) l.end();
   }
 

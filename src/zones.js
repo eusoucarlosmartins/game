@@ -1,5 +1,6 @@
 // zones.js — as três zonas da cidade: residências (evoluem do nível 1 ao 4),
 // fábricas (operários → cargas) e comércios (cargas + clientes → vendas).
+import { SHIFT } from './lots.js';
 import { COLS, ROWS, RESIDENTIAL_TIERS, ZONE_PALETTE } from './config.js';
 import { game, emit, nextId, random } from './state.js';
 import { isInside, isOccupied, isWater } from './grid.js';
@@ -14,7 +15,7 @@ import { techMod, addRp, BASE } from './tech.js';
 /** @param {number} x @param {number} y */
 export function addFactory(x, y, anim = 1) {
   /** @type {Factory} */
-  const f = { id: nextId('IND'), x, y, entrance: { x, y: y + 1 }, workers: 1, goods: 1, maxGoods: BASE.factoryCap + techMod('factoryCap'), progress: 0, anim, truck: null, bornAt: game.time };
+  const f = { id: nextId('IND'), x, y, entrance: { x, y: y + 1 }, workers: 1, crew: [SHIFT], goods: 1, maxGoods: BASE.factoryCap + techMod('factoryCap'), progress: 0, anim, truck: null, bornAt: game.time };
   f.truck = createTruck(f);
   game.trucks.push(f.truck);
   game.factories.push(f);

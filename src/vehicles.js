@@ -1,5 +1,6 @@
 // vehicles.js — carros (moradores indo trabalhar ou comprar), caminhões de carga
-// (fábrica → comércio) e ônibus. Todos andam pela faixa da direita, respeitam
+// (fábrica → comércio) e ônibus. Quem trabalha estaciona na fábrica e cumpre o
+// turno; quem compra para na loja; o caminhão carrega e descarrega na doca. Todos andam pela faixa da direita, respeitam
 // semáforo, freiam atrás de quem está na frente e recalculam a rota se travarem.
 import { VEHICLE, TRUCK_LOAD, BUS_REACH, ZONE_PALETTE } from './config.js';
 import { game, emit, random } from './state.js';
@@ -8,6 +9,7 @@ import { edgeBetween } from './roads.js';
 import { cachedPath, findPath, onNetwork, pathLength } from './pathfind.js';
 import { grantXp } from './zones.js';
 import { techMod, addRp, BASE } from './tech.js';
+import { SPOTS, DOCKS, SHIFT, SHOPPING, PER_CRATE, parkIn, parkOut, dockIn, dockOut, setAtDock, maneuver, freePlace } from './lots.js';
 import { speedFactor, saleBonus } from './events.js';
 
 /** @typedef {{ x: number, y: number }} Cell */
@@ -18,18 +20,21 @@ export function createCar(home) {
   return {
     kind: 'car', home, purpose: 'WORK', x: p.x, y: p.y, angle: 0, speed: 0,
     state: 'IDLE', target: null, path: /** @type {Cell[]} */ ([]), i: 0,
+    lot: /** @type {any} prédio em cujo pátio está */ (null), spot: 0, moves: /** @type {import('./lots.js').Move[]} */ ([]), wait: 0,
     stuck: 0, rerouteIn: 0, cooldown: random() * 2, status: 'Na garagem',
   };
 }
 
 /** @param {import('./state.js').Factory} factory */
 export function createTruck(factory) {
-  const p = center(factory.entrance.x, factory.entrance.y);
-  return {
-    kind: 'truck', factory, x: p.x, y: p.y, angle: 0, speed: 0,
+  const t = {
+    kind: 'truck', factory, x: 0, y: 0, angle: 0, speed: 0,
     state: 'IDLE', cargo: 0, target: null, path: /** @type {Cell[]} */ ([]), i: 0,
+    lot: /** @type {any} */ (factory), spot: 0, moves: /** @type {import('./lots.js').Move[]} */ ([]), wait: 0, load: 0,
     stuck: 0, rerouteIn: 0, status: 'No pátio de carga',
   };
+  setAtDock(t, factory, 0);
+  return t;
 }
 
 /** @param {import('./state.js').BusLine} line @param {Cell[]} path */
@@ -49,7 +54,7 @@ function rebuildBuckets() {
   buckets = new Map();
   for (const list of [game.cars, game.trucks, game.buses]) {
     for (const v of list) {
-      if (v.state === 'IDLE') continue;
+      if (v.state === 'IDLE' || v.lot) continue; // no pátio não atrapalha a rua
       const k = cellKey(Math.floor(v.x), Math.floor(v.y));
       let b = buckets.get(k);
       if (!b) buckets.set(k, (b = []));
@@ -160,7 +165,7 @@ function drive(v, dt, goal) {
 /** Recalcula rotas depois de uma mudança na rede. */
 export function rerouteAll() {
   for (const v of [...game.cars, ...game.trucks]) {
-    if (v.state === 'IDLE') continue;
+    if (v.state === 'IDLE' || v.lot) continue;
     const np = findPath(cellAt(v.x, v.y), goalOf(v));
     if (np && np.length) {
       v.path = np;
@@ -193,7 +198,7 @@ const trip = () => {
 function dispatchCars(dt) {
   /** @type {Map<any, number>} */
   const incoming = new Map();
-  for (const c of game.cars) if (c.state === 'TO_TARGET') incoming.set(c.target, (incoming.get(c.target) || 0) + 1);
+  for (const c of game.cars) if (c.state === 'TO_TARGET' || c.state === 'PARKING') incoming.set(c.target, (incoming.get(c.target) || 0) + 1);
 
   for (const car of game.cars) {
     if (car.state !== 'IDLE') continue;
@@ -208,7 +213,9 @@ function dispatchCars(dt) {
 
     let best = null, bestPath = null, bestScore = -Infinity, purpose = 'WORK';
     for (const f of game.factories) {
-      if (f.goods >= f.maxGoods || (incoming.get(f) || 0) >= 3) continue;
+      // a fábrica chama gente conforme o espaço que falta encher, até lotar as vagas
+      const need = Math.min(SPOTS.length, Math.ceil((f.maxGoods - f.goods) / 3));
+      if (f.workers + (incoming.get(f) || 0) >= need) continue;
       const path = cachedPath(home, f.entrance);
       if (!path) continue;
       const score = (f.maxGoods - f.goods) * 10 + (f.workers === 0 ? 25 : 0) - pathLength(path);
@@ -229,90 +236,152 @@ function dispatchCars(dt) {
   }
 }
 
+/** Volta para casa a partir da entrada do prédio. @param {any} car */
+function goHome(car) {
+  car.lot = null;
+  const back = findPath(cellAt(car.x, car.y), { x: car.home.x, y: car.home.y });
+  if (back) Object.assign(car, { state: 'RETURNING', status: 'Voltando para casa', path: back, i: 0, stuck: 0 });
+  else sleep(car);
+}
 /** @param {any} car */
+function sleep(car) {
+  Object.assign(car, { state: 'IDLE', target: null, lot: null, speed: 0, status: 'Na garagem' });
+}
+
+/** Fecha a compra. @param {any} car */
+function buy(car) {
+  const b = car.target;
+  if (b.goods <= 0) return;
+  b.goods--;
+  b.queue = Math.max(0, b.queue - 1);
+  const pts = (b.type === 'mall' ? 2 : 1) + (random() < techMod('doubleSale') ? 1 : 0) + saleBonus();
+  game.sales += pts;
+  grantXp(car.home, pts);
+  trip();
+  emit('sale', { x: b.x, y: b.y, text: `+${pts} 🛍️`, color: '#0284c7' });
+}
+
+/** Chegou à rua do destino, ou em casa. @param {any} car */
 function arriveCar(car) {
-  if (car.state === 'TO_TARGET' && car.target) {
-    const b = car.target;
-    game.carTrips++;
+  if (car.state !== 'TO_TARGET' || !car.target) { sleep(car); return; }
+  const b = car.target, spot = freePlace(game.cars, b, SPOTS.length);
+  game.carTrips++;
+  if (spot < 0) { // estacionamento cheio: compra rápida, da rua mesmo
+    if (car.purpose === 'SHOP') buy(car);
+    goHome(car);
+    return;
+  }
+  Object.assign(car, { state: 'PARKING', status: 'Estacionando', lot: b, spot, moves: parkIn(b, spot), stuck: 0 });
+}
+
+/** Carro no pátio: estaciona, fica o tempo do turno ou da compra e sai. @param {any} car @param {number} dt */
+function carInLot(car, dt) {
+  const b = car.lot;
+  if (car.state === 'PARKING') {
+    if (!maneuver(car, dt)) return;
     if (car.purpose === 'WORK') {
       b.workers++;
+      Object.assign(car, { state: 'WORKING', wait: SHIFT, status: `Trabalhando (${b.id})` });
       grantXp(car.home, 1);
       trip();
       emit('sound', 'work');
       emit('fx', { x: b.x, y: b.y, color: ZONE_PALETTE.industrial.main, n: 6 });
-    } else if (b.goods > 0) {
-      b.goods--;
-      b.queue = Math.max(0, b.queue - 1);
-      const pts = (b.type === 'mall' ? 2 : 1) + (random() < techMod('doubleSale') ? 1 : 0) + saleBonus();
-      game.sales += pts;
-      grantXp(car.home, pts);
-      trip();
-      emit('sale', { x: b.x, y: b.y, text: `+${pts} 🛍️`, color: '#0284c7' });
-    }
-    car.state = 'RETURNING';
-    car.status = 'Voltando para casa';
-    const back = findPath(cellAt(car.x, car.y), { x: car.home.x, y: car.home.y });
-    if (back) {
-      car.path = back;
-      car.i = 0;
-      return;
-    }
+    } else Object.assign(car, { state: 'SHOPPING', wait: SHOPPING, status: `Fazendo compras (${b.id})` });
+  } else if (car.state === 'LEAVING') {
+    if (maneuver(car, dt)) goHome(car);
+  } else {
+    car.wait -= dt;
+    if (car.wait > 0) return;
+    if (car.state === 'WORKING') {
+      b.workers = Math.max(0, b.workers - 1);
+      grantXp(car.home, 1);
+      addRp(1);
+    } else buy(car);
+    Object.assign(car, { state: 'LEAVING', status: car.purpose === 'WORK' ? 'Fim do turno' : 'Saindo da loja', moves: parkOut(b, car.spot) });
   }
-  car.state = 'IDLE';
-  car.target = null;
-  car.speed = 0;
-  car.status = 'Na garagem';
 }
 
 // ---------- caminhões ----------
-/** @param {any} truck */
+/** Caminhão parado na doca da fábrica: há para onde levar carga? @param {any} truck */
 function dispatchTruck(truck) {
   const f = truck.factory;
   if (f.goods < 3 || !game.shops.length) return;
-  let best = null, bestPath = null, bestScore = -Infinity;
+  let best = null, bestScore = -Infinity;
+  // conta o que outros caminhões já estão levando, para não irem todos à mesma loja
+  /** @type {Map<any, number>} */
+  const coming = new Map();
+  for (const t of game.trucks) if (t.target) coming.set(t.target, (coming.get(t.target) || 0) + (t.state === 'UNLOADING' ? t.cargo : t.load));
   for (const s of game.shops) {
-    const free = s.maxGoods - s.goods;
+    const free = s.maxGoods - s.goods - (coming.get(s) || 0);
     if (free < 2) continue;
     const path = cachedPath(f.entrance, s.entrance);
     if (!path) continue;
-    const score = free * 15 + s.queue * 6 - pathLength(path);
-    if (score > bestScore) { bestScore = score; best = s; bestPath = path; }
+    // prateleira vazia com gente esperando passa na frente
+    const urgent = s.queue > 0 && s.goods + (coming.get(s) || 0) === 0 ? 60 : 0;
+    const score = free * 15 + s.queue * 6 + urgent - pathLength(path);
+    if (score > bestScore) { bestScore = score; best = s; }
   }
-  if (!best || !bestPath) return;
-  const load = Math.min(TRUCK_LOAD + techMod('truckLoad'), f.goods);
-  f.goods -= load;
-  const c = center(f.entrance.x, f.entrance.y);
-  Object.assign(truck, { cargo: load, state: 'TO_SHOP', target: best, path: bestPath, i: 0, stuck: 0, x: c.x, y: c.y, speed: 0 });
-  truck.status = `Levando ${load} cargas (${best.id})`;
-  if (random() < 0.35) emit('sound', 'horn');
+  if (!best) return;
+  const load = Math.min(TRUCK_LOAD + techMod('truckLoad'), Math.max(3, best.maxGoods - best.goods - (coming.get(best) || 0)));
+  Object.assign(truck, { state: 'LOADING', target: best, load, wait: PER_CRATE, stuck: 0, status: `Carregando (${best.id})` });
 }
 
-/** @param {any} truck */
+/** Desiste da entrega e volta a ficar parado na própria doca. @param {any} truck */
+function truckHome(truck) {
+  const f = truck.factory;
+  f.goods = Math.min(f.maxGoods, f.goods + truck.cargo);
+  Object.assign(truck, { state: 'IDLE', target: null, cargo: 0, lot: f, spot: 0, moves: [], status: 'No pátio de carga' });
+  setAtDock(truck, f, 0);
+}
+
+/** Chegou à rua do comércio ou da fábrica. @param {any} truck */
 function arriveTruck(truck) {
   if (truck.state === 'TO_SHOP') {
-    const s = truck.target;
-    if (s) {
-      const n = truck.cargo;
-      s.goods = Math.min(s.maxGoods, s.goods + n);
-      game.goods += n;
+    const s = truck.target, spot = freePlace(game.trucks, s, DOCKS.length);
+    if (spot < 0) { truck.status = 'Esperando a doca'; truck.speed = 0; return; }
+    Object.assign(truck, { state: 'DOCKING', lot: s, spot, moves: dockIn(s, spot), status: 'Dando ré na doca', stuck: 0 });
+  } else Object.assign(truck, { state: 'DOCKING', target: null, lot: truck.factory, spot: 0, moves: dockIn(truck.factory, 0), status: 'Chegando ao pátio', stuck: 0 });
+}
+
+/** Caminhão no pátio: carrega, descarrega, manobra. @param {any} truck @param {number} dt */
+function truckInLot(truck, dt) {
+  const f = truck.factory, s = truck.target;
+  switch (truck.state) {
+    case 'IDLE': dispatchTruck(truck); return;
+    case 'LOADING':
+      truck.wait -= dt;
+      if (truck.wait > 0) return;
+      if (truck.cargo < truck.load) {
+        if (f.goods > 0) { f.goods--; truck.cargo++; truck.wait = PER_CRATE; return; }
+        // acabou a mercadoria: espera a produção um pouco, mas não deixa a loja vazia esperando
+        truck.stuck += dt;
+        if (truck.cargo < 3 || (truck.stuck < 5 && s.goods > 0)) return;
+      }
+      Object.assign(truck, { state: 'LEAVING', moves: dockOut(f, 0), status: 'Saindo do pátio' });
+      if (random() < 0.35) emit('sound', 'horn');
+      return;
+    case 'DOCKING':
+      if (!maneuver(truck, dt)) return;
+      if (!s) { truckHome(truck); return; }
+      Object.assign(truck, { state: 'UNLOADING', wait: PER_CRATE, load: truck.cargo, status: `Descarregando (${s.id})` });
+      return;
+    case 'UNLOADING':
+      truck.wait -= dt;
+      if (truck.wait > 0) return;
+      if (truck.cargo > 0) { truck.cargo--; game.goods++; s.goods = Math.min(s.maxGoods, s.goods + 1); truck.wait = PER_CRATE; return; }
       trip();
       addRp(1);
-      emit('cargo', { x: s.x, y: s.y, text: `+${n} cargas`, color: '#f59e0b' });
-    }
-    truck.cargo = 0;
-    truck.state = 'RETURNING';
-    truck.status = `Voltando para ${truck.factory.id}`;
-    const back = findPath(cellAt(truck.x, truck.y), truck.factory.entrance);
-    if (back) {
-      truck.path = back;
-      truck.i = 0;
+      emit('cargo', { x: s.x, y: s.y, text: `+${truck.load} cargas`, color: '#f59e0b' });
+      Object.assign(truck, { state: 'LEAVING', target: null, moves: dockOut(s, truck.spot), status: 'Saindo da doca' });
       return;
+    default: { // LEAVING
+      if (!maneuver(truck, dt)) return;
+      truck.lot = null;
+      const path = findPath(cellAt(truck.x, truck.y), s ? s.entrance : f.entrance);
+      if (!path) { truckHome(truck); return; }
+      Object.assign(truck, { state: s ? 'TO_SHOP' : 'RETURNING', path, i: 0, stuck: 0, status: s ? `Levando ${truck.cargo} cargas (${s.id})` : `Voltando para ${f.id}` });
     }
   }
-  truck.state = 'IDLE';
-  truck.target = null;
-  truck.speed = 0;
-  truck.status = 'No pátio de carga';
 }
 
 // ---------- ônibus ----------
@@ -325,6 +394,7 @@ function serveStop(bus, stop) {
       const f = game.factories.find((b) => Math.hypot(b.x - stop.x, b.y - stop.y) <= BUS_REACH + techMod('busReach'));
       if (!f) continue;
       f.workers++;
+      f.crew.push(SHIFT);
     } else {
       const s = game.shops.find((b) => b.goods > 0 && b.queue > 0 && Math.hypot(b.x - stop.x, b.y - stop.y) <= BUS_REACH + techMod('busReach'));
       if (!s) continue;
@@ -355,17 +425,19 @@ function serveStop(bus, stop) {
 
 /** @param {number} dt */
 export function updateVehicles(dt) {
+  // quem veio de ônibus (e o primeiro turno) também tem hora para sair
+  for (const f of game.factories) {
+    for (let i = f.crew.length - 1; i >= 0; i--) if ((f.crew[i] -= dt) <= 0) { f.crew.splice(i, 1); f.workers = Math.max(0, f.workers - 1); }
+  }
   rebuildBuckets();
   dispatchCars(dt);
   for (const car of game.cars) {
     if (car.state === 'IDLE') continue;
+    if (car.lot) { carInLot(car, dt); continue; }
     if (drive(car, dt, () => goalOf(car))) arriveCar(car);
   }
   for (const truck of game.trucks) {
-    if (truck.state === 'IDLE') {
-      dispatchTruck(truck);
-      continue;
-    }
+    if (truck.lot) { truckInLot(truck, dt); continue; }
     if (drive(truck, dt, () => goalOf(truck))) arriveTruck(truck);
   }
   for (const bus of game.buses) {

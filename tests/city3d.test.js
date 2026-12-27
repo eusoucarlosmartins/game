@@ -22,7 +22,7 @@ describe('cidade 3D', () => {
   it('prédios e veículos cabem no espaço que ocupam', () => {
     const size = (/** @type {any} */ g) => { g.computeBoundingBox(); const b = g.boundingBox; return [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z, b.min.y]; };
     for (const t of [1, 2, 3, 4]) { const [w, h, d, low] = size(home(t).body); expect(w).toBeLessThan(0.9); expect(d).toBeLessThan(0.9); expect(h).toBeLessThan(1.05); expect(low).toBeGreaterThan(-0.02); }
-    for (const b of [factory(), market(), mall()]) expect(size(b.body)[2]).toBeLessThan(1.6);
-    for (const v of [car(), truck(true), truck(false), bus()]) { const [w, , d] = size(v); expect(w).toBeLessThan(0.7); expect(d).toBeLessThan(0.28); }
+    for (const b of [factory(), market(), mall()]) expect(size(b.body)[2]).toBeLessThan(1.45);
+    for (const v of [car(), truck(), bus()]) { const [w, , d] = size(v); expect(w).toBeLessThan(0.7); expect(d).toBeLessThan(0.28); }
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { blankGame, run } from './helpers.js';
 import { game } from '../src/state.js';
-import { research, techStatus, techMod, TECHS, BRANCHES } from '../src/tech.js';
+import { research, techStatus, techMod, TECHS, BRANCHES, BASE } from '../src/tech.js';
 import { addFactory, addShop, addHome, nextXp } from '../src/zones.js';
 import { layPath } from '../src/roads.js';
 import { step } from '../src/sim.js';
@@ -37,8 +37,8 @@ describe('árvore tecnológica', () => {
     game.rp = 1000;
     research('esteira');
     research('galpao');
-    expect(f.maxGoods).toBe(9);
-    expect(addFactory(20, 10).maxGoods).toBe(9);
+    expect(f.maxGoods).toBe(BASE.factoryCap + 3);
+    expect(addFactory(20, 10).maxGoods).toBe(BASE.factoryCap + 3);
     research('gondolas');
     expect(addShop('mall', 5, 15).maxGoods).toBe(15);
   });

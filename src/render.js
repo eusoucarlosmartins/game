@@ -517,7 +517,7 @@ function drawVehicles(c) {
     c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke();
   };
   for (const car of game.cars) {
-    if (car.state === 'IDLE') continue;
+    if (car.state === 'IDLE' || car.lot) continue; // no desenho clássico, quem está no pátio fica dentro do prédio
     const w = 0.36, h = 0.21;
     c.save();
     c.translate(car.x, car.y);
@@ -539,7 +539,7 @@ function drawVehicles(c) {
     c.restore();
   }
   for (const tr of game.trucks) {
-    if (tr.state === 'IDLE') continue;
+    if (tr.lot) continue;
     const w = 0.68, h = 0.27;
     c.save();
     c.translate(tr.x, tr.y);

@@ -2,6 +2,7 @@
 // Cada prédio tem duas partes: o corpo e as janelas (que acendem de noite).
 import * as THREE from 'three';
 import { kit } from '../tempestade/src/models.js';
+import { SPOTS, DOCKS } from './lots.js';
 
 const WALL = 0xf6ead2, DOOR = 0x4a3a30, GRAY = 0x8b929c, DARK = 0x2a3340, WHITE = 0xffffff;
 /** @typedef {ReturnType<typeof kit>} Kit */
@@ -44,45 +45,48 @@ export function home(tier) {
   return { body: K.geometry(), glass: G.geometry() };
 }
 
+// Fábrica e comércio: prédio ao fundo, pátio na frente, vagas à esquerda e doca à direita (lots.js).
+const CX = -0.46, BW = 1.96, BD = 0.6, BZ = -0.35, FRONT = BZ + BD / 2;
+/** Pátio de asfalto com vagas, faixa amarela da doca e plataforma. @param {Kit} K @param {number} docks */
+function yard(K, docks) {
+  K.box(0xbdb9ae, 0, 0.008, 0.01, 3.08, 0.016, 1.4); K.box(0x59616c, 0, 0.014, 0.03, 2.98, 0.02, 1.32);
+  K.box(0xc9c5ba, CX, 0.024, FRONT + 0.05, BW, 0.02, 0.12); // calçada na porta
+  for (let i = 0; i <= SPOTS.length; i++) K.box(WHITE, SPOTS[0].x + 0.14 - i * 0.28, 0.025, 0.29, 0.014, 0.004, 0.4);
+  for (let i = 0; i < docks; i++) { const x = DOCKS[i].x; for (const s of [-0.17, 0.17]) K.box(0xf2c230, x + s, 0.025, 0.08, 0.016, 0.004, 0.76); K.box(DARK, x, 0.07, -0.315, 0.26, 0.05, 0.02); }
+  K.box(0xa9a59a, 1.04, 0.06, -0.5, 0.86, 0.12, 0.34); // plataforma na altura da carroceria
+  for (const x of [0.66, 1.42]) K.bar(GRAY, [x, 0.1, -0.38], [x, 0.42, -0.38], 0.014, 0.014, 5);
+}
 export function factory() {
-  const K = kit(), G = kit(), w = 1.8, d = 0.92, z = -0.12, h = 0.42;
-  K.box(0xc9c4b8, 0, 0.012, 0.02, 2.1, 0.024, 1.3);
-  K.box(0xd9b98a, 0, h / 2, z, w, h, d); K.box(0xf59e0b, 0, h - 0.04, z, w + 0.02, 0.08, d + 0.02); K.box(0x9a6a34, 0, 0.05, z, w + 0.02, 0.07, d + 0.02);
-  for (let i = 0; i < 4; i++) { // telhado em dente de serra, com vidro no lado de pé
-    const x = -w / 2 + (i + 0.5) * (w / 4), s = new THREE.Shape(); s.moveTo(-w / 8, 0); s.lineTo(w / 8, 0); s.lineTo(w / 8, 0.17); s.closePath();
-    K.add(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(x, h, z - d / 2), 0xc96f22);
-    G.box(WHITE, x + w / 8 + 0.002, h + 0.085, z, 0.012, 0.11, d * 0.82);
+  const K = kit(), G = kit(), h = 0.42; yard(K, 1);
+  K.box(0xd9b98a, CX, h / 2, BZ, BW, h, BD); K.box(0xf59e0b, CX, h - 0.04, BZ, BW + 0.02, 0.08, BD + 0.02); K.box(0x9a6a34, CX, 0.05, BZ, BW + 0.02, 0.07, BD + 0.02);
+  K.box(0xf59e0b, 1.04, 0.43, -0.46, 0.88, 0.03, 0.42);
+  for (let i = 0; i < 5; i++) { // telhado em dente de serra, com vidro no lado de pé
+    const x = CX - BW / 2 + (i + 0.5) * (BW / 5), s = new THREE.Shape(); s.moveTo(-BW / 10, 0); s.lineTo(BW / 10, 0); s.lineTo(BW / 10, 0.16); s.closePath();
+    K.add(new THREE.ExtrudeGeometry(s, { depth: BD, bevelEnabled: false }).translate(x, h, BZ - BD / 2), 0xc96f22);
+    G.box(WHITE, x + BW / 10 + 0.002, h + 0.08, BZ, 0.012, 0.1, BD * 0.82);
   }
-  for (const [x, t] of [[-0.62, 0.96], [-0.34, 0.8]]) { K.bar(0xb5583a, [x, 0.3, z - 0.32], [x, t, z - 0.32], 0.075, 0.055, 10); K.bar(0xf2efe8, [x, t - 0.12, z - 0.32], [x, t - 0.05, z - 0.32], 0.064, 0.062, 10); }
-  K.box(DARK, 0.28, 0.14, z + d / 2, 0.36, 0.26, 0.02); K.box(0xf59e0b, 0.28, 0.3, z + d / 2 + 0.07, 0.46, 0.025, 0.16); // doca
-  for (let i = 0; i < 3; i++) G.box(WHITE, -0.7 + i * 0.26, 0.24, z + d / 2, 0.16, 0.1, 0.02);
-  K.bar(GRAY, [0.78, 0, 0.36], [0.78, 0.26, 0.36], 0.1, 0.1, 12); K.ball(0xb8bec6, 0.78, 0.26, 0.36, 0.1, 0.04, 0.1);
+  for (const [x, t] of [[-1.3, 0.96], [-1.04, 0.82]]) { K.bar(0xb5583a, [x, 0.3, BZ - 0.18], [x, t, BZ - 0.18], 0.075, 0.055, 10); K.bar(0xf2efe8, [x, t - 0.12, BZ - 0.18], [x, t - 0.05, BZ - 0.18], 0.064, 0.062, 10); }
+  K.box(DARK, 0.26, 0.13, FRONT, 0.3, 0.24, 0.02); K.box(DOOR, -0.28, 0.1, FRONT, 0.12, 0.18, 0.02);
+  for (let i = 0; i < 4; i++) G.box(WHITE, -1.3 + i * 0.26, 0.24, FRONT, 0.16, 0.1, 0.02);
   return { body: K.geometry(), glass: G.geometry() };
 }
 
 export function market() {
-  const K = kit(), G = kit(), w = 1.66, d = 0.86, z = -0.16, h = 0.38;
-  K.box(0xbfc4c9, 0, 0.012, 0.02, 2, 0.024, 1.3);
-  K.box(0xf3f6f8, 0, h / 2, z, w, h, d); K.box(0x0284c7, 0, h, z, w + 0.05, 0.09, d + 0.05); K.box(0x7dd3fc, 0, h + 0.05, z, w - 0.1, 0.012, d - 0.1);
-  for (let i = 0; i < 8; i++) K.box(i % 2 ? WHITE : 0xe5383b, -w / 2 + (i + 0.5) * (w / 8), 0.27, z + d / 2 + 0.08, w / 8, 0.022, 0.2, [0.35, 0, 0]);
-  G.box(WHITE, 0, 0.13, z + d / 2, w * 0.9, 0.2, 0.02);
-  K.box(0x0369a1, 0, 0.13, z + d / 2 + 0.012, 0.03, 0.22, 0.01);
-  K.box(GRAY, 0.42, h + 0.11, z - 0.12, 0.26, 0.12, 0.2); K.box(GRAY, -0.5, h + 0.09, z - 0.1, 0.18, 0.08, 0.18);
-  // carrinho de compras gigante no telhado vira o letreiro
-  K.box(0xffc53d, 0, h + 0.16, z + 0.26, 0.34, 0.14, 0.05); K.ball(DARK, -0.1, h + 0.07, z + 0.26, 0.03); K.ball(DARK, 0.1, h + 0.07, z + 0.26, 0.03);
-  for (let i = 0; i < 7; i++) K.box(WHITE, -0.78 + i * 0.26, 0.026, 0.56, 0.015, 0.006, 0.18);
+  const K = kit(), G = kit(), h = 0.38; yard(K, 2);
+  K.box(0xf3f6f8, CX, h / 2, BZ, BW, h, BD); K.box(0x0284c7, CX, h, BZ, BW + 0.05, 0.09, BD + 0.05); K.box(0x7dd3fc, CX, h + 0.05, BZ, BW - 0.1, 0.012, BD - 0.1);
+  K.box(0x0284c7, 1.04, 0.43, -0.46, 0.88, 0.03, 0.42);
+  for (let i = 0; i < 9; i++) K.box(i % 2 ? WHITE : 0xe5383b, CX - BW / 2 + (i + 0.5) * (BW / 9), 0.28, FRONT + 0.06, BW / 9, 0.022, 0.16, [0.4, 0, 0]);
+  G.box(WHITE, CX, 0.13, FRONT, BW * 0.92, 0.2, 0.02); K.box(0x0369a1, CX, 0.13, FRONT + 0.012, 0.03, 0.22, 0.01);
+  K.box(GRAY, 0.2, h + 0.11, BZ - 0.08, 0.26, 0.12, 0.2); K.box(GRAY, -1.1, h + 0.09, BZ - 0.08, 0.18, 0.08, 0.18);
+  K.box(0xffc53d, CX, h + 0.16, BZ + 0.18, 0.34, 0.14, 0.05); K.ball(DARK, CX - 0.1, h + 0.07, BZ + 0.18, 0.03); K.ball(DARK, CX + 0.1, h + 0.07, BZ + 0.18, 0.03); // carrinho no letreiro
   return { body: K.geometry(), glass: G.geometry() };
 }
 
 export function mall() {
-  const K = kit(), G = kit(), d = 1, z = -0.14, h = 0.5;
-  K.box(0xc4c6d2, 0, 0.012, 0.02, 2.5, 0.024, 1.36);
-  K.box(0xe8e9fb, -0.62, h / 2, z, 0.96, h, d); K.box(0xe8e9fb, 0.62, h / 2 - 0.03, z, 0.96, h - 0.06, d);
-  K.box(0x6366f1, -0.62, h, z, 1, 0.08, d + 0.04); K.box(0x4f52d8, 0.62, h - 0.06, z, 1, 0.08, d + 0.04);
-  G.box(WHITE, 0, 0.27, z + 0.03, 0.32, 0.54, d); G.add(new THREE.CylinderGeometry(0.17, 0.17, d, 14, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0.54, z + 0.03), WHITE);
-  for (const x of [-0.62, 0.62]) { G.box(WHITE, x, 0.13, z + d / 2, 0.8, 0.17, 0.02); K.box(0xf472b6, x, 0.28, z + d / 2 + 0.02, 0.6, 0.09, 0.03); }
-  K.box(GRAY, -0.8, h + 0.1, z - 0.2, 0.3, 0.12, 0.24); K.box(GRAY, 0.8, h + 0.04, z - 0.2, 0.24, 0.1, 0.22);
-  for (const x of [-0.95, 0.95]) { K.bar(0x6b4a30, [x, 0, 0.52], [x, 0.14, 0.52], 0.016, 0.014, 5); K.ball(0x4f9a48, x, 0.2, 0.52, 0.1); }
+  const K = kit(), G = kit(), h = 0.54; yard(K, 2);
+  for (const s of [-1, 1]) { const x = CX + s * 0.58, t = h - (s > 0 ? 0.06 : 0); K.box(0xe8e9fb, x, t / 2, BZ, 0.82, t, BD); K.box(s > 0 ? 0x4f52d8 : 0x6366f1, x, t, BZ, 0.86, 0.08, BD + 0.04); G.box(WHITE, x, 0.13, FRONT, 0.68, 0.17, 0.02); K.box(0xf472b6, x, 0.29, FRONT + 0.02, 0.52, 0.09, 0.03); K.box(GRAY, x, t + 0.09, BZ - 0.1, 0.26, 0.1, 0.22); }
+  G.box(WHITE, CX, 0.29, BZ + 0.03, 0.34, 0.58, BD); G.add(new THREE.CylinderGeometry(0.18, 0.18, BD, 14, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(CX, 0.58, BZ + 0.03), WHITE);
+  K.box(0x6366f1, 1.04, 0.43, -0.46, 0.88, 0.03, 0.42);
   return { body: K.geometry(), glass: G.geometry() };
 }
 
@@ -96,11 +100,11 @@ export function car() {
   for (const z of [-0.065, 0.065]) { K.box(0xfff4c8, 0.181, 0.082, z, 0.006, 0.022, 0.04); K.box(0xb01820, -0.181, 0.082, z, 0.006, 0.022, 0.04); }
   return K.geometry();
 }
-/** @param {boolean} loaded */
-export function truck(loaded) {
+/** Caminhão de carroceria aberta: as caixas em cima são a carga de verdade. */
+export function truck() {
   const K = kit();
   K.box(0xea580c, 0.24, 0.13, 0, 0.17, 0.18, 0.22); K.box(0x18222e, 0.322, 0.165, 0, 0.012, 0.075, 0.18); K.box(0x3a4048, -0.04, 0.05, 0, 0.62, 0.03, 0.16);
-  if (loaded) { K.box(0xf4f6f8, -0.1, 0.18, 0, 0.44, 0.23, 0.235); K.box(0xf59e0b, -0.1, 0.17, 0, 0.445, 0.05, 0.24); } else { K.box(0xa9b0b8, -0.1, 0.085, 0, 0.44, 0.04, 0.23); for (const z of [-0.11, 0.11]) K.box(0x8b929c, -0.1, 0.13, z, 0.44, 0.06, 0.012); }
+  K.box(0xb9854e, -0.1, 0.085, 0, 0.46, 0.035, 0.235); for (const z of [-0.114, 0.114]) K.box(0xf4f6f8, -0.1, 0.125, z, 0.46, 0.05, 0.012); K.box(0xf4f6f8, 0.13, 0.16, 0, 0.012, 0.13, 0.235);
   for (const x of [-0.24, -0.13, 0.22]) for (const z of [-0.1, 0.1]) wheel(K, x, z, 0.045);
   for (const z of [-0.08, 0.08]) K.box(0xfff4c8, 0.327, 0.085, z, 0.006, 0.025, 0.04);
   return K.geometry();

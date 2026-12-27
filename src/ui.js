@@ -7,7 +7,7 @@ import { newSeed } from './grid.js';
 import { busShare, tripsPerMinute, expansionProgress, goalStatus } from './sim.js';
 import { cancelPendingStop } from './transit.js';
 import { ui } from './render.js';
-import { BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp } from './tech.js';
+import { BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp, techMod } from './tech.js';
 import { MILESTONES, progress as milestoneProgress } from './milestones.js';
 import { EVENT_BY_ID } from './events.js';
 import { bestStars, starText } from './stars.js';
@@ -197,15 +197,16 @@ export function updateInspector() {
     html = row('Tipo', `${cfg.title} (nível ${r.tier})`) + row('Moradores e frota', `${cfg.pop} hab • ${cfg.maxCars} carros`)
       + `<div class="xp-bar-wrap"><div class="xp-head"><span>EVOLUÇÃO</span><span>${r.tier >= 4 ? 'MÁXIMO' : `${r.xp}/${goal} viagens`}</span></div><div class="xp-bar-track"><div class="xp-bar-fill" style="width:${pct}%"></div></div></div>`;
   } else if (inspected.kind === 'factory') {
-    html = row('Operários no turno', String(r.workers)) + row('Cargas prontas', `${r.goods} / ${r.maxGoods}`)
+    html = row('Trabalhando agora', String(r.workers)) + row('Cargas prontas', `${r.goods} / ${r.maxGoods}`)
       + row('Caminhão', r.truck ? r.truck.status : '—');
   } else if (inspected.kind === 'shop') {
     html = row('Estoque na loja', `${r.goods} / ${r.maxGoods}`) + row('Clientes na fila', `${r.queue} / ${r.maxQueue}`)
       + (r.alert > 0 ? row('Situação', `<b class="bad">${r.goods === 0 ? 'sem mercadoria!' : 'fila crescendo!'}</b>`) : '');
   } else if (inspected.kind === 'truck') {
-    html = row('Carga', `${r.cargo} / ${TRUCK_LOAD}`) + row('Situação', r.status);
+    html = row('Carga', `${r.cargo} / ${TRUCK_LOAD + techMod('truckLoad')}`) + row('Situação', r.status);
   } else if (inspected.kind === 'car') {
-    html = row('Motivo', r.purpose === 'WORK' ? 'Trabalho (fábrica)' : 'Compras (comércio)') + row('Situação', r.status);
+    html = row('Motivo', r.purpose === 'WORK' ? 'Trabalho (fábrica)' : 'Compras (comércio)') + row('Situação', r.status)
+      + (r.state === 'WORKING' ? row('Fim do turno em', `${Math.ceil(r.wait)} s`) : '');
   } else if (inspected.kind === 'bus') {
     html = row('Lotação', `${r.passengers.length} / ${r.capacity}`) + row('Situação', r.status);
   }

@@ -7,6 +7,7 @@ import { addFactory, addHome, addShop } from './zones.js';
 import { createBus } from './vehicles.js';
 import { findPath } from './pathfind.js';
 import { applySize } from './setup.js';
+import { SHIFT, SPOTS } from './lots.js';
 import { restoreIncident } from './events.js';
 
 export const SAVE_KEY = 'traffic-architect-save-v1';
@@ -58,7 +59,11 @@ export function deserialize(d) {
   for (const [x, y, type, phase] of d.nodes) Object.assign(nodeAt(x, y), { type, phase });
   g.motorways = d.motorways.map((/** @type {number[]} */ m, /** @type {number} */ i) => ({ id: `VX-s${i}`, a: { x: m[0], y: m[1] }, b: { x: m[2], y: m[3] }, heat: 0 }));
   for (const [id, x, y, tier, xp] of d.homes) Object.assign(addHome(x, y, 1, tier), { id, xp });
-  for (const [id, x, y, workers, goods, progress] of d.factories) Object.assign(addFactory(x, y), { id, workers, goods, progress });
+  for (const [id, x, y, workers, goods, progress] of d.factories) {
+    // os carros voltam para casa ao carregar; quem estava no turno termina a metade que faltava
+    const n = Math.min(SPOTS.length, workers);
+    Object.assign(addFactory(x, y), { id, workers: n, crew: Array(n).fill(SHIFT / 2), goods, progress });
+  }
   for (const [id, type, x, y, goods, queue, alert] of d.shops) Object.assign(addShop(type, x, y), { id, goods, queue, alert });
   /** @type {Map<string, any>} */
   const stops = new Map();

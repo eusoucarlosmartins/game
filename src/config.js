@@ -284,7 +284,7 @@ export const VEHICLE = {
   truck: { maxSpeed: 1.75, accel: 3.8, decel: 8.5, turn: 10, headway: 0.72 },
   bus: { maxSpeed: 2.15, accel: 7, decel: 7, turn: 12, headway: 0.66 },
 };
-export const TRUCK_LOAD = 4;
+export const TRUCK_LOAD = 6;
 
 // ---------- campanha: 3 atos, 15 fases ----------
 /** @type {{ id: string, name: string, desc: string, phases: { id: string, tools?: string[] }[] }[]} */

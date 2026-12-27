@@ -87,7 +87,7 @@ export function addRp(n) {
 }
 
 // Valores-base que as tecnologias somam.
-export const BASE = { factoryCap: 6, supermarketCap: 6, mallCap: 12, busCap: 6 };
+export const BASE = { factoryCap: 8, supermarketCap: 6, mallCap: 12, busCap: 6 };
 
 /** Recalcula as capacidades dos prédios e ônibus já existentes. */
 export function applyTech() {

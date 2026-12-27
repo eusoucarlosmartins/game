@@ -11,7 +11,7 @@ import { START_INVENTORY } from './config.js';
  * @typedef {{ id: string, x: number, y: number, lineIds: string[] }} BusStop
  * @typedef {{ id: string, color: string, stopA: BusStop, stopB: BusStop }} BusLine
  * @typedef {{ id: string, x: number, y: number, tier: number, xp: number, anim: number, cars: any[], bornAt: number }} Home
- * @typedef {{ id: string, x: number, y: number, entrance: Cell, workers: number, goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number }} Factory
+ * @typedef {{ id: string, x: number, y: number, entrance: Cell, workers: number, crew: number[], goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number }} Factory
  * @typedef {{ id: string, type: 'supermarket' | 'mall', x: number, y: number, entrance: Cell, goods: number, maxGoods: number, queue: number, maxQueue: number, shopperTimer: number, alert: number, anim: number, bornAt: number }} Shop
  */
 

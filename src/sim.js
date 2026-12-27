@@ -4,6 +4,7 @@ import { WEEK_DURATION, COLS, ROWS, SCENARIO_BY_ID } from './config.js';
 import { game, emit, random } from './state.js';
 import { spawnFactory, spawnHome, spawnShop, population, isConnected } from './zones.js';
 import { updateVehicles } from './vehicles.js';
+import { SPOTS, WORK_RATE } from './lots.js';
 import { techMod } from './tech.js';
 import { checkMilestones } from './milestones.js';
 import { checkEndgame } from './endgame.js';
@@ -52,11 +53,10 @@ function updateCity(dt) {
   for (const f of game.factories) {
     if (f.anim < 1) f.anim = Math.min(1, f.anim + dt * 3);
     if (f.workers > 0 && f.goods < f.maxGoods && !onStrike(f)) {
-      f.progress += dt * (0.22 + Math.min(3, f.workers) * 0.12) * (1 + techMod('factoryRate'));
+      f.progress += dt * Math.min(SPOTS.length, f.workers) * WORK_RATE * (1 + techMod('factoryRate'));
       if (f.progress >= 1) {
         f.progress = 0;
         f.goods++;
-        f.workers = Math.max(0, f.workers - 1);
         emit('fx', { x: f.x, y: f.y, color: '#fbbf24', n: 5 });
       }
     }

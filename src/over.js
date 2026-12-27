@@ -42,14 +42,14 @@ export function drawAbove(c, particles) {
     const moving = 'kind' in b;
     c.strokeStyle = '#facc15'; c.lineWidth = Math.max(2, z * 0.07);
     if (!moving) c.setLineDash([z * 0.15, z * 0.12]);
-    ring(c, moving ? b.x : b.x + 0.5, moving ? b.y : b.y + 0.5, moving ? (b.kind === 'car' ? 0.32 : 0.5) : 'entrance' in b ? 1.25 : 0.6);
+    ring(c, moving ? b.x : b.x + 0.5, moving ? b.y : b.y + 0.5, moving ? (b.kind === 'car' ? 0.32 : 0.5) : 'entrance' in b ? 1.6 : 0.6);
     c.stroke(); c.setLineDash([]);
   }
   // destaque do tutorial
   const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
   for (const t of tutorialTargets()) {
     c.strokeStyle = `rgba(37,99,235,${0.5 + 0.5 * pulse})`; c.lineWidth = Math.max(2.5, z * 0.09);
-    ring(c, t.x + 0.5, t.y + 0.5, ('entrance' in t ? 1.35 : 0.7) + pulse * 0.12); c.stroke();
+    ring(c, t.x + 0.5, t.y + 0.5, ('entrance' in t ? 1.6 : 0.7) + pulse * 0.12); c.stroke();
     if ('entrance' in t) { c.fillStyle = `rgba(37,99,235,${0.4 + 0.4 * pulse})`; ring(c, t.entrance.x + 0.5, t.entrance.y + 0.5, 0.24); c.fill(); }
   }
   // célula sob o dedo ou o mouse
@@ -66,10 +66,10 @@ export function drawAbove(c, particles) {
     }
   }
   // produção e estoque
-  for (const f of game.factories) if (f.progress > 0 && f.anim > 0.9) bar(c, f.x + 0.5, f.y + 0.5, 0.86, 1.2, f.progress, '#ffffff');
+  for (const f of game.factories) if (f.progress > 0 && f.anim > 0.9) bar(c, f.x + 0.04, f.y + 0.2, 0.78, 1.2, f.progress, '#ffffff');
   for (const s of game.shops) {
     if (s.anim < 0.9) continue;
-    const k = s.goods / s.maxGoods; bar(c, s.x + 0.5, s.y + 0.5, 0.86, 1.3, k, k > 0.25 ? '#facc15' : '#ef4444');
+    const k = s.goods / s.maxGoods; bar(c, s.x + 0.04, s.y + 0.2, 0.78, 1.3, k, k > 0.25 ? '#facc15' : '#ef4444');
     if (s.alert <= 0) continue;
     const p = worldToScreen(s.x + 0.5, s.y + 0.4, 1.35), r = Math.max(11, z * 0.38);
     c.fillStyle = ui.dark ? '#1e293b' : '#ffffff'; c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2); c.fill();
