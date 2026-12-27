@@ -217,12 +217,12 @@ export function yardStuff() {
 }
 
 const rnd = (/** @type {number} */ n) => { const v = Math.sin(n * 91.7 + 3.1) * 43758.5; return v - Math.floor(v); };
-/** Bolota irregular: folhas (soft: luz macia) ou pedra. @param {number} r @param {number} seed @param {boolean} [soft] */
-function leaf(r, seed, soft = true) { const g = new THREE.IcosahedronGeometry(r, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.78 + 0.4 * rnd(Math.round(p.getX(i) * 40 / r) * 3 + Math.round(p.getY(i) * 40 / r) * 7 + Math.round(p.getZ(i) * 40 / r) * 11 + seed); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.85, p.getZ(i) * k); } g.computeVertexNormals(); if (soft) { const n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const l = Math.hypot(p.getX(i), p.getY(i), p.getZ(i)); n.setXYZ(i, p.getX(i) / l, p.getY(i) / l + 0.15, p.getZ(i) / l); } } return g; }
-/** @param {number} low cor de baixo @param {number} top cor de cima */
-export function treeGeo(low, top) {
+/** Bolota irregular: folhas (soft: luz macia) ou pedra. @param {number} r @param {number} seed @param {boolean} [soft]  @param {number} [fine] */
+export function leaf(r, seed, soft = true, fine = 2) { const g = new THREE.IcosahedronGeometry(r, fine), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.78 + 0.4 * rnd(Math.round(p.getX(i) * 40 / r) * 3 + Math.round(p.getY(i) * 40 / r) * 7 + Math.round(p.getZ(i) * 40 / r) * 11 + seed); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.85, p.getZ(i) * k); } g.computeVertexNormals(); if (soft) { const n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const l = Math.hypot(p.getX(i), p.getY(i), p.getZ(i)); n.setXYZ(i, p.getX(i) / l, p.getY(i) / l + 0.15, p.getZ(i) / l); } } return g; }
+/** @param {number} low cor de baixo @param {number} top cor de cima @param {number} [fine] */
+export function treeGeo(low, top, fine = 2) {
   const K = kit().bar(0x5f4530, [0, -0.3, 0], [0.15, 2.6, 0.1], 0.34, 0.2).bar(0x5f4530, [0.1, 2, 0], [1.1, 3.2, 0.4], 0.13, 0.07).bar(0x5f4530, [0.1, 2.1, 0], [-0.9, 3.3, -0.5], 0.13, 0.07), a = new THREE.Color(low), b = new THREE.Color(top);
-  for (const [x, y, z, r] of [[0, 3.3, 0, 1.6], [1.2, 3.5, 0.5, 1.15], [-1.1, 3.6, -0.5, 1.2], [0.2, 4.6, -0.3, 1.35], [-0.3, 4, 1, 1], [0.5, 3.9, -1.1, 1]]) K.add(leaf(r, x * 9 + y).translate(x, y, z), a.clone().lerp(b, Math.min(1, (y - 3) / 1.6)).getHex());
+  for (const [x, y, z, r] of [[0, 3.3, 0, 1.6], [1.2, 3.5, 0.5, 1.15], [-1.1, 3.6, -0.5, 1.2], [0.2, 4.6, -0.3, 1.35], [-0.3, 4, 1, 1], [0.5, 3.9, -1.1, 1]]) K.add(leaf(r, x * 9 + y, true, fine).translate(x, y, z), a.clone().lerp(b, Math.min(1, (y - 3) / 1.6)).getHex());
   return K.geometry();
 }
 export function palmGeo() {

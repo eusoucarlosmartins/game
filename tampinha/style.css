@@ -143,3 +143,7 @@ h2 { font-size: 1.8rem; }
 .replay b { font-size: 1.6rem; background: rgba(239, 68, 68, 0.9); padding: 2px 14px; border-radius: 10px; animation: rp 1s infinite; }
 .replay span { margin-top: 6px; font-weight: 700; }
 @keyframes rp { 50% { opacity: 0.6; } }
+
+/* com a cena 3D, os menus ficam de vidro e a rua aparece atrás */
+.em3d .screen { background: linear-gradient(180deg, rgba(40,24,10,0.12), rgba(40,24,10,0.42)); }
+.em3d .card { background: rgba(255,251,235,0.93); }

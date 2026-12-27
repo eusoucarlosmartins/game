@@ -8,11 +8,20 @@ import { GROUPS, packDef } from './packs.js';
 import { CUPS, CARS, POINTS, newChamp, addResult, table, gridOrder, finished, champTrack } from './champ.js';
 import { stage, STAGES, WORLD_LIST, UPGRADES, MAX_LEVEL, upgradeCost, upgradeEffects, reward } from './campaign.js';
 import { render, layout, toWorld, cam } from './render.js';
+import { createScene } from './scene.js';
+import { picture, under } from '../../comum/cena.js';
 import { play, unlock, sound } from './sound.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const canvas = /** @type {HTMLCanvasElement} */ ($('game'));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+// a corrida em 3D fica por baixo; sem 3D no aparelho (ou por escolha), vale o desenho clássico
+const image = picture('tampinha-imagem');
+/** @type {ReturnType<typeof createScene> | null} */
+let view3 = null;
+if (image.value !== 9) { const cv = under(canvas); try { view3 = createScene(cv, image.value); document.body.classList.add('em3d'); } catch { cv.remove(); } }
+/** corrida de enfeite, atrás do menu @type {any} */
+let demo = null;
 
 // ---------- jogadores e pista ----------
 const COLORS = ['#ef4444', '#2563eb', '#16a34a', '#f59e0b', '#a855f7', '#0ea5e9', '#ec4899', '#111827'];
@@ -754,7 +763,7 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () =>
 function aimAt(e) {
   if (!race || race.phase !== 'aim' || race.caps[race.turn].cpu || meter.phase !== 'idle') return;
   const c = race.caps[race.turn];
-  const w = toWorld(e.clientX, e.clientY);
+  const w = (view3 ? view3.toWorld : toWorld)(e.clientX, e.clientY);
   if (Math.hypot(w.x - c.x, w.y - c.y) < 0.4) return;
   aim = Math.atan2(w.y - c.y, w.x - c.x);
   overview = false;
@@ -800,6 +809,7 @@ function resize() {
   canvas.width = Math.round(innerWidth * dpr);
   canvas.height = Math.round(innerHeight * dpr);
   layout(innerWidth, innerHeight, dpr);
+  view3?.resize(innerWidth, innerHeight);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -853,7 +863,12 @@ function frame(/** @type {number} */ now) {
     } else cam.z += (Math.max(18, Math.min(42, Math.min(innerWidth, innerHeight) / 13)) - cam.z) * Math.min(1, dt * 6);
     const view = replay ? replayView(R) : R;
     if (replay) fpos = replayFollow(view);
-    render(ctx, view, { aim: R.caps[R.turn].cpu && !cpuPlan ? null : aim, power: meter.phase === 'idle' ? 0.5 : meter.phase === 'power' ? meter.needle : meter.power, fx, t: now / 1000, follow: fpos, dt });
+    if (view3) view3.render(ctx, view, { aim: R.caps[R.turn].cpu && !cpuPlan ? null : aim, power: meter.phase === 'idle' ? 0.5 : meter.phase === 'power' ? meter.needle : meter.power, fx, t: now / 1000, follow: overview || replay ? fpos : { x: follow.x, y: follow.y }, dt, overview, holding: aiming, dpr: cam.dpr });
+    else render(ctx, view, { aim: R.caps[R.turn].cpu && !cpuPlan ? null : aim, power: meter.phase === 'idle' ? 0.5 : meter.phase === 'power' ? meter.needle : meter.power, fx, t: now / 1000, follow: fpos, dt });
+  }
+  else if (view3) {
+    demo ||= newRace(TRACKS[Math.floor(Math.random() * TRACKS.length)], COLORS.slice(0, 5).map((color, i) => ({ name: '', color, emblem: EMBLEMS[i], cpu: 1 })), 7);
+    view3.render(ctx, demo, { aim: null, power: 0, fx: [], t: now / 1000, follow: demo.caps[2], dt, overview: false, holding: false, dpr: cam.dpr, idle: true });
   }
   requestAnimationFrame(frame);
 }
@@ -876,13 +891,15 @@ $('btnEndShop').addEventListener('click', () => { play('click'); shopReturn = ca
 $('btnSetup').addEventListener('click', () => { resetZoom(); if (camp.stage) { renderCamp(); show('scrCamp'); } else { renderSetup(); show('scrFree'); } });
 $('btnMenu').addEventListener('click', () => {
   const m = $('modal');
-  $('modalBody').innerHTML = '<h2>Pausa</h2><button type="button" class="big" id="mGo">▶ Continuar</button><button type="button" class="big" id="mRe" style="background:#2563eb;box-shadow:0 6px 0 #1e40af">↺ Recomeçar</button><button type="button" class="link" id="mOut">Trocar pista ou jogadores</button><br><button type="button" class="link" id="mSnd"></button>';
+  $('modalBody').innerHTML = '<h2>Pausa</h2><button type="button" class="big" id="mGo">▶ Continuar</button><button type="button" class="big" id="mRe" style="background:#2563eb;box-shadow:0 6px 0 #1e40af">↺ Recomeçar</button><button type="button" class="link" id="mOut">Trocar pista ou jogadores</button><br><button type="button" class="link" id="mSnd"></button><br><button type="button" class="link" id="mImg"></button>';
   const snd = $('mSnd');
   snd.textContent = sound.muted ? '🔇 Ligar o som' : '🔊 Desligar o som';
+  $('mImg').textContent = image.name;
+  $('mImg').addEventListener('click', () => { image.next((v) => view3?.setQuality(v)); $('mImg').textContent = image.name; });
   m.classList.remove('hidden');
   $('mGo').addEventListener('click', () => m.classList.add('hidden'));
   $('mRe').addEventListener('click', () => { m.classList.add('hidden'); if (champ.active) startChampRace(); else if (camp.stage) startStage(camp.stage); else startRace(); });
-  $('mOut').addEventListener('click', () => { m.classList.add('hidden'); race = null; if (champ.active) { champ.active = false; renderChampSetup(); show('scrChamp'); } else if (camp.stage) { renderCamp(); show('scrCamp'); } else { renderSetup(); show('scrFree'); } });
+  $('mOut').addEventListener('click', () => { m.classList.add('hidden'); race = null; ctx.clearRect(0, 0, canvas.width, canvas.height); if (champ.active) { champ.active = false; renderChampSetup(); show('scrChamp'); } else if (camp.stage) { renderCamp(); show('scrCamp'); } else { renderSetup(); show('scrFree'); } });
   snd.addEventListener('click', () => { sound.muted = !sound.muted; snd.textContent = sound.muted ? '🔇 Ligar o som' : '🔊 Desligar o som'; });
 });
 renderSetup();
@@ -900,7 +917,7 @@ $('shopBack').addEventListener('click', () => {
 });
 $('btnNextStage').addEventListener('click', () => { play('click'); if (camp.stage < STAGES) stageIntro(camp.stage + 1); else { renderCamp(); show('scrCamp'); } });
 
-if (location.search.includes('teste')) Object.defineProperty(window, '__tam', { get: () => ({ race, meter, aim, camp, champ }) });
+if (location.search.includes('teste')) Object.defineProperty(window, '__tam', { get: () => ({ race, meter, aim, camp, champ, view3, setAim: (/** @type {number} */ a) => { aim = a; } }) });
 
 const env = /** @type {any} */ (import.meta).env || {};
 if ('serviceWorker' in navigator && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {

@@ -16,8 +16,8 @@
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src tests hub futebol fabrica tampinha taco freada chupao tempestade",
-    "lint:fix": "eslint --fix src tests hub futebol fabrica tampinha taco freada chupao tempestade",
+    "lint": "eslint src tests hub futebol fabrica tampinha taco freada chupao tempestade comum",
+    "lint:fix": "eslint --fix src tests hub futebol fabrica tampinha taco freada chupao tempestade comum",
     "format": "prettier --write \"src/**/*.{js,ts,json,css,html}\" \"tests/**/*.{js,ts}\" \"*.{html,json,md}\"",
     "format:check": "prettier --check \"src/**/*.{js,ts,json,css,html}\" \"tests/**/*.{js,ts}\""
   },
