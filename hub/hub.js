@@ -31,6 +31,9 @@ meta('tamMeta', tam ? 'Pista e jogadores guardados. Bora correr!' : '4 pistas: a
 const taco = read('taco-progresso');
 meta('tacoMeta', taco && taco.stars && Object.keys(taco.stars).length ? `Campanha: ${Object.keys(taco.stars).length} de 30 jogos · 🪙 ${taco.coins || 0}` : 'Quintal, rua, praça e praia.');
 
+const temp = read('tempestade-save'), tempStars = temp && temp.best ? Object.values(temp.best).reduce((s, v) => s + (Number(/** @type {any} */ (v)?.stars) || 0), 0) : 0;
+meta('tempMeta', tempStars ? `${tempStars} de 9 ★` : 'Três entregas, três dificuldades.');
+
 const env = /** @type {any} */ (import.meta).env || {};
 if ('serviceWorker' in navigator && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

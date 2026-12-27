@@ -49,5 +49,7 @@ h2 { font-family: 'Baloo 2', system-ui, sans-serif; font-size: 2rem; margin-top:
 .taco .art .ball2 { animation: roll 2s ease-in-out infinite; }
 @keyframes swing { 50% { transform: rotate(-35deg); } }
 
+.tempestade .art { background: linear-gradient(90deg, #5a2e14, #d98a48 55%, #f2c07a); }
+.tempestade .art .run { animation: roll 1.6s ease-in-out infinite; }
 .chupao .art { background: linear-gradient(#9bd4f0 0 38%, #e3b566 38% 78%, #2ba3c4 78%); }
 .chupao .art .tube { animation: roll 2.6s ease-in-out infinite; }

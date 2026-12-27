@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Fuga da Tempestade</title>
+  <meta name="description" content="Pilote um triciclo por um porto no deserto e chegue ao farol antes da tempestade de areia." />
+  <meta name="theme-color" content="#3a2416" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="../icon-192.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="view" aria-label="Estrada do porto até o farol"></canvas>
+  <div id="hud" hidden>
+    <div id="goal"><small id="goalKind"></small><b id="goalName"></b><span id="cargo"><i id="cargoBar"></i></span></div>
+    <div id="clock"><small>Tempo</small><b id="time">0:00.0</b></div>
+    <button id="pause" aria-label="Pausar">❚❚</button>
+    <div id="storm"><small>Tempestade a <b id="stormM"></b></small><span><i id="stormBar"></i></span></div>
+    <div id="speed"><b id="kmh">0</b><small>km/h</small></div>
+    <div id="pin" aria-hidden="true"><b id="pinM"></b></div>
+    <p id="toast" role="status"></p>
+    <div id="count" aria-live="assertive"></div>
+    <div id="stick" aria-hidden="true"><i></i></div>
+    <div id="pads"><button id="brake" aria-label="Freio: segure na curva para derrapar"><span>FREIO</span><small>curva = derrapa</small></button><button id="gas" aria-label="Acelerador"><span>ACELERA</span></button></div>
+  </div>
+  <main id="menu">
+    <a id="home" href="../">← Jogos</a>
+    <h1>Fuga da <br />Tempestade</h1>
+    <p class="lead">Leve água, remédios e a lâmpada nova até o farol antes que a areia engula o porto.</p>
+    <div id="levels" role="radiogroup" aria-label="Dificuldade"></div>
+    <button id="play" class="big">Fugir</button>
+    <p id="best"></p>
+    <details>
+      <summary>Como jogar</summary>
+      <ul>
+        <li><b>Virar:</b> arraste o dedo no lado esquerdo da tela. No computador, setas.</li>
+        <li><b>Acelerar:</b> segure ACELERA. No computador, seta para cima.</li>
+        <li><b>Derrapar:</b> vire e segure FREIO; ao soltar, vem um turbo. No computador, espaço.</li>
+        <li><b>Entregas:</b> pegue a carga na luz azul e leve até a luz amarela. Batida forte estraga a carga.</li>
+        <li><b>Estrelas:</b> uma por chegar, uma pelas três cargas inteiras e uma pelo tempo.</li>
+      </ul>
+    </details>
+    <div class="opts"><label><input type="checkbox" id="autogas" /> Acelerar sozinho</label><button id="mute"></button><button id="qual"></button></div>
+  </main>
+  <section id="panel" hidden aria-labelledby="panelTitle">
+    <h2 id="panelTitle"></h2><p id="panelText"></p><div id="stars" hidden></div><ul id="list"></ul>
+    <button id="go" class="big"></button><button id="over" class="plain">Começar de novo</button><button id="toMenu" class="plain">Menu</button>
+  </section>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
