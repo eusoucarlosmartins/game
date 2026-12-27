@@ -27,10 +27,10 @@ describe('areal', () => {
     const slope = (level) => {
       const T = makeTerrain(1); T.level = level;
       for (const k of T.inside) { T.floor[k] = -30; T.h[k] = 0; }
-      T.h[cell(0) * N + cell(0)] = 60;
+      T.h[cell(0) * N + cell(0)] = 30 * CELL; // mesma proporção em qualquer tamanho de célula
       for (let i = 0; i < 4000; i++) relax(T);
-      const y = (x) => T.h[cell(0) * N + cell(x)];
-      return { x: (y(2) - y(6)) / (2 * CELL), diag: (T.h[cell(2) * N + cell(2)] - T.h[cell(6) * N + cell(6)]) / (2 * CELL * Math.SQRT2) };
+      const o = cell(0), y = (n) => T.h[o * N + o + n];
+      return { x: (y(1) - y(3)) / (2 * CELL), diag: (T.h[(o + 1) * N + o + 1] - T.h[(o + 3) * N + o + 3]) / (2 * CELL * Math.SQRT2) };
     };
     const dry = slope(-20), wet = slope(90);
     expect(dry.x).toBeGreaterThan(DRY * 0.85); expect(dry.x).toBeLessThan(DRY * 1.2);

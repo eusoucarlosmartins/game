@@ -34,7 +34,7 @@ describe('dupla no mesmo areal', () => {
     for (const m of [null, 1, 'x', {}, { t: 'buy', id: '__proto__' }, { t: 'buy' }, { t: 'in', f: [1e9, 0], u: 99 }, { t: 'in', f: ['a', {}], u: 'x' }, { t: 'in', f: [NaN, 1], u: -5 }]) { const r = obey(S, m); if (r) expect(r.finger).toBeNull(); }
     expect(S.money).toBe(money); expect(S.units).toHaveLength(0);
     for (const m of [null, {}, { n: [], l: [] }, { n: ['a', null, NaN], l: [99, -1, 'x'], c: [99999, 1, -1, 2, 0, 'q'], u: [1, ['x'], ['retro', 'a', 1e9]], h: [null, ['kombi', 'zz', 9]], card: { type: 'x' }, ev: [null, { e: 'hack' }, { e: 'find', id: 999 }] }]) apply(S, m);
-    expect(S.tool).toBeLessThan(7); expect(S.units).toHaveLength(1); expect(S.units[0].z).toBe(75); expect(S.card).toBeNull();
+    expect(S.tool).toBeLessThan(7); expect(S.units).toHaveLength(1); expect(S.units[0].z).toBe(97); expect(S.card).toBeNull();
     expect(S.events.filter((e) => e.e === 'hack')).toHaveLength(0); expect(S.finds[S.events.at(-1).id]).toBeTruthy();
     for (const k of S.T.inside) expect(Number.isFinite(S.T.h[k])).toBe(true);
     expect(cleanName('  <b>Um nome bem comprido</b> ')).toHaveLength(12); expect(PREFIX).toContain('chupao');

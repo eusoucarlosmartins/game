@@ -113,3 +113,18 @@ describe('máquinas de terra', () => {
     expect(S.raw).toBe(0); const v = S.belt; run(S, 14); expect(S.raw).toBeGreaterThan(v * 0.99);
   });
 });
+
+describe('ninguém atravessa ninguém', () => {
+  for (const place of ['praia', 'deserto']) it(`${place}: frota completa, do começo ao fim, sem uma máquina dentro da outra`, () => {
+    const S = rich(place), wet = place !== 'deserto'; until(S, 'yard', 5); until(S, 'licenca', 1); until(S, 'sieve', 5); until(S, 'trem', 5);
+    for (const [id, n] of wet ? [['ajudante', 8], ['retro', 5], ['escavadeira', 5], ['chupao6', 5], ['chupao12', 5], ['chupaorei', 3]] : [['ajudante', 8], ['retro', 5], ['escavadeira', 5], ['carregadeira', 5], ['dragline', 5], ['roda', 2]]) until(S, id, n);
+    run(S, 40);
+    let hit = 0, pairs = 0, worst = 0, busy = 0, all = 0;
+    for (let i = 0; i < 9000 && !S.over; i++) {
+      G.step(S); if (i % 5) continue;
+      for (let a = 0; a < S.units.length; a++) { all++; if (S.units[a].busy) busy++; for (let b = 0; b < a; b++) { const p = S.units[a], q = S.units[b], gap = G.BODY[p.k].room + G.BODY[q.k].room, d = Math.hypot(p.x - q.x, p.z - q.z); pairs++; if (d < gap - 0.3) { hit++; worst = Math.max(worst, gap - d); } } }
+    }
+    process.stdout.write(`FROTA ${place} encontros ${hit} de ${pairs}, pior ${worst.toFixed(1)} m, trabalhando ${((busy / all) * 100).toFixed(0)}%, falta ${S.left.toFixed(0)} de ${S.T.total.toFixed(0)}\n`);
+    expect(hit / pairs).toBeLessThan(0.0005);
+  }, 60000);
+});

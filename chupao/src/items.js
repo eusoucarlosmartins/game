@@ -3,13 +3,13 @@
 
 /** Ferramenta da sua mão. rate: m³/s segurando o dedo. wet: funciona dentro d'água. */
 export const TOOLS = [
-  { name: 'Mãos', emoji: '🤲', price: 0, rate: 0.12, radius: 3, wet: false },
-  { name: 'Pá', emoji: '🥄', price: 20, rate: 0.3, radius: 3.5, wet: false },
-  { name: 'Pá de concha', emoji: '⛏️', price: 260, rate: 0.7, radius: 4, wet: false },
-  { name: 'Mangote de 2"', emoji: '🪠', price: 2200, rate: 1.8, radius: 5, wet: true },
-  { name: 'Mangote de 4"', emoji: '🪠', price: 24000, rate: 5, radius: 6, wet: true },
-  { name: 'Mangote de 8"', emoji: '🌪️', price: 260000, rate: 14, radius: 8, wet: true },
-  { name: 'Tromba gigante', emoji: '🐘', price: 1300000, rate: 40, radius: 11, wet: true },
+  { name: 'Mãos', emoji: '🤲', price: 0, rate: 0.12, radius: 4.2, wet: false },
+  { name: 'Pá', emoji: '🥄', price: 20, rate: 0.3, radius: 4.8, wet: false },
+  { name: 'Pá de concha', emoji: '⛏️', price: 260, rate: 0.7, radius: 5.4, wet: false },
+  { name: 'Mangote de 2"', emoji: '🪠', price: 2200, rate: 1.8, radius: 6.7, wet: true },
+  { name: 'Mangote de 4"', emoji: '🪠', price: 24000, rate: 5, radius: 7.9, wet: true },
+  { name: 'Mangote de 8"', emoji: '🌪️', price: 260000, rate: 14, radius: 10.4, wet: true },
+  { name: 'Tromba gigante', emoji: '🐘', price: 1300000, rate: 40, radius: 14.2, wet: true },
 ];
 /** Peneira: quanto lava por segundo e por quanto a areia sai. */
 export const SIEVES = [
@@ -33,16 +33,16 @@ export const CART_WAIT = 0.7;
  * only: máquina de um lugar só */
 /** @type {Machine[]} */
 export const MACHINES = [
-  { id: 'ajudante', name: 'Ajudante', emoji: '👷', price: 110, grow: 1.4, max: 8, rate: 0.16, kind: 'dry', radius: 3, desc: 'cava sozinho com a pá' },
-  { id: 'retro', name: 'Retroescavadeira', emoji: '🚜', price: 3800, grow: 1.4, max: 5, rate: 1, kind: 'dry', radius: 4, desc: 'tira o monte seco' },
-  { id: 'escavadeira', name: 'Escavadeira', emoji: '🏗️', price: 32000, grow: 1.4, max: 5, rate: 2.6, kind: 'dry', radius: 6, desc: 'braço longo, balde grande' },
-  { id: 'chupao6', name: 'Chupão de 6"', emoji: '🚤', price: 7000, grow: 1.45, max: 5, rate: 2, kind: 'wet', radius: 5, licence: true, desc: 'balsa com bomba: suga areia com água' },
-  { id: 'chupao12', name: 'Chupão de 12"', emoji: '⛴️', price: 90000, grow: 1.4, max: 5, rate: 7, kind: 'wet', radius: 7, licence: true, desc: 'draga de sucção e recalque' },
-  { id: 'chupaorei', name: 'Chupão Rei de 24"', emoji: '👑', price: 700000, grow: 1.5, max: 3, rate: 24, kind: 'wet', radius: 10, licence: true, desc: 'engole a lagoa' },
+  { id: 'ajudante', name: 'Ajudante', emoji: '👷', price: 110, grow: 1.4, max: 8, rate: 0.16, kind: 'dry', radius: 4.2, desc: 'cava sozinho com a pá' },
+  { id: 'retro', name: 'Retroescavadeira', emoji: '🚜', price: 3800, grow: 1.4, max: 5, rate: 1, kind: 'dry', radius: 5.4, desc: 'tira o monte seco' },
+  { id: 'escavadeira', name: 'Escavadeira', emoji: '🏗️', price: 32000, grow: 1.4, max: 5, rate: 2.6, kind: 'dry', radius: 7.9, desc: 'braço longo, balde grande' },
+  { id: 'chupao6', name: 'Chupão de 6"', emoji: '🚤', price: 7000, grow: 1.45, max: 5, rate: 2, kind: 'wet', radius: 6.7, licence: true, desc: 'balsa com bomba: suga areia com água' },
+  { id: 'chupao12', name: 'Chupão de 12"', emoji: '⛴️', price: 90000, grow: 1.4, max: 5, rate: 7, kind: 'wet', radius: 9.2, licence: true, desc: 'draga de sucção e recalque' },
+  { id: 'chupaorei', name: 'Chupão Rei de 24"', emoji: '👑', price: 700000, grow: 1.5, max: 3, rate: 24, kind: 'wet', radius: 12.9, licence: true, desc: 'engole a lagoa' },
   // no deserto não tem água para bombear: o serviço pesado é destas
-  { id: 'carregadeira', name: 'Pá carregadeira', emoji: '🚜', price: 7000, grow: 1.45, max: 5, rate: 2, kind: 'dry', radius: 5, licence: true, only: 'deserto', desc: 'concha larga na frente' },
-  { id: 'dragline', name: 'Dragline', emoji: '🏗️', price: 90000, grow: 1.4, max: 5, rate: 7, kind: 'dry', radius: 7, licence: true, only: 'deserto', desc: 'guindaste que arrasta um balde enorme' },
-  { id: 'roda', name: 'Roda de caçambas', emoji: '🎡', price: 700000, grow: 1.5, max: 3, rate: 24, kind: 'dry', radius: 10, licence: true, only: 'deserto', desc: 'a maior máquina que anda no mundo' },
+  { id: 'carregadeira', name: 'Pá carregadeira', emoji: '🚜', price: 7000, grow: 1.45, max: 5, rate: 2, kind: 'dry', radius: 6.7, licence: true, only: 'deserto', desc: 'concha larga na frente' },
+  { id: 'dragline', name: 'Dragline', emoji: '🏗️', price: 90000, grow: 1.4, max: 5, rate: 7, kind: 'dry', radius: 9.2, licence: true, only: 'deserto', desc: 'guindaste que arrasta um balde enorme' },
+  { id: 'roda', name: 'Roda de caçambas', emoji: '🎡', price: 700000, grow: 1.5, max: 3, rate: 24, kind: 'dry', radius: 12.9, licence: true, only: 'deserto', desc: 'a maior máquina que anda no mundo' },
 ];
 /** @typedef {{ id: string, name: string, emoji: string, price: number, grow: number, max: number, cap: number, trip: number, desc: string }} Truck */
 /** @type {Truck[]} trip: segundos de ida e volta */

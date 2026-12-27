@@ -1,17 +1,18 @@
 // scene.js — desenha o areal, a água, as máquinas e os caminhões (three.js).
 import * as THREE from 'three';
 import { N, CELL, pos, GROUND, RADIUS, rng } from './terrain.js';
-import { MACHINES, TRUCKS } from './items.js';
+import { MACHINES } from './items.js';
 import { capacity, wash, count, BODY } from './sim.js';
 import { belts } from './belts.js';
+import { newTraffic, pose, YARD, ROAD, RAIL, BAYS, GATE } from './traffic.js';
 import { machineModel, truckModel, plant, yardStuff, treeGeo, palmGeo, cactusGeo, rockGeo, umbrellaGeo, grassGeo, capybara, M, DULL } from './models.js';
 import { surface, sky, skyLight, spray, finish } from '../../freada/src/effects.js';
 import { autoQuality, MAX_Q } from '../../freada/src/looks.js';
 import { dustyAir, dustCode, sandblow, NOISE, TAIL } from '../../tempestade/src/fx.js';
 import { buildBoat } from '../../tempestade/src/models.js';
 
-const YARD = RADIUS + 11, RAW = { x: -17, z: YARD }, SIEVE = { x: 0, z: YARD }, CLEAN = { x: 17, z: YARD }, ROAD = YARD + 18, RAIL = YARD + 26;
-const LANE = ROAD - 1.9, EXIT = ROAD + 1.9, BAY = ROAD - 6.4; // pista de mão única: chega por uma faixa, sai pela outra; BAY é o recuo da carga
+
+const RAW = { x: -17, z: YARD }, SIEVE = { x: 0, z: YARD }, CLEAN = { x: GATE, z: YARD }, RING = RADIUS + 4; // RING: raio do tubo que dá a volta na margem
 /** Clima de cada lugar. grass: chão em volta; sand: areia seca; deep/shallow: água; far: densidade da poeira. */
 const BASE = { snow: false, night: false, sun: 0xffc890, tint: [1.04, 1, 0.94], shade: [0.95, 0.99, 1.07], sat: 1.12 };
 /** @type {Record<string, any>} */
@@ -23,14 +24,14 @@ const LOOK = {
 };
 const smooth = (/** @type {number} */ t) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
 const FINE = N * 2 - 1; // a areia é desenhada com o dobro de pontos da física
-const VIEW = 205, HOME = 24;
+const VIEW = 295, HOME = 44;
 
 /** Altura do terreno fora do areal. @param {string} id @param {number} x @param {number} z */
 function around(id, x, z) {
-  const r = Math.hypot(x, z), flat = smooth((Math.abs(z - 83) - 24) / 45);
-  let y = GROUND + (Math.sin(x / 37 + z / 51) + Math.sin(z / 29 - x / 63) + 1.3) * (id === 'deserto' ? 7 : 4) * smooth((r - 112) / 150) * flat;
-  if (id === 'rio') y -= (y + 3) * smooth((21 - Math.abs(z + 85)) / 9);
-  if (id === 'praia') y -= (y + 5) * smooth((-z - 65) / 26);
+  const r = Math.hypot(x, z), flat = smooth((Math.abs(z - 112) - 34) / 45);
+  let y = GROUND + (Math.sin(x / 37 + z / 51) + Math.sin(z / 29 - x / 63) + 1.3) * (id === 'deserto' ? 7 : 4) * smooth((r - 150) / 150) * flat;
+  if (id === 'rio') y -= (y + 3) * smooth((21 - Math.abs(z + 108)) / 9);
+  if (id === 'praia') y -= (y + 5) * smooth((-z - 88) / 26);
   return y;
 }
 
@@ -118,7 +119,9 @@ export function createScene(canvas, opt = {}) {
     mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -level * 3;
     return floor(new THREE.Mesh(g, mat));
   };
-  strip(150, 23, 24, 68.2, 0.05, surface({ colors: [0x7d6040, 0xae8a5c], n: 256, size: 37, cells: 12, bump: 2.4, rough: [0.7, 1], seed: 23, grain: 0.5 }));
+  strip(230, 43, 25, YARD + 12, 0.05, surface({ colors: [0x7d6040, 0xae8a5c], n: 256, size: 37, cells: 12, bump: 2.4, rough: [0.7, 1], seed: 23, grain: 0.5 }));
+  const pave = surface({ colors: [0x54504a, 0x736c62], n: 256, size: 29, cells: 11, bump: 1, rough: [0.7, 0.98], seed: 47 });
+  for (const z of BAYS) strip(84, 4.6, GATE + 8, z, 0.08, pave, 2); // faixas de carga
   strip(800, 11.4, 0, ROAD, 0.06, surface({ colors: [0x8a6f4c, 0xa88c62], size: 33, cells: 13, bump: 2, rough: [0.8, 1], seed: 29 }), 1);
   strip(800, 8.6, 0, ROAD, 0.09, surface({ colors: [0x4a4845, 0x66625c], n: 256, size: 31, cells: 11, bump: 0.9, rough: [0.6, 0.95], seed: 37 }), 2);
   strip(800, 5.4, 0, RAIL, 0.1, surface({ colors: [0x5f5850, 0x8f857a], size: 3, cells: 9, bump: 4, rough: [0.8, 1], seed: 41, grain: 1 }), 2);
@@ -143,7 +146,7 @@ export function createScene(canvas, opt = {}) {
   };
   const rawMat = pileMat(0xa87a48, 7), cleanMat = pileMat(0xe8cc98, 9); rawMat.side = cleanMat.side = THREE.DoubleSide;
   const rawPile = pile(rawMat, RAW), cleanPile = pile(cleanMat, CLEAN), sieve = plant(), yard = yardStuff();
-  sieve.g.position.set(SIEVE.x, GROUND, SIEVE.z); yard.position.set(0, GROUND, 13); scene.add(sieve.g, yard);
+  sieve.g.position.set(SIEVE.x, GROUND, SIEVE.z); yard.position.set(0, GROUND, YARD - 53); scene.add(sieve.g, yard);
   const loadMat = pileMat(0xe0bd86, 15); loadMat.map?.repeat.setScalar(3); loadMat.normalMap?.repeat.setScalar(3);
 
   // ---- o que tem em volta muda com o lugar ----
@@ -160,29 +163,29 @@ export function createScene(canvas, opt = {}) {
     if (dome) { scene.remove(dome); dome.geometry.dispose(); /** @type {THREE.Material} */ (dome.material).dispose(); env?.dispose(); }
     dome = sky(look, sunDir); env = skyLight(renderer, dome); scene.add(dome);
     scene.environment = env.texture; scene.environmentIntensity = 0.75;
-    fog.color.set(look.fog); den.value = look.far;
+    fog.color.set(look.fog); den.value = look.far * 0.72;
     for (const [k, c] of [['fogC', look.fog], ['deep', look.deep], ['shallow', look.shallow], ['skyC', look.mid]]) wetMat.uniforms[k].value.set(c);
     const a = new THREE.Color(look.grass[0]), b = new THREE.Color(look.grass[1]), s = new THREE.Color(look.sand), c = new THREE.Color();
     for (let i = 0; i < GP.length; i += 3) {
       const x = GP[i], z = GP[i + 2], r = Math.hypot(x, z), y = r < RADIUS + 1 ? GROUND + 0.04 : around(spot, x, z); GP[i + 1] = y;
       const m = 0.5 + 0.28 * Math.sin(x / 19 + Math.sin(z / 27) * 2) * Math.cos(z / 23 - x / 61) + 0.22 * Math.sin(x / 7.3 + z / 5.1 + Math.sin(x / 17) * 3);
-      c.copy(a).lerp(b, m).lerp(s, Math.max(smooth((RADIUS + 8 + m * 5 - r) / 8), spot === 'rio' ? smooth((26 - Math.abs(z + 85)) / 5) : spot === 'praia' ? 0.35 : 0) * 0.9); GC.set([c.r, c.g, c.b], i);
+      c.copy(a).lerp(b, m).lerp(s, Math.max(smooth((RADIUS + 8 + m * 5 - r) / 8), spot === 'rio' ? smooth((26 - Math.abs(z + 108)) / 5) : spot === 'praia' ? 0.35 : 0) * 0.9); GC.set([c.r, c.g, c.b], i);
     }
     groundGeo.attributes.position.needsUpdate = groundGeo.attributes.color.needsUpdate = true; groundGeo.computeVertexNormals();
     { const n = groundGeo.attributes.normal; if (n.getY(SEG * 3) < 0) for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
     scene.remove(decor); decor.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); decor = new THREE.Group(); scene.add(decor); fleet = null;
     // rio ou mar
     if (spot === 'rio' || spot === 'praia') {
-      const z0 = spot === 'rio' ? -64 : -62, d = spot === 'rio' ? 44 : 620, g = new THREE.PlaneGeometry(900, d, 90, spot === 'rio' ? 16 : 70).rotateX(-Math.PI / 2).translate(0, 0.35, z0 - d / 2), p = g.attributes.position, dp = new Float32Array(p.count);
+      const z0 = spot === 'rio' ? -87 : -85, d = spot === 'rio' ? 44 : 620, g = new THREE.PlaneGeometry(900, d, 90, spot === 'rio' ? 16 : 70).rotateX(-Math.PI / 2).translate(0, 0.35, z0 - d / 2), p = g.attributes.position, dp = new Float32Array(p.count);
       for (let i = 0; i < p.count; i++) dp[i] = 0.35 - around(spot, p.getX(i), p.getZ(i));
       g.setAttribute('depth', new THREE.BufferAttribute(dp, 1)); const w = new THREE.Mesh(g, wetMat); w.frustumCulled = false; w.renderOrder = 1; decor.add(w);
-      fleet = many(boatGeo, M, [0, 1, 2].map((i) => ({ x: -60 + i * 55, y: 0.4, z: spot === 'rio' ? -83 - i * 3 : -104 - i * 14, k: 0.9 }))); decor.add(fleet);
+      fleet = many(boatGeo, M, [0, 1, 2].map((i) => ({ x: -60 + i * 55, y: 0.4, z: spot === 'rio' ? -106 - i * 3 : -127 - i * 14, k: 0.9 }))); decor.add(fleet);
     }
     const r = rng(12), list = { tree: /** @type {any[]} */ ([]), palm: /** @type {any[]} */ ([]), cactus: /** @type {any[]} */ ([]), rock: /** @type {any[]} */ ([]), umbrella: /** @type {any[]} */ ([]) };
     const total = spot === 'rio' ? 190 : spot === 'areal' ? 130 : 90;
     for (let i = 0; i < total; i++) {
-      const t = r() * 6.283, d = 72 + r() ** 1.4 * 185, x = Math.cos(t) * d, z = Math.sin(t) * d, k = 0.9 + r() * 1.1, turn = r() * 6.28, pick = r();
-      if ((z > 52 && z < 102 && Math.abs(x) < 400) || (spot === 'rio' && z < -60 && z > -110) || (spot === 'praia' && z < -58)) continue;
+      const t = r() * 6.283, d = 112 + r() ** 1.4 * 180, x = Math.cos(t) * d, z = Math.sin(t) * d, k = 0.9 + r() * 1.1, turn = r() * 6.28, pick = r();
+      if ((z > 74 && z < 144 && Math.abs(x) < 400) || (spot === 'rio' && z < -82 && z > -134) || (spot === 'praia' && z < -80)) continue;
       const o = { x, z, y: around(spot, x, z) - 0.1, a: turn, k, sy: 0.85 + r() * 0.35 };
       if (spot === 'deserto') (pick < 0.4 ? list.cactus : list.rock).push({ ...o, k: pick < 0.4 ? k : k * (0.7 + pick * 1.6), c: pick < 0.4 ? 0xffffff : pick < 0.7 ? 0xb06e40 : 0xc98a58 });
       else if (spot === 'praia') (pick < 0.62 ? list.palm : pick < 0.85 && d < 110 ? list.umbrella : list.rock).push({ ...o, c: pick >= 0.62 && !(pick < 0.85 && d < 110) ? 0x9a8f80 : 0xffffff });
@@ -190,12 +193,12 @@ export function createScene(canvas, opt = {}) {
     }
     for (const [k, l] of Object.entries(list)) if (l.length) decor.add(many(k === 'tree' ? trees(look.trees) : /** @type {any} */ (geos)[k], k === 'umbrella' || k === 'cactus' ? M : DULL, l));
     const gl = [];
-    for (let i = 0; i < 1100; i++) { const t = r() * 6.283, d = RADIUS + 2 + r() ** 1.7 * 60, x = Math.cos(t) * d, z = Math.sin(t) * d; if ((z > 54 && z < 97 && Math.abs(x) < 300) || (spot === 'rio' && z < -62) || (spot === 'praia' && z < -60)) continue; gl.push({ x, z, y: around(spot, x, z), a: r() * 6.28, k: 0.7 + r() * 0.9, c: c.copy(a).lerp(b, r()).multiplyScalar(1.1).getHex() }); }
+    for (let i = 0; i < 1100; i++) { const t = r() * 6.283, d = RADIUS + 2 + r() ** 1.7 * 60, x = Math.cos(t) * d, z = Math.sin(t) * d; if ((z > 76 && z < 140 && Math.abs(x) < 300) || (spot === 'rio' && z < -84) || (spot === 'praia' && z < -82)) continue; gl.push({ x, z, y: around(spot, x, z), a: r() * 6.28, k: 0.7 + r() * 0.9, c: c.copy(a).lerp(b, r()).multiplyScalar(1.1).getHex() }); }
     tufts = many(geos.grass, DULL, spot === 'deserto' || spot === 'praia' ? gl.slice(0, 160) : gl, false); tufts.visible = q > 0; decor.add(tufts);
   }
-  const tr = rng(12), planted = Array.from({ length: 56 }, (_, i) => { const a = Math.PI * (0.92 + 1.16 * ((i * 0.618) % 1)), d = RADIUS + 3 + tr() * 12; return { x: Math.cos(a) * d, z: Math.sin(a) * d, k: 0.55 + tr() * 0.55, a: i, c: [0xf4ffd0, 0xffffff, 0xe0f0c0][i % 3] }; });
+  const tr = rng(12), planted = Array.from({ length: 56 }, (_, i) => { const a = Math.PI * (0.92 + 1.16 * ((i * 0.618) % 1)), d = RADIUS + 19 + tr() * 12; return { x: Math.cos(a) * d, z: Math.sin(a) * d, k: 0.55 + tr() * 0.55, a: i, c: [0xf4ffd0, 0xffffff, 0xe0f0c0][i % 3] }; });
   const saplings = many(trees([0x4a7a2c, 0xa6c050]), DULL, planted); scene.add(saplings);
-  const capy = Array.from({ length: 4 }, (_, i) => { const g = capybara(); g.position.set(-47 + i * 5, GROUND, 58 + i * 1.6); g.rotation.y = 1 + i; g.visible = false; scene.add(g); return g; });
+  const capy = Array.from({ length: 4 }, (_, i) => { const g = capybara(); g.position.set(-60 + i * 5, GROUND, 74 + i * 1.6); g.rotation.y = 1 + i; g.visible = false; scene.add(g); return g; });
 
   /** achados: figurinha que salta da areia @type {Map<number, { s: THREE.Sprite, t: number }>} */
   const pops = new Map();
@@ -210,17 +213,16 @@ export function createScene(canvas, opt = {}) {
   const rings = [0xffffff, 0xff5fb0].map((color) => { const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthTest: false, fog: false })); m.visible = false; m.renderOrder = 8; scene.add(m); return m; });
   const arrows = [0xffffff, 0xff5fb0].map((color) => { const m = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.6, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, fog: false })); m.visible = false; m.renderOrder = 8; scene.add(m); return m; });
   // tubo do chupão: gomos boiando até o pátio
-  const PIPES = 420, hose = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.42, 1, 9).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x33302c, roughness: 0.6 }), PIPES), floats = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.85, 0.85, 1.3, 12).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8691c, roughness: 0.6 }), PIPES);
+  const PIPES = 760, hose = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.42, 1, 9).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x33302c, roughness: 0.6 }), PIPES), floats = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.85, 0.85, 1.3, 12).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8691c, roughness: 0.6 }), PIPES);
   for (const m of [hose, floats]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; scene.add(m); }
 
   /** @type {Map<any, { g: THREE.Group, move: any, slews?: boolean, yaw: number, lean: THREE.Quaternion, v: number, puff: number }>} */
   const machines = new Map();
-  /** seq: lugar na fila; from: de onde arrancou; yaw: para onde aponta @type {Map<any, { g: THREE.Group, sand: THREE.Object3D, wheels: THREE.Object3D[], x: number, z: number, from: number, yaw: number, seq: number, end: number, fill: number }>} */
+  /** @type {Map<any, { g: THREE.Group, sand: THREE.Object3D, wheels: THREE.Object3D[] }>} */
   const trucks = new Map();
-  /** da cabine para a frente e para trás, em metros @type {Record<string, [number, number]>} */
-  const BODYL = { kombi: [3, 3], toco: [3.9, 7], truck: [3.9, 9.6], carreta: [3.9, 15.8], trem: [23, 33] }, GAP = 9.5; // espaço para sair de trás do outro sem encostar
-  const line = belts(scene, loadMat, { clean: CLEAN, bay: BAY, rail: RAIL });
-  let ticket = 0;
+  const line = belts(scene, loadMat, { clean: CLEAN, bays: BAYS, rail: RAIL }), road = newTraffic();
+  /** tubos das balsas neste instante e o quanto o tubo da margem dá a volta para cada lado */
+  let tubes = /** @type {number[][]} */ ([]); const ring = [Math.atan2(-17, YARD), Math.atan2(-17, YARD)];
   const tilt = new THREE.Euler(), lean = new THREE.Quaternion(), spin = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3(), cTmp = new THREE.Color();
   const view = { x: 0, z: HOME, dist: VIEW }, chase = { on: /** @type {any} */ (null), k: 0, yaw: 0, near: true, eye: new THREE.Vector3(), aim: new THREE.Vector3() };
   let me = 1, W = 1, H = 1, below = 0, above = 0, clock = 0, mark = 0;
@@ -230,6 +232,13 @@ export function createScene(canvas, opt = {}) {
     if (!h) return GROUND;
     return (h[j * N + i] * (1 - a) + h[j * N + i + 1] * a) * (1 - b) + (h[(j + 1) * N + i] * (1 - a) + h[(j + 1) * N + i + 1] * a) * b;
   };
+  /** Tubo no chão: quem cruza sobe nele em vez de atravessar. @param {number} x @param {number} z */
+  function bump(x, z) {
+    const f = Math.atan2(x, z), d = Math.abs(Math.hypot(x, z) - RING);
+    let up = f > ring[0] && f < ring[1] ? 1.45 * smooth(1.6 - d / 2.4) : 0;
+    for (const [ax, az, bx, bz] of tubes) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); up = Math.max(up, 0.9 * smooth(1.6 - Math.hypot(x - ax - dx * t, z - az - dz * t) / 2.2)); }
+    return up;
+  }
   function setQuality() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1, 1.4, 1.8][q])); renderer.setSize(W, H, false);
     post.size(Math.round(W * renderer.getPixelRatio()), Math.round(H * renderer.getPixelRatio()));
@@ -239,7 +248,7 @@ export function createScene(canvas, opt = {}) {
   }
 
   const api = {
-    view, info: () => renderer.info.render, trucks,
+    view, info: () => renderer.info.render,
     get quality() { return q; },
     /** @param {number} v -1 = automática */
     setQuality(v) { auto = v < 0 ? autoQuality(MAX_Q) : null; q = v < 0 ? MAX_Q : v; setQuality(); },
@@ -249,7 +258,7 @@ export function createScene(canvas, opt = {}) {
       setQuality(); cam.aspect = W / H; cam.setViewOffset(W, H, 0, (below - above) / 2, W, H); cam.updateProjectionMatrix();
     },
     /** @param {string} id */
-    place(id) { decorate(id); chase.on = null; line.clear(); for (const m of trucks.values()) scene.remove(m.g); trucks.clear(); },
+    place(id) { decorate(id); chase.on = null; line.clear(); for (const m of trucks.values()) scene.remove(m.g); trucks.clear(); road.cars.clear(); },
     /** Areia cavada com o dedo voa até a esteira. @param {number} x @param {number} z */
     toss(x, z) { line.toss(x, Math.max(ter ? ter.level : 0, hAt(x, z)) + 0.4, z); },
     /** Qual seta e qual anel são os meus na dupla. @param {number} who */
@@ -260,11 +269,11 @@ export function createScene(canvas, opt = {}) {
     follow(u, dt) { const k = Math.min(1, dt * 1.5); view.x += (u.x - view.x) * k; view.z += (u.z + 6 - view.z) * k; },
     home() { view.x = 0; view.z = HOME; view.dist = VIEW; },
     /** @param {number} f */
-    zoom(f) { view.dist = Math.max(32, Math.min(350, view.dist * f)); },
+    zoom(f) { view.dist = Math.max(32, Math.min(460, view.dist * f)); },
     /** @param {number} dx @param {number} dy em pixels */
     pan(dx, dy) {
       const k = (view.dist * 0.83) / H;
-      view.x = Math.max(-85, Math.min(85, view.x - dx * k)); view.z = Math.max(-72, Math.min(108, view.z - dy * k * 1.35));
+      view.x = Math.max(-105, Math.min(105, view.x - dx * k)); view.z = Math.max(-90, Math.min(140, view.z - dy * k * 1.35));
     },
     /** Ponto do areal sob o dedo. Dirigindo de perto, apontar para o horizonte também vale. @param {number} px @param {number} py @param {import('./terrain.js').Terrain} T */
     pick(px, py, T) {
@@ -319,9 +328,9 @@ export function createScene(canvas, opt = {}) {
       const rain = S.rain > 0, storm = rain && S.place.weather === 'vento';
       water.position.y = S.T.level + 0.03 + Math.sin(clock * 1.3) * 0.03; water.visible = S.T.level > -20;
       sun.intensity += (look.sunK * (rain ? (storm ? 0.6 : 0.4) : 1) - sun.intensity) * Math.min(1, dt * 2);
-      den.value += (look.far * (rain ? (storm ? 4 : 2.2) : 1) - den.value) * Math.min(1, dt); fog.near = den.value;
+      den.value += (look.far * 0.72 * (rain ? (storm ? 4 : 2.2) : 1) - den.value) * Math.min(1, dt); fog.near = den.value;
       drops.visible = rain && !storm; blow.mesh.visible = storm || spot === 'deserto'; blow.u.t.value += dt * (storm ? 1.4 : 0.5); blow.u.power.value = storm ? 1 : 0.12;
-      if (fleet) for (let i = 0; i < 3; i++) { const x = ((clock * (1.5 + i * 0.6) + i * 75 + 110) % 260) - 130; dummy.position.set(x, 0.4 + Math.sin(clock * 1.6 + i) * 0.15, spot === 'rio' ? -83 - i * 3 : -104 - i * 14); dummy.rotation.set(Math.sin(clock * 1.2 + i) * 0.04, 0, Math.sin(clock + i) * 0.03); dummy.scale.setScalar(0.9); dummy.updateMatrix(); fleet.setMatrixAt(i, dummy.matrix); fleet.instanceMatrix.needsUpdate = true; }
+      if (fleet) for (let i = 0; i < 3; i++) { const x = ((clock * (1.5 + i * 0.6) + i * 75 + 110) % 260) - 130; dummy.position.set(x, 0.4 + Math.sin(clock * 1.6 + i) * 0.15, spot === 'rio' ? -106 - i * 3 : -127 - i * 14); dummy.rotation.set(Math.sin(clock * 1.2 + i) * 0.04, 0, Math.sin(clock + i) * 0.03); dummy.scale.setScalar(0.9); dummy.updateMatrix(); fleet.setMatrixAt(i, dummy.matrix); fleet.instanceMatrix.needsUpdate = true; }
       for (const a of arrows) a.visible = false;
       const cap = capacity(S), size = (/** @type {number} */ v) => Math.cbrt(Math.min(1, v / cap)) * (0.55 + S.yard * 0.1);
       rawPile.scale.setScalar(Math.max(0.001, size(S.raw))); cleanPile.scale.setScalar(Math.max(0.001, size(S.clean)));
@@ -333,18 +342,20 @@ export function createScene(canvas, opt = {}) {
 
       // máquinas
       for (const [u, m] of machines) if (!S.units.includes(u)) { scene.remove(m.g); machines.delete(u); }
-      let pipes = 0, balls = 0;
+      let pipes = 0, balls = 0, sucking = false;
+      const MOUTH = Math.atan2(RAW.x, RAW.z), reach = [MOUTH, MOUTH], pipesNow = /** @type {number[][]} */ ([]);
       /** @type {{ u: any, x: number, z: number, y: number, w: number, on: boolean, feed: number }[]} */
       const dry = [];
       for (const u of S.units) {
         let m = machines.get(u);
         const wet = MACHINES.find((x) => x.id === u.k)?.kind === 'wet';
         if (!m) { const made = machineModel(u.k); m = { ...made, yaw: 0, lean: new THREE.Quaternion(), v: 0, puff: 0 }; machines.set(u, m); m.g.position.set(u.x, GROUND, u.z); scene.add(m.g); }
-        const g = m.g, k = Math.min(1, dt * 8), sand = hAt(u.x, u.z), floats2 = wet && sand < S.T.level - 0.4, y = Math.max(wet ? S.T.level : S.T.level - 0.7, sand), px = g.position.x, pz = g.position.z;
-        g.position.x += (u.x - px) * k; g.position.z += (u.z - pz) * k; g.position.y += (y + (wet ? Math.sin(clock * 2 + u.x) * 0.1 : 0) - g.position.y) * k;
+        const g = m.g, k = Math.min(1, dt * 8), sand = hAt(u.x, u.z), floats2 = wet && sand < S.T.level - 0.4, y = Math.max(wet ? S.T.level : S.T.level - 0.7, sand), px = g.position.x, pz = g.position.z, over = wet ? 0 : bump(px, pz);
+        g.position.x += (u.x - px) * k; g.position.z += (u.z - pz) * k; g.position.y += (y + over + (wet ? Math.sin(clock * 2 + u.x) * 0.1 : 0) - g.position.y) * k;
         m.v += (Math.hypot(g.position.x - px, g.position.z - pz) / Math.max(dt, 0.001) - m.v) * Math.min(1, dt * 6);
-        const turn = Math.atan2(u.tx - u.x, u.tz - u.z);
-        if (Math.hypot(u.tx - u.x, u.tz - u.z) > 1) m.yaw += Math.atan2(Math.sin(turn - m.yaw), Math.cos(turn - m.yaw)) * Math.min(1, dt * (wet ? 1.2 : 3));
+        // a caminho, olha para onde anda; no posto, a de terra olha o barranco e a balsa fica de costas para a margem
+        const going = m.v > 0.7, turn = going ? Math.atan2(g.position.x - px, g.position.z - pz) : wet && !u.drive ? Math.atan2(-u.x, -u.z) : Math.atan2(u.tx - u.x, u.tz - u.z);
+        if (going || wet || Math.hypot(u.tx - u.x, u.tz - u.z) > 1) m.yaw += Math.atan2(Math.sin(turn - m.yaw), Math.cos(turn - m.yaw)) * Math.min(1, dt * (wet ? 1.2 : 3));
         const d = Math.max(2, BODY[u.k].size * 0.6), sx = floats2 ? Math.sin(clock * 1.7 + u.z) * 0.025 : Math.atan((hAt(u.x, u.z + d) - hAt(u.x, u.z - d)) / (2 * d)), sz = floats2 ? Math.sin(clock * 1.4 + u.x) * 0.03 : Math.atan((hAt(u.x + d, u.z) - hAt(u.x - d, u.z)) / (2 * d));
         tilt.set(-sx, 0, sz); lean.setFromEuler(tilt); m.lean.slerp(lean, Math.min(1, dt * 4)); spin.setFromAxisAngle(UP, m.yaw);
         // balde cheio: gira para o lado da esteira, despeja e volta para o barranco
@@ -360,64 +371,51 @@ export function createScene(canvas, opt = {}) {
         if (u.drive && !(u.drive === me && chase.near)) { const a = arrows[u.drive === me ? 0 : 1]; a.visible = true; a.position.set(g.position.x, g.position.y + 9 + Math.sin(clock * 5) * 0.6, g.position.z); a.rotation.y = clock * 2; }
         if (u.busy && Math.random() < dt * 5) api.burst(wet ? u.x + Math.sin(m.yaw) * 9 * g.scale.x : u.tx, Math.max(y, 0), wet ? u.z + Math.cos(m.yaw) * 9 * g.scale.x : u.tz, 1, wet ? 0xbfe9f5 : 0xe0b76a);
         if (u.k !== 'ajudante' && (m.v > 0.5 || u.busy) && (m.puff += dt) > 0.35) { m.puff = 0; dust.emit(g.position.x - Math.sin(m.yaw) * 1.6, g.position.y + 4 * g.scale.x, g.position.z - Math.cos(m.yaw) * 1.6, [0.6, 1.8, 0.2], cTmp.set(0x5a544c), 0.9, 1.6); if (!wet && m.v > 0.5) dust.emit(g.position.x, g.position.y, g.position.z, [Math.random() - 0.5, 0.8, Math.random() - 0.5], cTmp.set(look.sand), 2, 1.5); }
-        if (wet) { // o tubo sai de trás da balsa, boia, sobe a margem e termina no monte
-          const s = g.scale.x, a = v1.set(-0.2, 1.2, -4.5).applyQuaternion(g.quaternion).multiplyScalar(s).add(g.position), bx = RAW.x + (u.x > RAW.x ? 1 : -1), top = GROUND + 1.4 + 5.6 * size(S.raw), bz = RAW.z - 2, back = 13 * s;
-          const cx = a.x - Math.sin(m.yaw) * back, cz = a.z - Math.cos(m.yaw) * back, len = Math.hypot(cx - a.x, cz - a.z) + Math.hypot(bx - cx, bz - cz), n = Math.min(60, Math.max(6, Math.round(len / 2.1)));
+        if (wet) { // o tubo sai de trás da balsa, boia até a margem mais próxima e entra no tubo que dá a volta no areal
+          const s = g.scale.x, a = v1.set(-0.2, 1.2, -4.5).applyQuaternion(g.quaternion).multiplyScalar(s).add(g.position), r0 = Math.hypot(g.position.x, g.position.z) || 1, bx = g.position.x / r0 * RING, bz = g.position.z / r0 * RING, back = Math.min(6 * s, (RADIUS - r0) * 0.4);
+          const cx = a.x - Math.sin(m.yaw) * back, cz = a.z - Math.cos(m.yaw) * back, len = Math.hypot(cx - a.x, cz - a.z) + Math.hypot(bx - cx, bz - cz), n = Math.min(40, Math.max(3, Math.round(len / 2.4)));
           let ox = a.x, oy = a.y, oz = a.z;
           for (let i = 1; i <= n && pipes < PIPES; i++) {
-            const t = i / n, x = (1 - t) * (1 - t) * a.x + 2 * t * (1 - t) * cx + t * t * bx, z = (1 - t) * (1 - t) * a.z + 2 * t * (1 - t) * cz + t * t * bz, base = Math.hypot(x, z) < RADIUS ? hAt(x, z) : GROUND, afloat = base < S.T.level - 0.2, near = smooth((t - 0.86) / 0.14);
-            let yy = Math.max(base, S.T.level) + 0.35 * s + (afloat ? Math.sin(clock * 2 + x) * 0.08 : 0); yy += (a.y - yy) * smooth(1 - i / 2.5); yy += (top + 1.2 - yy) * near;
+            const t = i / n, x = (1 - t) * (1 - t) * a.x + 2 * t * (1 - t) * cx + t * t * bx, z = (1 - t) * (1 - t) * a.z + 2 * t * (1 - t) * cz + t * t * bz, base = Math.hypot(x, z) < RADIUS ? hAt(x, z) : GROUND, afloat = base < S.T.level - 0.2;
+            let yy = Math.max(base, S.T.level) + 0.35 * s + (afloat ? Math.sin(clock * 2 + x) * 0.08 : 0); yy += (a.y - yy) * smooth(1 - i / 2.5);
             dummy.position.set((x + ox) / 2, (yy + oy) / 2, (z + oz) / 2); dummy.lookAt(x, yy, z); dummy.scale.set(s, s, Math.hypot(x - ox, yy - oy, z - oz) + 0.12); dummy.updateMatrix(); hose.setMatrixAt(pipes++, dummy.matrix);
             if (afloat && i % 3 === 0 && i > 1) { dummy.scale.set(s, s, s); dummy.updateMatrix(); floats.setMatrixAt(balls++, dummy.matrix); }
             ox = x; oy = yy; oz = z;
           }
-          if (u.busy && Math.random() < dt * 22) dust.emit(ox, oy, oz, [(Math.random() - 0.5) * 2, -1, 2 + Math.random() * 2], cTmp.set(Math.random() < 0.5 ? 0xc79a62 : 0xb8d4d4), 1 * s, 0.7);
+          const f = Math.atan2(bx, bz); pipesNow.push([a.x, a.z, bx, bz]); if (f < MOUTH) reach[0] = Math.min(reach[0], f); else reach[1] = Math.max(reach[1], f);
+          if (u.busy) sucking = true;
         }
+      }
+      // tubo da margem: recolhe de todas as balsas e termina no monte sujo
+      tubes = pipesNow;
+      for (const e of [0, 1]) {
+        ring[e] += (reach[e] - ring[e]) * Math.min(1, dt * 3); const span = Math.abs(ring[e] - MOUTH), n = Math.ceil(span * RING / 3), dir = e ? 1 : -1;
+        for (let i = 0; i < n && pipes < PIPES; i++) { const p = MOUTH + dir * span * (i / n), w = MOUTH + dir * span * ((i + 1) / n), x = Math.sin(p) * RING, z = Math.cos(p) * RING, x2 = Math.sin(w) * RING, z2 = Math.cos(w) * RING; dummy.position.set((x + x2) / 2, GROUND + 0.65, (z + z2) / 2); dummy.lookAt(x2, GROUND + 0.65, z2); dummy.scale.set(1.7, 1.7, Math.hypot(x2 - x, z2 - z) + 0.2); dummy.updateMatrix(); hose.setMatrixAt(pipes++, dummy.matrix); if (i % 5 === 2) { dummy.scale.set(1.05, 1.05, 0.5); dummy.updateMatrix(); floats.setMatrixAt(balls++, dummy.matrix); } }
+      }
+      if (reach[0] < MOUTH || reach[1] > MOUTH) { // sobe da margem e joga no alto do monte
+        const x0 = Math.sin(MOUTH) * RING, z0 = Math.cos(MOUTH) * RING, top = GROUND + 2.6 + 5.6 * size(S.raw), x1 = RAW.x - 2.5; let ox = x0, oy = GROUND + 0.65, oz = z0;
+        for (let i = 1; i <= 5; i++) { const t = i / 5, x = x0 + (x1 - x0) * t, y = GROUND + 0.65 + (top - GROUND - 0.65) * smooth(t * 1.1), z = z0 + (RAW.z - z0) * t; dummy.position.set((x + ox) / 2, (y + oy) / 2, (z + oz) / 2); dummy.lookAt(x, y, z); dummy.scale.set(1.7, 1.7, Math.hypot(x - ox, y - oy, z - oz) + 0.2); dummy.updateMatrix(); if (pipes < PIPES) hose.setMatrixAt(pipes++, dummy.matrix); ox = x; oy = y; oz = z; }
+        if (sucking && Math.random() < dt * 60) dust.emit(ox, oy, oz, [(Math.random() - 0.5) * 2, 0.5, 2.5 + Math.random() * 2], cTmp.set(Math.random() < 0.5 ? 0xc79a62 : 0xb8d4d4), 1.8, 0.8);
       }
       hose.count = pipes; floats.count = balls; hose.instanceMatrix.needsUpdate = floats.instanceMatrix.needsUpdate = true;
 
-      // caminhões: vêm vazios pela direita, na mão certa, encostam no recuo, carregam e seguem para a esquerda
-      for (const [u, m] of trucks) if (!S.hauls.includes(u)) { scene.remove(m.g); trucks.delete(u); }
-      const FAR = 280, trip = (/** @type {any} */ h) => (1 - h.t) * (TRUCKS.find((t) => t.id === h.k)?.trip || 10);
-      for (const h of S.hauls) if (!trucks.has(h)) { const z = h.k === 'trem' ? RAIL : LANE, m = { ...truckModel(h.k, loadMat), x: FAR + ticket * 26, z, from: 0, yaw: Math.PI, seq: h.st === 'go' ? 0 : ++ticket, end: FAR, fill: 0 }; trucks.set(h, m); m.g.scale.setScalar(1.25); scene.add(m.g); }
-      const place = (/** @type {any} */ h) => /** @type {NonNullable<ReturnType<typeof trucks.get>>} */ (trucks.get(h));
-      for (const h of S.hauls) { const m = place(h); if (h.st === 'go') m.seq = 0; }
-      for (const h of S.hauls.filter((x) => x.st !== 'go' && !place(x).seq)) place(h).seq = ++ticket;
-      // quem saiu devagar termina de sumir na estrada antes de reaparecer voltando
-      const away = (/** @type {any} */ h) => h.st === 'go' && (h.t < 0.5 || (h.t < 0.62 && place(h).fill === 1 && place(h).x > -150 && place(h).x < place(h).from + 1));
-      const coming = S.hauls.filter((h) => h.st !== 'go').sort((a, b) => place(a).seq - place(b).seq).concat(S.hauls.filter((h) => h.st === 'go' && !away(h)).sort((a, b) => trip(a) - trip(b)));
-      const leaving = S.hauls.filter((h) => h.k !== 'trem' && away(h)).sort((a, b) => place(a).x - place(b).x);
-      const slot = [CLEAN.x - 3, CLEAN.x - 5];
-      for (const h of coming) { const i = Number(h.k === 'trem'), m = place(h), L = BODYL[h.k]; let want = slot[i] + (i ? 0 : L[0] - 3);
-        for (const g of leaving) if (i === 0 && g !== h) { const o = place(g); if (o.x < m.x && o.z < LANE + 1) want = Math.max(want, o.x + BODYL[g.k][1] + L[0] + 3); } // espera o da frente desencostar
-        slot[i] = want + L[1] + GAP; m.end = m.end > want + 60 && h.st === 'go' ? want : m.end + (want - m.end) * Math.min(1, dt * 3); }
-      let ahead = -1e9, loading = 0, railing = false;
-      for (const h of [...leaving, ...S.hauls.filter((x) => !leaving.includes(x))]) {
-        const train = h.k === 'trem', m = place(h), was = m.x, wasZ = m.z, out = away(h);
-        if (out) { m.x = h.t < 0.5 ? Math.min(was, m.from - (h.t * 2) ** 2.4 * FAR) : was - 110 * dt; if (!train) { m.x = Math.min(was, Math.max(m.x, ahead + BODYL[h.k][0] + 2.5)); ahead = m.x + BODYL[h.k][1]; } m.fill = 1; m.end = 1e3; } else if (h.st === 'go') { m.x = m.end + (2 - h.t * 2) ** 2.4 * FAR; m.fill = 0; } else { m.x = Math.min(m.x, m.x + (m.end - m.x) * Math.min(1, dt * 3)); m.from = m.x; }
-        const fresh = Math.abs(m.x - was) > 60;
-        if (!train) {
-          if (out) m.z = BAY + (EXIT - BAY) * smooth((m.from - m.x) / 24);
-          else if (h.st === 'go') m.z = BAY + (LANE - BAY) * smooth((m.x - m.end - 1) / 24);
-          else m.z += Math.max(-1, Math.min(1, (BAY - m.z) * 4)) * Math.min(Math.abs(BAY - m.z), Math.abs(m.x - was) * 0.4);
-        }
-        const dx = m.x - was, dz = m.z - wasZ, step = Math.hypot(dx, dz);
-        if (fresh) m.yaw = Math.PI; else if (step > 0.004) { const t = Math.atan2(-dz, dx); m.yaw += Math.atan2(Math.sin(t - m.yaw), Math.cos(t - m.yaw)) * Math.min(1, step * 0.6); }
-        if (!fresh) for (const w of m.wheels) w.rotation.z -= step / (w.position.y * 1.25);
-        const ready = h.st === 'load' && m.x - m.end < 4;
-        if (h.st === 'wait') m.fill = 0; else if (ready) m.fill = Math.max(m.fill, h.t);
-        m.g.position.set(m.x, GROUND + (h.stuck > 0 ? -0.3 : train ? 0.45 : 0.1), m.z);
-        m.g.rotation.set(0, m.yaw, h.stuck > 0 ? 0.1 : 0);
-        m.sand.visible = m.fill > 0.02; m.sand.scale.y = Math.max(0.05, m.fill);
-        if (ready) {
-          const drop = m.x + (train ? 6 : h.k === 'kombi' ? 1.4 : 4);
-          if (train) railing = true; else loading = Math.max(loading, drop);
-          if (Math.random() < dt * 40) dust.emit(drop, GROUND + 7, m.z, [(Math.random() - 0.5) * 0.6, -5, (Math.random() - 0.5) * 0.6], cTmp.set(0xe8cc98), 0.9, 0.6);
-        }
-        if (h.st === 'go' && !train && step > 0.05 && Math.abs(m.x) < 110 && Math.random() < dt * 12) dust.emit(m.x + 6, GROUND + 0.4, m.z, [2, 1, Math.random() - 0.5], cTmp.set(0xc9a878), 2.2, 1.4);
+      // caminhões e trens: o movimento é do traffic.js; aqui só se desenha
+      road.step(dt, S.hauls, S.raw + S.clean > 0.3 || S.rate.sell > 0);
+      for (const [h, m] of trucks) if (!road.cars.has(h)) { scene.remove(m.g); trucks.delete(h); }
+      let loading = 0;
+      for (const [h, c] of road.cars) {
+        let m = trucks.get(h); const train = c.k === 'trem', p = pose(c);
+        if (!m) { m = truckModel(c.k, loadMat); trucks.set(h, m); m.g.scale.setScalar(1.25); scene.add(m.g); }
+        for (const w of m.wheels) w.rotation.z -= (c.v * dt) / (w.position.y * 1.25);
+        m.g.position.set(p.x, GROUND + (c.stuck ? -0.3 : train ? 0.45 : 0.1), p.z); m.g.rotation.set(0, p.yaw, c.stuck ? 0.1 : 0);
+        if (train) m.sand.children.forEach((w, i) => { const k = Math.max(0, Math.min(1, (GATE + 4 - (c.x - (5 - i * 9) * 1.25)) / 8)); w.visible = c.fill > 0 && k > 0.03; w.scale.y = Math.max(0.05, k); }); // vagão por vagão
+        else { m.sand.visible = c.fill > 0.02; m.sand.scale.y = Math.max(0.05, c.fill); }
+        m.g.visible = Math.abs(p.x) < 290;
+        if (c.filling) { loading = Math.max(loading, p.z + 1); if (Math.random() < dt * 40) dust.emit(GATE, GROUND + 7.2, p.z, [(Math.random() - 0.5) * 0.6, -5, (Math.random() - 0.5) * 0.6], cTmp.set(0xe8cc98), 0.9, 0.6); }
+        if (!train && c.v > 5 && Math.abs(p.x) < 130 && Math.random() < dt * 7) dust.emit(p.x + 6, GROUND + 0.4, p.z, [2, 1, Math.random() - 0.5], cTmp.set(0xc9a878), 2.2, 1.4);
       }
       const rawTop = GROUND + 1.6 + 5.6 * size(S.raw);
-      line.draw(dt, { level: S.T.level, hAt, top: rawTop, cleanTop: GROUND + 1 + 4 * size(S.clean), over: S.over, train: count(S, 'trem') > 0, loading, railing, dry });
+      line.draw(dt, { level: S.T.level, hAt, top: rawTop, cleanTop: GROUND + 1 + 4 * size(S.clean), over: S.over, train: count(S, 'trem') > 0, loading, dry });
       if (line.spill > 0.05 && !S.over && Math.random() < dt * 30) dust.emit(RAW.x, rawTop + 0.8, RAW.z, [-1 + Math.random(), -1.5, Math.random() - 0.5], cTmp.set(0xc79a62), 1, 0.7);
       for (const [id, p] of pops) { p.t += dt; p.s.position.y = 6 + p.t * 5; p.s.material.opacity = Math.min(1, 3 - p.t); if (p.t > 3) { scene.remove(p.s); p.s.material.map?.dispose(); p.s.material.dispose(); pops.delete(id); } }
       dust.update(dt);
@@ -430,7 +428,7 @@ export function createScene(canvas, opt = {}) {
       if (m) {
         chase.yaw += Math.atan2(Math.sin(m.yaw - chase.yaw), Math.cos(m.yaw - chase.yaw)) * Math.min(1, dt * 1.6);
         const b = BODY[chase.on.k].size, far = (W < H ? 15 : 10) + b * 3, s = Math.sin(chase.yaw), c = Math.cos(chase.yaw), p = m.g.position;
-        v1.set(p.x - s * far, p.y + 5 + b * 1.9, p.z - c * far); { const r = Math.hypot(v1.x, v1.z), l = v1.z > 38 ? 57 : 67; if (r > l) { v1.x *= l / r; v1.z *= l / r; v1.y += (r - l) * 0.5; } } v1.y = Math.max(v1.y, (Math.hypot(v1.x, v1.z) < RADIUS ? hAt(v1.x, v1.z) : around(spot, v1.x, v1.z)) + 2.5);
+        v1.set(p.x - s * far, p.y + 5 + b * 1.9, p.z - c * far); { const r = Math.hypot(v1.x, v1.z), l = v1.z > 50 ? RADIUS + 2 : RADIUS + 14; if (r > l) { v1.x *= l / r; v1.z *= l / r; v1.y += (r - l) * 0.5; } } v1.y = Math.max(v1.y, (Math.hypot(v1.x, v1.z) < RADIUS ? hAt(v1.x, v1.z) : around(spot, v1.x, v1.z)) + 2.5);
         // nada de areia entre a câmera e a máquina
         for (let i = 1; i < 6; i++) { const t = i / 6, x = v1.x + (p.x - v1.x) * t, z = v1.z + (p.z - v1.z) * t; if (Math.hypot(x, z) < RADIUS) v1.y = Math.max(v1.y, (hAt(x, z) + 1.2 - (p.y + 2) * t) / (1 - t)); }
         v1.y = Math.min(v1.y, p.y + 14 + b * 3);
@@ -440,9 +438,9 @@ export function createScene(canvas, opt = {}) {
       cam.position.copy(eye); cam.lookAt(aim); if (dome) dome.position.copy(eye);
       drops.material.uniforms.at.value.copy(aim); drops.material.uniforms.box.value = Math.max(30, eye.distanceTo(aim) * 0.7);
       // sombra só onde a câmera olha, para ficar nítida de perto
-      const SH = Math.round((28 + (Math.min(88, view.dist * 0.52) - 28) * (1 - k)) / 6) * 6;
-      if (SH !== mark) { mark = SH; Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 320 }); sun.shadow.camera.updateProjectionMatrix(); }
-      const cs = SH / 20; sun.target.position.set(Math.round(aim.x / cs) * cs, 0, Math.round(aim.z / cs) * cs); sun.position.copy(sun.target.position).addScaledVector(sunDir, 160);
+      const SH = Math.round((28 + (Math.min(125, view.dist * 0.5) - 28) * (1 - k)) / 6) * 6;
+      if (SH !== mark) { mark = SH; Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 460 }); sun.shadow.camera.updateProjectionMatrix(); }
+      const cs = SH / 20; sun.target.position.set(Math.round(aim.x / cs) * cs, 0, Math.round(aim.z / cs) * cs); sun.position.copy(sun.target.position).addScaledVector(sunDir, 230);
       if (q === 2) post.render(scene, cam); else renderer.render(scene, cam);
     },
   };

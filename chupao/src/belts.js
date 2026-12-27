@@ -7,12 +7,12 @@ import { M } from './models.js';
 import { kit } from '../../tempestade/src/models.js';
 
 const SEG = 2.5, NORTH = -RADIUS, INNER = Math.round((BELT.exit - NORTH) / SEG), OUTER = 7, TRUNK = INNER + OUTER; // gomos
-const MAX = 620, FLY = 90;
+const MAX = 1100, FLY = 90;
 const ease = (/** @type {number} */ t) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
 
 /**
  * @param {THREE.Scene} scene @param {THREE.Material} sandMat
- * @param {{ clean: { x: number, z: number }, bay: number, rail: number }} at
+ * @param {{ clean: { x: number, z: number }, bays: number[], rail: number }} at
  */
 export function belts(scene, sandMat, at) {
   const K = kit().box(0x2b2926, 0, 0, 0, 1.3, 0.1, 1.02);
@@ -24,7 +24,7 @@ export function belts(scene, sandMat, at) {
   const o = new THREE.Object3D(), trunk = new Float32Array(TRUNK), px = new Float32Array(TRUNK + 1), py = new Float32Array(TRUNK + 1), pz = new Float32Array(TRUNK + 1);
   /** esteira de cada máquina @type {Map<any, { cells: Float32Array, k: number }>} */
   const feeders = new Map();
-  const load = new Float32Array(32), rail = new Float32Array(14);
+  const LEN = Math.ceil((at.rail - at.clean.z) / SEG), load = new Float32Array(LEN), mids = at.bays.map((z) => z - 3.05).concat(at.bays[at.bays.length - 1] + 3.05);
   /** @type {{ x: number, y: number, z: number, tz: number, t: number, a: number }[]} */
   const air = [];
   let phase = 0, tail = RADIUS, nf = 0, nl = 0, ns = 0, spill = 0;
@@ -45,12 +45,12 @@ export function belts(scene, sandMat, at) {
   return {
     /** Pá de areia jogada do ponto cavado para a esteira principal. @param {number} x @param {number} y @param {number} z */
     toss(x, y, z) { if (air.length < FLY) air.push({ x: x + Math.random() - 0.5, y, z: z + Math.random() - 0.5, tz: z, t: 0, a: Math.random() * 6 }); },
-    clear() { trunk.fill(0); load.fill(0); rail.fill(0); feeders.clear(); air.length = 0; tail = RADIUS; },
+    clear() { trunk.fill(0); load.fill(0); feeders.clear(); air.length = 0; tail = RADIUS; },
     /**
-     * @param {number} dt @param {{ level: number, hAt: (x: number, z: number) => number, top: number, cleanTop: number, over: boolean, train: boolean, loading: number, railing: boolean,
+     * @param {number} dt @param {{ level: number, hAt: (x: number, z: number) => number, top: number, cleanTop: number, over: boolean, train: boolean, loading: number,
      *   dry: { u: any, x: number, z: number, y: number, w: number, on: boolean, feed: number }[] }} s
      * dry: x, z, y é onde a máquina despeja; on: posto montado; feed: areia saindo agora
-     * loading: até que x a esteira de carga leva areia (0 = parada)
+     * loading: até que z a esteira de carga leva areia (0 = parada)
      */
     draw(dt, s) {
       nf = nl = ns = 0;
@@ -65,13 +65,13 @@ export function belts(scene, sandMat, at) {
         phase -= 1;
         spill = push(trunk, 0);
         for (const d of s.dry) { const f = feeders.get(d.u); if (!f) continue; const v = push(f.cells, d.feed), j = Math.max(0, Math.min(TRUNK - 1, Math.floor((d.z - NORTH) / SEG))); trunk[j] = Math.min(2, trunk[j] + v); }
-        push(load, s.loading ? 1 : 0); push(rail, s.railing ? 1.6 : 0);
+        push(load, s.loading ? 1.5 : 0);
       }
       if (phase >= 1) phase %= 1;
       // linha principal: acompanha a areia (ou boia na água) e sobe até o alto do monte
-      for (let i = 0; i <= INNER; i++) { px[i] = 0; pz[i] = NORTH + i * SEG; py[i] = Math.hypot(0, pz[i]) < RADIUS ? Math.max(s.hAt(0, pz[i]), s.level) + 1 : GROUND + 1.2; }
+      for (let i = 0; i <= INNER; i++) { px[i] = 0; pz[i] = NORTH + i * SEG; py[i] = Math.hypot(0, pz[i]) < RADIUS ? Math.max(s.hAt(0, pz[i]), s.level) + 1 : GROUND + 2.7; }
       for (let n = 0; n < 5; n++) for (let i = 1; i < INNER; i++) py[i] = Math.max(py[i], (py[i - 1] + py[i + 1]) / 2 - 0.12); // sem quinas para dentro
-      for (let i = 1; i <= OUTER; i++) { const t = i / OUTER, k = INNER + i; px[k] = BELT.pile.x * t; pz[k] = BELT.exit + (BELT.pile.z - BELT.exit) * t; py[k] = GROUND + 1.2 + (s.top - GROUND) * ease(t); }
+      for (let i = 1; i <= OUTER; i++) { const t = i / OUTER, k = INNER + i; px[k] = BELT.pile.x * t; pz[k] = BELT.exit + (BELT.pile.z - BELT.exit) * t; py[k] = GROUND + 2.7 + Math.max(0, s.top - GROUND - 1.2) * ease(t); }
       if (!s.over) for (let i = 0; i < TRUNK; i++) if (pz[i] >= tail || i >= INNER) piece(px[i], py[i], pz[i], px[i + 1], py[i + 1], pz[i + 1], 1.25, trunk[i], i % 2 ? -99 : i >= INNER ? GROUND : Math.max(s.hAt(0, pz[i]), s.level - 1.5));
       // uma esteira menor de cada posto até a principal
       for (const u of feeders.keys()) if (!s.dry.some((d) => d.u === u)) feeders.delete(u);
@@ -90,12 +90,13 @@ export function belts(scene, sandMat, at) {
           ax = bx; ay = by;
         }
       }
-      // carga dos caminhões e do trem: sai do monte limpo e passa por cima da fila
-      const c = at.clean, y = GROUND + 7.4;
+      // carga: uma esteira só sai do monte limpo e cruza por cima de todas as faixas (e da linha do trem)
+      const c = at.clean, y = GROUND + 7.6, end = s.train ? at.rail : at.bays[at.bays.length - 1], up = at.bays[0] - 3.5 - c.z;
+      const high = (/** @type {number} */ d) => s.cleanTop + (y - s.cleanTop) * ease(d / up);
       if (!s.over) {
-        for (let i = 0; i < 4; i++) { const t = i / 4, t2 = (i + 1) / 4; piece(c.x - 5, s.cleanTop + (y - s.cleanTop) * t, c.z + (at.bay - c.z) * t, c.x - 5, s.cleanTop + (y - s.cleanTop) * t2, c.z + (at.bay - c.z) * t2, 1.1, load[i], -99); }
-        for (let i = 0; i < 28; i++) { const x = c.x - 5 + i * SEG; piece(x, y, at.bay, x + SEG, y, at.bay, 1.1, x < s.loading ? load[i + 4] : 0, -99); if (i % 4 === 2 && nl < MAX) { o.rotation.set(0, 0, 0); o.position.set(x, y, at.bay - 3); o.scale.set(0.3, 7.4, 0.3); o.updateMatrix(); legs.setMatrixAt(nl++, o.matrix); o.position.set(x, y - 0.1, at.bay - 1.5); o.scale.set(0.25, 0.25, 3.2); o.updateMatrix(); legs.setMatrixAt(nl++, o.matrix); } }
-        if (s.train) for (let i = 0; i < 6; i++) { const d = (at.rail - at.bay) / 6; piece(c.x - 5, y + 0.3, at.bay + i * d, c.x - 5, y + 0.3, at.bay + (i + 1) * d, 1.2, rail[i], i === 3 ? -99 : -99); }
+        for (let i = 0; i < LEN && c.z + i * SEG < end; i++) { const z = c.z + i * SEG; piece(c.x, high(i * SEG), z, c.x, high((i + 1) * SEG), z + SEG, 1.3, z < s.loading ? load[i] : 0, -99); }
+        o.rotation.set(0, 0, 0);
+        for (const z of s.train ? mids.concat(at.rail - 3.6, at.rail + 3.6) : mids) for (const x of [-1.6, 1.6]) if (nl < MAX) { o.position.set(c.x + x, y - 0.1, z); o.scale.set(0.3, 7.5, 0.3); o.updateMatrix(); legs.setMatrixAt(nl++, o.matrix); }
       }
       // areia no ar, da pá até a esteira
       let n = 0;
