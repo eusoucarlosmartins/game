@@ -138,3 +138,4 @@ td.bad { color: #ff7a66; } td.ok { color: #c8f31d; }
 #prize { font: 800 26px/1.15 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #ffd54a; margin: 6px 0; }
 #next.soon { background: #8a5a00; border-color: #ffd23f; } #next.soon small { color: #fff; }
 #hud::before { content: ''; position: absolute; inset: 0 0 auto; height: 110px; background: linear-gradient(rgb(11 13 20 / 0.72), transparent); pointer-events: none; z-index: -1; }
+.big.go { background: #c8f31d; color: #0b0d14; margin-top: 16px; } .big.go small { display: block; margin-top: 3px; font: 600 13px Inter, system-ui, sans-serif; }

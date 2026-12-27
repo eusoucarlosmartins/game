@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as K from '../src/campaign.js';
+import { STAGES, resume, cleanSave, blocked } from '../src/campaign.js';
 import { CARS } from '../src/cars.js';
 import { CIRCUITS, buildCircuit } from '../src/track.js';
 import { course, driver, newRace, step, total } from '../src/sim.js';
@@ -107,5 +108,30 @@ describe('campanha: progresso', () => {
     const S = K.cleanSave({ coins: -5, cars: ['cup', '<img>'], car: 'stock', up: { cup: { motor: 99, freio: 'a' } }, stars: { c1f1: 7, zzz: 3 } });
     expect(S).toEqual({ coins: 0, cars: ['kwid', 'cup'], car: 'kwid', up: { cup: { motor: 3, freio: 0, pneu: 0 } }, stars: { c1f1: 3 } });
     expect(K.cleanSave(JSON.parse(JSON.stringify(S)))).toEqual(S);
+  });
+});
+
+describe('continuar de onde parou', () => {
+  const pass = (S, n, stars = 3) => { for (const s of STAGES.slice(0, n)) S.stars[s.id] = stars; return S; };
+  it('jogo novo começa na fase 1; depois, na primeira não passada', () => {
+    expect(resume(cleanSave({}))).toMatchObject({ kind: 'start', stage: STAGES[0] });
+    expect(resume(pass(cleanSave({}), 3))).toMatchObject({ kind: 'continue', stage: STAGES[3] });
+  });
+  it('em qualquer ponto e com qualquer garagem, oferece uma fase que dá para correr', () => {
+    for (let n = 0; n <= STAGES.length; n++) for (const c of CARS) {
+      const S = pass(cleanSave({}), n, 1);
+      S.cars = [...new Set([...S.cars, c.id])];
+      const r = resume(S);
+      expect(r.car, `${n} ${c.id}`).toBeTruthy();
+      expect(blocked({ ...S, car: r.car }, r.stage)).toBe('');
+      expect(r.kind === 'earn').toBe(r.need.length > 0);
+    }
+  });
+  it('tudo passado: procura as 3 estrelas e, no fim, repete a última', () => {
+    const S = pass(cleanSave({}), STAGES.length);
+    S.cars = CARS.map((c) => c.id);
+    expect(resume(S).kind).toBe('again');
+    S.stars[STAGES[7].id] = 1;
+    expect(resume(S)).toMatchObject({ kind: 'stars', stage: STAGES[7] });
   });
 });

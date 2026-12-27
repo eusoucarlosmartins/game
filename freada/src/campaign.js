@@ -110,6 +110,28 @@ export function blocked(S, st) {
   return `Carros aceitos: ${names}.`;
 }
 
+/** Carro da garagem para correr a fase: o escolhido, se for aceito, ou o mais forte que for. '' se não tem nenhum. @param {Save} S @param {Stage} st */
+export function carFor(S, st) {
+  const ok = CHAPTERS[st.chapter].allowed;
+  if (ok.includes(S.car)) return S.car;
+  return S.cars.filter((id) => ok.includes(id)).sort((a, b) => tunedCar(S, b).cv - tunedCar(S, a).cv)[0] || '';
+}
+
+/**
+ * De onde continuar a campanha: a primeira fase aberta ainda não passada; com
+ * todas passadas, a primeira sem 3 estrelas. Se falta carro para ela, diz quais
+ * servem (need) e oferece a fase que mais rende moedas com os carros de agora.
+ * @param {Save} S @returns {{ stage: Stage, car: string, kind: 'start' | 'continue' | 'stars' | 'again' | 'earn', need: string[], wanted: Stage }}
+ */
+export function resume(S) {
+  const open = STAGES.filter((s) => chapterOpen(S, s.chapter)), any = open.some((s) => S.stars[s.id]);
+  const left = open.find((s) => !S.stars[s.id]), better = open.find((s) => S.stars[s.id] < 3);
+  const wanted = left || better || open[open.length - 1], car = carFor(S, wanted);
+  if (car) return { stage: wanted, car, kind: left ? (any ? 'continue' : 'start') : better ? 'stars' : 'again', need: [], wanted };
+  const stage = open.filter((s) => carFor(S, s)).sort((a, b) => b.prize - a.prize)[0];
+  return { stage, car: carFor(S, stage), kind: 'earn', need: CHAPTERS[wanted.chapter].allowed, wanted };
+}
+
 /** Próxima fase a jogar: a primeira aberta depois desta. @param {Save} S @param {Stage} st */
 export const nextStage = (S, st) => STAGES.slice(STAGES.indexOf(st) + 1).find((s) => chapterOpen(S, s.chapter)) || null;
 

@@ -8,7 +8,7 @@ import { createSound } from './sound.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
 import { hostRoom, joinRoom } from '../../futebol/src/net.js';
 import { PREFIX, SEND_EVERY, cleanName, startMsg, readStart, posMsg, readPos, readDone, pedalForce } from './online.js';
-import { CHAPTERS, STAGES, PRICE, PARTS, MAX_LEVEL, cleanSave, tunedCar, rivalCar, rivalSkills, dragLevel, upgradeCost, chapterOpen, blocked, nextStage, starsFor, award, buyCar, buyUpgrade } from './campaign.js';
+import { CHAPTERS, STAGES, PRICE, PARTS, MAX_LEVEL, cleanSave, tunedCar, rivalCar, rivalSkills, dragLevel, upgradeCost, chapterOpen, blocked, carFor, resume, nextStage, starsFor, award, buyCar, buyUpgrade } from './campaign.js';
 import { newDrag, stepDrag, QUARTER, LAUNCH, SHIFT_ZONE } from './drag.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -76,7 +76,7 @@ function menu() {
   $('circuitOpts').hidden = drag;
   $('helpBox').hidden = drag;
   $('freeOpts').hidden = camp;
-  $('campaign').hidden = !camp;
+  $('campaign').hidden = $('resume').hidden = !camp;
   if (camp) campaignView();
   const card = (/** @type {any} */ c) => `<i style="background:#${c.color.toString(16).padStart(6, '0')}"></i>${c.name}<small>${c.cv} cv</small>`;
   chooser('cars', CARS.filter((c) => !c.race), 'car', card);
@@ -516,7 +516,30 @@ function startStage(st) {
 /** @param {string} text */
 function say(text) { note = text; menu(); $('campNote').scrollIntoView({ block: 'center' }); }
 
+/** Corre a fase; se o carro escolhido não serve nela, pega na garagem um que sirva. @param {import('./campaign.js').Stage} st */
+function race(st) {
+  const car = carFor(save, st);
+  if (car && car !== save.car) { save.car = car; keep(); }
+  startStage(st);
+}
+
+/** O botão grande no topo da campanha: começar ou continuar de onde parou. */
+function resumeView() {
+  const r = resume(save), st = r.stage, done = STAGES.filter((s) => save.stars[s.id]).length;
+  const b = el('button', 'big go', { start: 'COMEÇAR CAMPANHA ▶', continue: 'CONTINUAR ▶', stars: 'BUSCAR 3 ESTRELAS ▶', again: 'CORRER DE NOVO ▶', earn: 'GANHAR MOEDAS ▶' }[r.kind]);
+  const where = st.mode === 'arrancada' ? '' : ` · ${CIRCUITS.find((t) => t.id === st.track)?.name}`;
+  b.append(el('small', '', `Capítulo ${st.chapter + 1}, fase ${st.n + 1}: ${st.name}${where}`), el('small', '', `com ${carById(r.car).name}`));
+  b.onclick = () => race(st);
+  const kids = [b, el('p', 'info', `${done} de ${STAGES.length} fases passadas. O progresso fica salvo sozinho ao fim de cada corrida.`)];
+  if (r.need.length) {
+    const [id, price] = r.need.map((c) => /** @type {[string, number]} */ ([c, PRICE[c]])).sort((x, y) => x[1] - y[1])[0], miss = price - save.coins;
+    kids.unshift(el('p', 'info', `A próxima é a fase ${r.wanted.n + 1} do capítulo ${r.wanted.chapter + 1}, que pede outro carro. O mais barato é o ${carById(id).name}, por ${price.toLocaleString('pt-BR')} moedas: ${miss > 0 ? `faltam ${miss.toLocaleString('pt-BR')}` : 'você já pode comprar na Garagem, aqui embaixo'}.`));
+  }
+  $('resume').replaceChildren(...kids);
+}
+
 function campaignView() {
+  resumeView();
   const box = $('campaign'), kids = [el('p', 'coins', coins(save.coins))];
   const msg = el('p', 'info', note); msg.id = 'campNote'; msg.setAttribute('role', 'status');
   note = '';
@@ -547,7 +570,7 @@ function campaignView() {
     parts.append(b);
   }
   kids.push(parts);
-  const next = STAGES.find((s) => !save.stars[s.id] && chapterOpen(save, s.chapter));
+  const next = resume(save).wanted;
   CHAPTERS.forEach((c, i) => {
     const open = chapterOpen(save, i);
     kids.push(el('h2', '', `${open ? c.emoji : '🔒'} ${i + 1}. ${c.name}`));
@@ -604,7 +627,7 @@ function stageResult(place, behind = 0) {
     + (opened ? ` · abriu o capítulo ${st.chapter + 2}: ${CHAPTERS[st.chapter + 1].name}!` : '')
     + (all ? ' · 🏆 Campanha completa! Parabéns!' : '');
   const n = nextStage(save, st);
-  if (stars && n && !blocked(save, n)) { $('nextStage').hidden = false; $('nextStage').onclick = () => startStage(n); }
+  if (stars && n && carFor(save, n)) { $('nextStage').hidden = false; $('nextStage').onclick = () => race(n); }
 }
 
 // ---------------- Online: sala com código e senha ----------------
