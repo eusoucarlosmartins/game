@@ -2,7 +2,7 @@
 // como transformação; textos flutuantes e avisos são desenhados em pixels de tela
 // para ficarem nítidos em qualquer zoom.
 import { highland, isSC } from './sc.js';
-import { roadHalf } from './roads.js';
+import { roadHalf, ringOf } from './roads.js';
 import { RIG } from './lots.js';
 import { COLS, ROWS, ZONE_PALETTE } from './config.js';
 import { game, mulberry32 } from './state.js';
@@ -292,16 +292,17 @@ function drawJunctions(c) {
   for (const n of game.nodes.values()) {
     const x = n.x + 0.5, y = n.y + 0.5;
     if (n.type === 'roundabout') {
+      const g = ringOf(n.x, n.y);
       c.fillStyle = t.casing;
-      c.beginPath(); c.arc(x, y, 0.62, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x, y, g.r + 0.03, 0, Math.PI * 2); c.fill();
       c.fillStyle = t.road;
-      c.beginPath(); c.arc(x, y, 0.58, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x, y, g.r, 0, Math.PI * 2); c.fill();
       c.fillStyle = '#86b86a';
-      c.beginPath(); c.arc(x, y, 0.2, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x, y, 0.2 * g.island, 0, Math.PI * 2); c.fill();
       c.strokeStyle = t.dash;
       c.lineWidth = 0.03;
       c.setLineDash([0.08, 0.08]);
-      c.beginPath(); c.arc(x, y, 0.4, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(x, y, g.lanes.length > 1 ? (g.lanes[0] + g.lanes[1]) / 2 : g.r - 0.04, 0, Math.PI * 2); c.stroke();
       c.setLineDash([]);
     } else if (n.type === 'light') {
       const ns = n.phase === 'NS';

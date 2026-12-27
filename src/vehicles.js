@@ -5,7 +5,7 @@
 import { VEHICLE, TRUCK_LOAD, BUS_REACH, ZONE_PALETTE } from './config.js';
 import { game, emit, random } from './state.js';
 import { center, cellAt, cellKey } from './grid.js';
-import { edgeBetween, laneShift } from './roads.js';
+import { edgeBetween, laneShift, ringOf } from './roads.js';
 import { cachedPath, findPath, onNetwork, pathLength } from './pathfind.js';
 import { grantXp } from './zones.js';
 import { techMod, addRp, BASE } from './tech.js';
@@ -101,6 +101,27 @@ function blockedAhead(v, angle, gap, lanes, merge) {
   return false;
 }
 
+const TAU = Math.PI * 2;
+/**
+ * Volta na rotatória, sempre pela direita (anti-horária): onde entrar, quanto rodar e onde sair.
+ * @param {Cell} t centro @param {number} raw direção de chegada @param {number} out direção de saída @param {number} shift faixa na chegada @param {number} next faixa na saída
+ */
+function ringPlan(t, raw, out, shift, next) {
+  const { lanes } = ringOf(t.x, t.y), r = lanes.length > 1 && shift !== 0.105 ? lanes[1] : lanes[0];
+  const turn = (((raw + Math.PI - out) % TAU) + TAU) % TAU || TAU; // de um braço ao outro
+  const start = raw + Math.PI - Math.asin(Math.min(0.9, shift / r)), sweep = Math.max(0, turn - Math.asin(Math.min(0.9, shift / r)) - Math.asin(Math.min(0.9, next / r)));
+  return { r, start, sweep };
+}
+/** Vem alguém rodando que chegaria junto nesta entrada? @param {any} v @param {Cell} t @param {number} start */
+function ringBusy(v, t, start) {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const o of buckets.get(cellKey(t.x + dx, t.y + dy)) || []) {
+    if (o === v || o.own || !o.ring || o.ring.x !== t.x || o.ring.y !== t.y) continue;
+    const back = (((o.ring.at - start) % TAU) + TAU) % TAU; // quanto falta para ele passar aqui
+    if (back < 1.05 || back > TAU - 0.45) return true;
+  }
+  return false;
+}
+
 /**
  * Avança o veículo pela rota. Devolve true quando chegou ao fim dela.
  * @param {any} v @param {number} dt @param {() => Cell} goal destino, para recalcular se travar
@@ -129,22 +150,31 @@ function drive(v, dt, goal) {
     const bend = Math.atan2(after.y - t.y, after.x - t.x) - raw, sin = Math.sin(bend);
     if (Math.abs(sin) > 0.3) cut = Math.max(-0.4, Math.min(0.4, (shift * Math.cos(bend) - next) / sin));
   }
-  const tx = tc.x - Math.sin(raw) * shift + Math.cos(raw) * cut;
-  const ty = tc.y + Math.cos(raw) * shift + Math.sin(raw) * cut;
+  let tx = tc.x - Math.sin(raw) * shift + Math.cos(raw) * cut;
+  let ty = tc.y + Math.cos(raw) * shift + Math.sin(raw) * cut;
+  const node = game.nodes.get(cellKey(t.x, t.y));
+  const ring = node && node.type === 'roundabout' && from && after && edge && Math.abs(after.x - t.x) <= 1 && Math.abs(after.y - t.y) <= 1 ? ringPlan(t, raw, Math.atan2(after.y - t.y, after.x - t.x), shift, next) : null;
+  if (v.ring && (!ring || v.ring.x !== t.x || v.ring.y !== t.y)) v.ring = null; // a rota mudou
+  if (ring && !v.ring) { tx = tc.x + Math.cos(ring.start) * ring.r; ty = tc.y + Math.sin(ring.start) * ring.r; }
   const dx = tx - v.x, dy = ty - v.y;
   const dist = Math.hypot(dx, dy);
-  if (dist < Math.max(0.14, v.speed * dt)) {
+  if (!v.ring && dist < Math.max(ring ? 0.05 : 0.14, v.speed * dt)) {
+    if (ring && ring.sweep > 0.05) {
+      if (v.stuck < 1.8 && ringBusy(v, t, ring.start)) { v.speed = 0; v.stuck += dt; return false; } // dá a preferência a quem já está rodando
+      v.x = tx; v.y = ty; v.ring = { x: t.x, y: t.y, at: ring.start, left: ring.sweep, r: ring.r };
+      return false;
+    }
     v.x = tx;
     v.y = ty;
     if (edge) edge.flow = (edge.flow || 0) + 1; // movimento da rua (mapa de calor)
     v.i++;
     return v.i >= v.path.length;
   }
-  const want = Math.atan2(dy, dx);
+  const want = v.ring ? v.ring.at - Math.PI / 2 : Math.atan2(dy, dx);
   let diff = want - v.angle;
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
-  v.angle += diff * Math.min(1, dt * p.turn);
+  v.angle += diff * Math.min(1, dt * p.turn * (v.ring ? 2 : 1));
 
   let target = p.maxSpeed * (1 + techMod(v.kind === 'car' ? 'carSpeed' : v.kind === 'truck' ? 'truckSpeed' : 'busSpeed')) * speedFactor();
   if (express) target *= 1.85;
@@ -153,8 +183,7 @@ function drive(v, dt, goal) {
   if (edge && edge.blocked) target = 0; // rua fechada: espera ou recalcula a rota
   else if (edge && edge.flooded) target *= 0.3; // quem já estava na rua alagada atravessa devagar
 
-  const node = game.nodes.get(cellKey(t.x, t.y));
-  if (dist < 0.85) {
+  if (dist < 0.85 || v.ring) {
     if (node && node.type === 'roundabout') target *= 0.94;
     else if (node && node.type === 'light') {
       const ns = Math.abs(Math.sin(want)) > 0.65;
@@ -170,8 +199,15 @@ function drive(v, dt, goal) {
   if (v.stuck < 1.8 && blockedAhead(v, want, edge && edge.isAvenue ? 0.09 : p.gap, wide, wide && next !== shift && dist < 0.6)) target = 0;
 
   v.speed = v.speed < target ? Math.min(target, v.speed + dt * p.accel) : Math.max(target, v.speed - dt * p.decel);
-  v.x += Math.cos(want) * v.speed * dt;
-  v.y += Math.sin(want) * v.speed * dt;
+  if (v.ring) {
+    const q = v.ring, da = Math.min(q.left, (v.speed * dt) / q.r);
+    q.at -= da; q.left -= da;
+    v.x = tc.x + Math.cos(q.at) * q.r; v.y = tc.y + Math.sin(q.at) * q.r;
+    if (q.left <= 1e-6) { v.ring = null; edge.flow = (edge.flow || 0) + 1; v.i++; return v.i >= v.path.length; }
+  } else {
+    v.x += Math.cos(want) * v.speed * dt;
+    v.y += Math.sin(want) * v.speed * dt;
+  }
 
   v.rerouteIn -= dt;
   if (v.speed < 0.3) {

@@ -482,3 +482,27 @@ export function laneShift(e, v) {
   if (squeezed(e)) return 0.155;
   return v.kind === 'car' && v.side ? 0.105 : 0.31;
 }
+
+/**
+ * Medidas da rotatória: raio do asfalto e das faixas. Com avenida chegando ela alarga
+ * e ganha duas faixas; colada num prédio, alarga menos e fica com uma.
+ * @param {number} x @param {number} y
+ */
+export function ringOf(x, y) {
+  let avenue = false;
+  for (const k of game.adj.get(cellKey(x, y)) || []) if (game.edges.get(k)?.isAvenue) avenue = true;
+  if (!avenue) return { r: 0.59, lanes: [0.405], island: 1 };
+  const tight = game.homes.some((h) => Math.abs(h.x - x) + Math.abs(h.y - y) === 1) || [...game.factories, ...game.shops].some((b) => Math.abs(b.x - x) <= 2 && Math.abs(b.y - y) <= 1);
+  return tight ? { r: 0.62, lanes: [0.43], island: 1.1 } : { r: 0.73, lanes: [0.375, 0.57], island: 1.15 };
+}
+
+/** Toque com a ferramenta Avenida na rotatória: alarga todas as ruas que chegam nela, até onde o estoque der. @param {number} x @param {number} y */
+export function widenRoundabout(x, y) {
+  if (game.nodes.get(cellKey(x, y))?.type !== 'roundabout') return false;
+  const legs = [...(game.adj.get(cellKey(x, y)) || [])].map((k) => game.edges.get(k)).filter((e) => e && !e.isAvenue);
+  if (!legs.length) { emit('toast', 'Esta rotatória já é de avenida.'); return true; }
+  let n = 0;
+  for (const e of legs) { if (!upgradeAvenue(/** @type {Edge} */ (e), false)) break; n++; }
+  if (n) emit('toast', n === legs.length ? 'Rotatória alargada: virou avenida!' : `Faltou avenida no estoque: ${n} de ${legs.length} ruas alargadas.`);
+  return true;
+}

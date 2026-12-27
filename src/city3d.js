@@ -8,7 +8,7 @@ import { cellKey, isWater } from './grid.js';
 import { cam, view, focal, pitch, freeCenter } from './camera.js';
 import { eventOn, incidentEdge } from './events.js';
 import { ui, trees, plantTrees, mapKey, occupiedCells, heatColor, smoke } from './render.js';
-import { roadHalf } from './roads.js';
+import { roadHalf, ringOf } from './roads.js';
 import { highland, isSC } from './sc.js';
 import { RIG } from './lots.js';
 import * as M from './city-models.js';
@@ -217,8 +217,9 @@ export function createCity(canvas, quality) {
       if (e.isBridge) for (const t of [0.15, 0.5, 0.85]) { const p = at(t, 0); if (wetness(p[0], p[2]) > 0.55) body.beam([p[0], p[1], p[2] - 0.05], [p[0], p[1], p[2] + 0.05], w * 0.7, -0.05, 0.6, 0x9a958a); }
       // pintura no asfalto: tracejada, dupla amarela nas avenidas, faixa de pedestre no cruzamento
       const na = /** @type {{ n: number }} */ (nodes.get(cellKey(e.a.x, e.a.y))).n, nb = /** @type {{ n: number }} */ (nodes.get(cellKey(e.b.x, e.b.y))).n, big = (/** @type {{ x: number, y: number }} */ c) => game.nodes.get(cellKey(c.x, c.y))?.type === 'roundabout';
+      const rim = (/** @type {{ x: number, y: number }} */ c) => ringOf(c.x, c.y).r + 0.03;
       const wa = /** @type {{ w: number }} */ (nodes.get(cellKey(e.a.x, e.a.y))).w, wb = /** @type {{ w: number }} */ (nodes.get(cellKey(e.b.x, e.b.y))).w;
-      const t0 = (big(e.a) ? 0.62 : na > 2 ? wa + 0.17 : 0) / len, t1 = 1 - (big(e.b) ? 0.62 : nb > 2 ? wb + 0.17 : 0) / len, dash = (off = 0) => { for (let t = 0.0625; t < 1; t += 0.25) if (t >= t0 && t + 0.125 <= t1) run(line, t, t + 0.125, 0.026, 0.012, WHITE, off); };
+      const t0 = (big(e.a) ? rim(e.a) : na > 2 ? wa + 0.17 : 0) / len, t1 = 1 - (big(e.b) ? rim(e.b) : nb > 2 ? wb + 0.17 : 0) / len, dash = (off = 0) => { for (let t = 0.0625; t < 1; t += 0.25) if (t >= t0 && t + 0.125 <= t1) run(line, t, t + 0.125, 0.026, 0.012, WHITE, off); };
       if (e.isAvenue && t1 > t0) {
         if (e.oneWay) dash(); else for (const s of [-0.018, 0.018]) run(line, t0, t1, 0.026, 0.008, 0xf2c230, s);
         for (const s of [-1, 1]) { run(line, t0, t1, 0.026, 0.008, WHITE, s * (w - 0.025)); if (w > 0.4) dash(s * 0.21); }
@@ -227,14 +228,15 @@ export function createCity(canvas, quality) {
       if (!ui.heatmap) for (const [n, r, c] of /** @type {[number, number, { x: number, y: number }][]} */ ([[na, wa + 0.03, e.a], [nb, len - wb - 0.13, e.b]])) if (n > 2 && !big(c) && !isWater(c.x, c.y) && r > 0 && r < len - 0.1) for (let k = -bars; k <= bars; k++) run(line, r / len, (r + 0.1) / len, 0.027, 0.024, WHITE, (k * (w - 0.05)) / bars);
       if (e.oneWay) for (const c of [0.38, 0.66]) { const d = e.oneWay, m = at(c, 0.028), ux = ((b.x - a.x) / len) * d, uz = ((b.y - a.y) / len) * d, tip = [m[0] + ux * 0.13, m[1], m[2] + uz * 0.13], l = [m[0] - ux * 0.06 + uz * 0.11, m[1], m[2] - uz * 0.06 - ux * 0.11], r = [m[0] - ux * 0.06 - uz * 0.11, m[1], m[2] - uz * 0.06 + ux * 0.11]; line.quad(tip, l, r, r, 0xfacc15); }
       // postes de luz
-      const s = (e.a.x + e.a.y) % 3; if (!e.isBridge && s === 0) { const nx = -(b.y - a.y) / len, nz = (b.x - a.x) / len, o = w + 0.1, x = (a.x + b.x) / 2 + nx * o, z = (a.y + b.y) / 2 + nz * o; if (![...game.factories, ...game.shops].some((q) => Math.abs(x - q.x - 0.5) < 1.6 && Math.abs(z - q.y - 0.5) < 0.62)) { lampList.push({ x, z, a: Math.atan2(nx, nz) }); pools.push({ x: x - nx * 0.15, z: z - nz * 0.15 }); } }
+      const s = (e.a.x + e.a.y) % 3; if (!e.isBridge && s === 0 && !big(e.a) && !big(e.b)) { const nx = -(b.y - a.y) / len, nz = (b.x - a.x) / len, o = w + 0.1, x = (a.x + b.x) / 2 + nx * o, z = (a.y + b.y) / 2 + nz * o; if (![...game.factories, ...game.shops].some((q) => Math.abs(x - q.x - 0.5) < 1.6 && Math.abs(z - q.y - 0.5) < 0.62)) { lampList.push({ x, z, a: Math.atan2(nx, nz) }); pools.push({ x: x - nx * 0.15, z: z - nz * 0.15 }); } }
     }
     for (const [k, n] of nodes) {
       kerb.wet = road.wet = line.wet = wetness(n.x, n.y) + wetness(n.x + 0.5, n.y) + wetness(n.x - 0.5, n.y) + wetness(n.x, n.y + 0.5) + wetness(n.x, n.y - 0.5) > 0;
-      const rb = game.nodes.get(k)?.type === 'roundabout', y = roadY(n.x, n.y);
-      kerb.disc(n.x, 0.016, n.y, rb ? 0.65 : n.w + 0.05, y > 0.05 ? 0xd8d4c8 : KERB, rb ? 28 : 16); road.disc(n.x, 0.019, n.y, rb ? 0.59 : n.w, ui.heatmap && n.e ? heatColor(n.e, max) : ASPH, rb ? 28 : 16);
-      if (rb) for (let i = 0; i < 12; i++) { const a0 = (i / 12) * 6.2832, a1 = a0 + 0.26; line.strip(n.x + Math.cos(a0) * 0.42, 0.026, n.y + Math.sin(a0) * 0.42, n.x + Math.cos(a1) * 0.42, 0.026, n.y + Math.sin(a1) * 0.42, 0.01, WHITE); }
-      if (y > 0.05) body.disc(n.x, -0.05, n.y, n.w + 0.08, 0xb9b4a6);
+      const rb = game.nodes.get(k)?.type === 'roundabout', y = roadY(n.x, n.y), g = rb ? ringOf(Math.floor(n.x), Math.floor(n.y)) : null;
+      kerb.disc(n.x, 0.016, n.y, g ? g.r + 0.05 : n.w + 0.05, y > 0.05 ? 0xd8d4c8 : KERB, rb ? 28 : 16); road.disc(n.x, 0.019, n.y, g ? g.r : n.w, ui.heatmap && n.e ? heatColor(n.e, max) : ASPH, rb ? 28 : 16);
+      // tracejado de dar a preferência na borda e, na larga, entre as duas faixas
+      if (g) for (const [r, m] of g.lanes.length > 1 ? [[g.r - 0.03, 24], [(g.lanes[0] + g.lanes[1]) / 2, 14]] : [[g.r - 0.03, 20]]) for (let i = 0; i < m; i++) { const a0 = (i / m) * 6.2832, a1 = a0 + 3.4 / m; line.strip(n.x + Math.cos(a0) * r, 0.026, n.y + Math.sin(a0) * r, n.x + Math.cos(a1) * r, 0.026, n.y + Math.sin(a1) * r, 0.01, WHITE); }
+      if (y > 0.05) body.disc(n.x, -0.05, n.y, (g ? g.r : n.w) + 0.08, 0xb9b4a6);
       const here = meet.get(k) || [], R = n.w + 0.05;
       if (!rb && here.some((e) => e.isBridge)) for (let i = 0; i < 24; i++) { // a mureta acompanha a curva por fora
         const a0 = (i / 24) * 6.2832, a1 = ((i + 1) / 24) * 6.2832, am = (a0 + a1) / 2, at = (/** @type {number} */ v) => [n.x + Math.cos(v) * R, 0.012, n.y + Math.sin(v) * R];
@@ -296,7 +298,7 @@ export function createCity(canvas, quality) {
     for (const s of game.busStops) T.stop.put(s.x + 0.5 + 0.02, 0.016, s.y + 0.5 - (wideAt(s) ? 0.6 : 0.45));
     for (const n of game.nodes.values()) {
       const x = n.x + 0.5, z = n.y + 0.5, y = roadY(x, z);
-      if (n.type === 'roundabout') T.island.put(x, y + 0.02, z);
+      if (n.type === 'roundabout') T.island.put(x, y + 0.02, z, 0, ringOf(n.x, n.y).island);
       if (n.type === 'light') { const k = wideAt(n) ? 1.35 : 1; T.signal.put(x, y, z, 0, k); for (const [lx, lz, ph] of M.LAMPS) { const go = n.phase === ph; T.lamp.put(x + Number(lx) * k, y + (go ? 0.37 : 0.43) * k, z + (Number(lz) + 0.045) * k, 0, k, go ? 0x22e060 : 0xff3030); } }
     }
     const inc = incidentEdge();

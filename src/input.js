@@ -6,7 +6,7 @@
 import { game } from './state.js';
 import { cellAt } from './grid.js';
 import { screenToWorld, zoomAt, panBy } from './camera.js';
-import { buildEdge, edgeBetween, eraseAt, nearestEdge, placeJunction, setOneWay, stepCells, upgradeAvenue, buildMotorway, hasStock } from './roads.js';
+import { buildEdge, edgeBetween, eraseAt, nearestEdge, placeJunction, setOneWay, stepCells, upgradeAvenue, widenRoundabout, buildMotorway, hasStock } from './roads.js';
 import { busClick } from './transit.js';
 import { ui } from './render.js';
 import { isInside, isWater } from './grid.js';
@@ -125,6 +125,7 @@ export function attachInput(canvas, h) {
         }
         return;
       case 'avenue': {
+        if (widenRoundabout(c.x, c.y)) return;
         if (h.inspect(w.x, w.y)) return;
         const e = nearestEdge(w.x, w.y);
         if (e) upgradeAvenue(e, true);
