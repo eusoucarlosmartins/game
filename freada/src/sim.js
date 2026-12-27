@@ -77,19 +77,71 @@ export function ideal(C, p) {
     for (let i = Math.floor(from / STEP); i * STEP < c.apex; i++) if (brake[i]) return i * STEP;
     return -1;
   });
-  return { v, t, points, env: back };
+  // a mesma conta com uma folga, para orientar gente e não um robô perfeito
+  const env = cap.map((x) => x * 0.985);
+  for (let i = n - 2; i >= 0; i--) {
+    env[i] = Math.min(env[i], Math.sqrt(env[i + 1] ** 2 + 2 * (p.brake * 0.94 * gripLeft(env[i + 1], cap[i + 1], BRAKE_FLOOR) + resist(p, env[i + 1])) * STEP));
+  }
+  return { v, t, points, env };
 }
 /** @typedef {ReturnType<typeof ideal>} Ideal */
+
+/** Segundos que o freio perde até pegar de vez, e o que uma pessoa leva para reagir ao aviso. */
+const PEDAL = 0.14, REACT = 0.3;
+/** Maior velocidade (m/s) com que ainda dá para passar por s e fazer a curva que vem. @param {Ideal} I @param {number} s */
+const envAt = (I, s) => {
+  const f = Math.max(0, Math.min(I.env.length - 1.001, s / STEP)), i = Math.floor(f), a = I.env[i], b = I.env[i + 1];
+  return a === Infinity || b === Infinity ? Math.min(a, b) : a + (b - a) * (f - i);
+};
+
+/**
+ * Quantos metros faltam para o ponto de freada, na velocidade em que o carro
+ * está AGORA (negativo: já passou). Infinity quando não precisa frear.
+ * @param {Ideal} I @param {Phys} p @param {number} s @param {number} v @param {boolean} [gas] continua acelerando até lá?
+ */
+export function brakeIn(I, p, s, v, gas = true) {
+  const late = (/** @type {number} */ at, /** @type {number} */ u) => u > envAt(I, at + u * PEDAL);
+  if (late(s, v)) {
+    let x = 0;
+    while (x < 150 && late(s - x, v)) x++;
+    return -x;
+  }
+  let u = v;
+  for (let x = 1; x <= 500 && s + x < (I.env.length - 1) * STEP; x++) {
+    if (gas) u = Math.sqrt(u * u + 2 * Math.max(0, drive(p, u) - resist(p, u)));
+    if (late(s + x, u)) return x;
+  }
+  return Infinity;
+}
+
+/**
+ * O que o jogador deve fazer agora. É a mesma conta que depois diz se ele freou cedo ou tarde.
+ * @param {Course} C @param {Ideal} I @param {Driver} d
+ * @returns {{ act: 'free' | 'soon' | 'brake' | 'release' | 'hold' | 'gas' | 'ease', left: number }} left: metros até o ponto de freada
+ */
+export function advice(C, I, d) {
+  const c = C.corners[d.corner];
+  if (!c) return { act: 'free', left: Infinity };
+  if (d.wide > 0.5 && d.off <= 0) return { act: 'ease', left: Infinity }; // escorregando: primeiro alivia
+  const left = brakeIn(I, d.p, d.s, d.v, !d.brake);
+  // já saindo da curva: só manda frear se for por causa da próxima
+  if (d.s >= c.apex) return { act: left <= d.v * REACT && envAt(I, d.s + d.v * (PEDAL + REACT)) < limitAt(C, d.p, d.s) * 0.95 ? 'brake' : 'gas', left };
+  const over = d.v - targetSpeed(C, d);
+  if (d.brk > 0.3 || d.brake) { if (over < d.p.brake * 0.15) return { act: 'release', left }; if (left < d.v * 0.8) return { act: 'brake', left }; }
+  if (d.s >= c.start) return { act: over > 1 ? 'brake' : 'hold', left };
+  if (left <= d.v * REACT) return { act: over > 0.6 ? 'brake' : 'hold', left };
+  return { act: left <= d.v * 1.8 ? 'soon' : 'free', left };
+}
 
 /**
  * Cor da linha na pista num ponto à frente, para a velocidade atual do carro:
  * 'go' (verde) dá para acelerar, 'hold' (amarelo) está na velocidade certa,
- * 'brake' (vermelho) está rápido demais para chegar ali.
- * @param {Ideal} I @param {number} s ponto da pista (m) @param {number} v velocidade do carro agora (m/s)
+ * 'brake' (vermelho) é para estar freando ali. Muda um pouco antes, para dar tempo de reagir.
+ * @param {Ideal} I @param {number} s ponto da pista (m) @param {number} v velocidade do carro ao chegar ali (m/s)
  */
 export function lineColor(I, s, v) {
-  const e = I.env[Math.max(0, Math.min(I.env.length - 1, Math.round(s / STEP)))];
-  return v > e * 1.04 ? 'brake' : v > e * 0.96 ? 'hold' : 'go';
+  const e = envAt(I, s + v * (PEDAL + REACT * 0.7));
+  return v > e * 1.035 ? 'brake' : v > e * 0.95 ? 'hold' : 'go';
 }
 
 /** @param {Ideal} I @param {number} s */
@@ -120,8 +172,9 @@ export function driver(carId, name, human = false, skill, car = carById(carId)) 
     wide: 0, wideSide: 1, slid: false, // quanto abriu na curva (m) e para que lado
     hot: false, // entrou na curva acima do limite (freou tarde)
     grip: 0, along: 0, // uso do pneu (1 = limite) e aceleração do momento (m/s²)
-    corner: 0, mark: 0, brakeAt: -1, early: 0,
-    /** @type {{ n: number, lost: number, brakeDiff: number | null, out: boolean, slid: boolean }[]} */
+    corner: 0, mark: 0, entry: 0, // velocidade ao entrar na curva
+    /** @type {{ left: number, call: 'early' | 'ok' | 'late' } | null} */ braked: null, // metros que faltavam quando pisou no freio
+    /** @type {{ n: number, lost: number, brakeDiff: number | null, call: 'early' | 'ok' | 'late' | null, slow: number, out: boolean, slid: boolean }[]} */
     report: [],
     out: false,
   };
@@ -226,19 +279,26 @@ function move(R, d, i) {
   }
   d.along = (d.v - v0) / DT;
   d.braking = d.brk > 0.15 && d.along < -0.8;
-  if (d.brake && d.brakeAt < 0 && d.v > 8) d.brakeAt = d.s;
+  if (d.human && c && d.s < c.start) {
+    const aim = Math.sqrt(d.p.lat * c.radius);
+    if (d.brake && !d.braked && d.v > aim) {
+      const left = brakeIn(R.ideals[i], d.p, d.s, d.v);
+      // vale o que dá para sentir: até meio segundo antes ainda é "no ponto"
+      if (left !== Infinity) d.braked = { left, call: left > Math.max(12, d.v * (REACT + 0.35)) ? 'early' : left < -Math.max(6, d.v * 0.28) ? 'late' : 'ok' };
+    } else if (d.gas && !d.brake && d.braked && d.v > aim * 1.05 && brakeIn(R.ideals[i], d.p, d.s, d.v) > d.v * 0.5) d.braked = null; // foi só um toque: a freada de verdade ainda vem
+    d.entry = d.v;
+  }
   d.s += d.v * DT;
 
   // fechou uma curva: quanto perdeu nela (da saída da anterior até aqui)
   if (c && d.s >= c.end) {
     const I = R.ideals[i];
     const lost = d.time - d.mark - (idealTime(I, c.end) - idealTime(I, d.corner ? C.corners[d.corner - 1].end : 0));
-    const bp = I.points[d.corner];
-    d.report.push({ n: d.corner + 1, lost, brakeDiff: bp >= 0 && d.brakeAt >= 0 ? bp - d.brakeAt : null, out: d.out, slid: d.slid });
+    d.report.push({ n: d.corner + 1, lost, brakeDiff: d.braked ? d.braked.left : null, call: d.braked ? d.braked.call : null, slow: Math.round((Math.min(Math.sqrt(d.p.lat * c.radius), I.v[Math.min(I.v.length - 1, Math.round(c.start / STEP))]) - d.entry) * 3.6), out: d.out, slid: d.slid });
     R.events.push({ e: 'corner', i, k: d.corner });
     d.mark = d.time;
     d.corner++;
-    d.brakeAt = -1;
+    d.braked = null;
     d.out = false;
     d.slid = false;
     d.hot = false;

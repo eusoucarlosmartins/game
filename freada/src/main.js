@@ -1,7 +1,7 @@
 // main.js — menu, pedais, painel e o laço do jogo.
-import { CARS, physics } from './cars.js';
+import { CARS, physics, drive, resist } from './cars.js';
 import { CIRCUITS, buildCircuit, buildStrip } from './track.js';
-import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, targetSpeed, lineAt, lineColor, DT } from './sim.js';
+import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, lineAt, lineColor, advice, DT } from './sim.js';
 import { createScene, LANES } from './scene.js';
 import { createSound } from './sound.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
@@ -115,7 +115,7 @@ function start(conf, wait = 3 + Math.random()) {
   $('tags').replaceChildren(...tags, ...(ghost ? [ghost.tag] : []));
   $('lights').replaceChildren(...Array.from({ length: 5 }, () => document.createElement('i')));
   $('lights').hidden = false;
-  game = { online: !!room.link, remote: room.link ? rivals[0] : null, send: 0, race, me, scene, cars, tags, ghost, key, path: [0], sample: 0, lit: 0, acc: 0, last: 0, bannerT: 0, over: 0, line: ideal(C, me.p).points };
+  game = { online: !!room.link, remote: room.link ? rivals[0] : null, send: 0, race, me, scene, cars, tags, ghost, key, path: [0], sample: 0, lit: 0, acc: 0, last: 0, bannerT: 0, over: 0, spot: null };
   $('menu').hidden = true; $('end').hidden = true; $('hud').hidden = false;
   banner('');
   release();
@@ -164,8 +164,9 @@ function cornerNews(k) {
   if (r.out) banner(`Curva ${r.n} · escapou`, lost);
   else if (r.slid) banner(`Curva ${r.n} · escorregou`, lost);
   else if (r.lost < 0.3) banner(`Curva ${r.n}`, `perfeita! ${lost}`, true);
-  else if (r.brakeDiff !== null && r.brakeDiff > 8) banner(`Freou ${Math.round(r.brakeDiff)} m antes`, lost);
-  else if (r.brakeDiff !== null && r.brakeDiff < -8) banner(`Freou ${Math.round(-r.brakeDiff)} m tarde`, lost);
+  else if (r.call === 'early') banner(`Freou ${Math.round(r.brakeDiff)} m antes`, lost);
+  else if (r.call === 'late') banner(`Freou ${Math.round(-r.brakeDiff)} m tarde`, lost);
+  else if (r.slow > 6) banner(r.call ? `Freou no ponto, mas demais: entrou ${r.slow} km/h devagar` : `Entrou ${r.slow} km/h devagar`, lost);
   else banner(`Curva ${r.n} · acelere antes`, lost);
 }
 
@@ -216,24 +217,26 @@ function cue() {
   const { race, me } = game;
   const C = race.C, k = me.corner, c = C.corners[k], box = $('next');
   box.hidden = !c || me.done || race.lights > 0;
+  game.spot = null;
   if (c && !me.done) {
     const limit = Math.round(Math.sqrt(me.p.lat * c.radius) * 3.6);
-    const kmh = me.v * 3.6, bp = game.line[k], dist = c.start - me.s;
-    const fast = me.v > targetSpeed(C, me) + 1;
+    const dist = c.start - me.s, { act, left } = advice(C, race.ideals[0], me), m = (/** @type {number} */ x) => Math.max(0, Math.round(x / 5) * 5);
+    // a faixa na pista fica onde o pé tem que ir ao freio, para a velocidade de agora
+    game.spot = (act === 'soon' || (act === 'free' && left < 160)) && !me.brake ? me.s + left - me.v * 0.15 : null;
     let state = '', title = '', sub = '';
-    if (me.wide > 0.5 && me.off <= 0) { state = 'stop'; title = 'ESCORREGANDO!'; sub = 'alivie o pé até o carro voltar'; }
-    else if (dist <= 0 && me.s >= c.apex) { state = 'go'; title = 'ACELERE!'; sub = 'a curva está abrindo'; }
-    else if (fast && (dist <= 0 || (bp >= 0 && me.s > bp - me.v * 0.3))) {
-      state = 'stop'; title = 'FREIE!'; sub = `reduza até ${limit} km/h`;
-    } else if (!fast && me.brake) {
-      state = 'go'; title = 'SOLTE O FREIO!'; sub = `já chegou a ${limit} km/h · segurando, o carro para`;
-    } else if (!fast && dist <= 0) {
-      state = 'ok'; title = `✓ MANTENHA ${limit}`; sub = 'meia força no ACELERA segura a velocidade';
-    } else {
-      title = `CURVA ${c.side > 0 ? '↱' : '↰'} em ${Math.max(0, Math.round(dist / 5) * 5)} m`;
-      sub = kmh > limit ? `entre a ${limit} km/h` : 'pode acelerar';
+    if (act === 'ease') { state = 'stop'; title = 'ESCORREGANDO!'; sub = 'alivie o pé até o carro voltar'; }
+    else if (act === 'gas') { state = 'go'; title = 'ACELERE!'; sub = 'a curva está abrindo'; }
+    else if (act === 'brake') {
+      state = 'stop'; title = 'FREIE!';
+      sub = me.brake && me.brakeAmt < 0.95 ? `só ${Math.round(me.brakeAmt * 100)}% de freio: suba o dedo no pedal` : `reduza até ${limit} km/h`;
+    } else if (act === 'release') { state = 'go'; title = 'SOLTE O FREIO!'; sub = `já chegou a ${limit} km/h · segurando, o carro para`; }
+    else if (act === 'hold') { state = 'ok'; title = `✓ MANTENHA ${limit}`; sub = 'meia força no ACELERA segura a velocidade'; }
+    else if (act === 'soon') { state = 'soon'; title = me.brake ? 'FREOU CEDO' : `FREIE EM ${m(left)} m`; sub = me.brake ? 'dá para acelerar mais um pouco' : 'na faixa vermelha e branca da pista'; }
+    else {
+      title = `CURVA ${c.side > 0 ? '↱' : '↰'} em ${m(dist)} m`;
+      sub = left === Infinity ? 'pode acelerar: não precisa frear' : me.brake ? 'ainda é cedo para frear' : `entre a ${limit} km/h`;
     }
-    if (!cfg.help && state === 'stop') { state = ''; title = `CURVA em ${Math.max(0, Math.round(dist))} m`; }
+    if (!cfg.help && (state === 'stop' || state === 'soon') && act !== 'ease') { state = ''; title = `CURVA em ${Math.max(0, Math.round(dist))} m`; }
     $('nextKmh').textContent = String(limit);
     $('nextTitle').textContent = title;
     $('nextSub').textContent = sub;
@@ -252,11 +255,13 @@ function draw(/** @type {number} */ dt) {
     // linha na pista: segue o traçado do jogador e muda de cor com a velocidade dele
     const corners = race.C.corners, I = race.ideals[0];
     let k = me.corner;
+    const push = me.gas && !me.brake ? Math.max(0, drive(me.p, me.v) - resist(me.p, me.v)) : 0; // o carro ainda vai ganhar velocidade até lá
     scene.guide(at(me), (s) => {
       while (k < corners.length && corners[k].end <= s) k++;
       return LANES[0] * 0.7 + lineAt(race.C, k, s);
-    }, (s) => lineColor(I, s, me.v), race.C.finish);
-  } else scene.guide(null);
+    }, (s) => lineColor(I, s, push ? Math.sqrt(me.v ** 2 + 2 * push * Math.min(90, Math.max(0, s - me.s))) : me.v), race.C.finish);
+    scene.mark(game.spot !== null && game.spot > me.s ? game.spot : null);
+  } else { scene.guide(null); scene.mark(null); }
   scene.follow(at(me), dt, lane(me, 0), me.v, me.along, (me.v / 55) * 0.05 + (me.wide > 0.3 ? 0.14 : 0));
   race.drivers.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
     const wob = d.off > 0 ? Math.sin(d.off * 22) * 0.2 : 0;
@@ -460,7 +465,7 @@ function finish() {
   $('endSub').textContent = `Seu tempo: ${fmt(total(me))}${me.penalty ? ` (com +${me.penalty} s de largada queimada)` : ''} · volta perfeita: ${fmt(race.ideals[0].t[race.ideals[0].t.length - 1])}${isRecord ? ' · NOVO RECORDE!' : ''}`;
   $('endH').textContent = 'Curva a curva (perto da volta perfeita)';
   $('corners').innerHTML = '<tr><th>Curva</th><th>Freada</th><th>Perdeu</th></tr>' + me.report.map((r) => {
-    const brake = r.out ? 'escapou' : r.slid ? 'escorregou' : r.brakeDiff === null ? '—' : Math.abs(r.brakeDiff) <= 8 ? 'no ponto' : `${Math.round(Math.abs(r.brakeDiff))} m ${r.brakeDiff > 0 ? 'antes' : 'tarde'}`;
+    const brake = r.out ? 'escapou' : r.slid ? 'escorregou' : r.brakeDiff === null ? '—' : r.call === 'ok' ? 'no ponto' : `${Math.round(Math.abs(r.brakeDiff))} m ${r.brakeDiff > 0 ? 'antes' : 'tarde'}`;
     return `<tr><td>${r.n}</td><td>${brake}</td><td class="${r.lost < 0.3 ? 'ok' : r.lost > 0.6 ? 'bad' : ''}">${r.lost.toFixed(2).replace('.', ',')} s</td></tr>`;
   }).join('');
   $('hud').hidden = true; $('end').hidden = false; $('tags').replaceChildren();

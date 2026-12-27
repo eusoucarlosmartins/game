@@ -136,3 +136,4 @@ td.bad { color: #ff7a66; } td.ok { color: #c8f31d; }
 .stage > b { flex: none; font-size: 17px; color: #ffd54a; text-align: right; }
 .backup { display: flex; gap: 8px; }
 #prize { font: 800 26px/1.15 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #ffd54a; margin: 6px 0; }
+#next.soon { background: #8a5a00; border-color: #ffd23f; } #next.soon small { color: #fff; }

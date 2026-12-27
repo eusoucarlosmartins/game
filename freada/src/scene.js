@@ -196,6 +196,12 @@ export function createScene(canvas, course) {
   scene.add(guideMesh);
   const GUIDE_RGB = { go: [0.2, 0.9, 0.3], hold: [1, 0.82, 0.1], brake: [1, 0.2, 0.15] };
 
+  // faixa atravessada na pista no ponto exato de frear
+  const markMesh = new THREE.Group();
+  for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.05), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffffff : 0xff2a1f, transparent: true, opacity: 0.95, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(0, 0.07, (i - 3.5) * 1.05); markMesh.add(m); }
+  markMesh.visible = false;
+  scene.add(markMesh);
+
   /** @param {number} color @param {boolean} [ghost] @param {boolean} [wing] carro de corrida: asa traseira */
   function car(color, ghost = false, wing = false) {
     const g = new THREE.Group();
@@ -295,6 +301,13 @@ export function createScene(canvas, course) {
   const v = new THREE.Vector3();
   return {
     car,
+    /** Faixa de freada na distância s (null esconde). @param {number | null} s */
+    mark(s) {
+      markMesh.visible = s !== null;
+      if (s === null) return;
+      const p = side(s, 0);
+      markMesh.position.set(p.x, 0, p.z); markMesh.rotation.y = -p.a;
+    },
     /**
      * Desenha a linha de corrida a partir de s0. offAt dá o afastamento lateral
      * e colorAt a cor em cada ponto; passar null esconde a linha.
