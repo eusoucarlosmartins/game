@@ -12,7 +12,9 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
 const canvas = /** @type {HTMLCanvasElement} */ ($('view'));
 const SAVE = 'chupao-areia';
 const sound = createSound();
-const scene = createScene(canvas);
+let quality = -1; // -1: automática
+try { const v = Number(localStorage.getItem('chupao-areia-imagem') ?? -1); if ([0, 1, 2].includes(v)) quality = v; } catch { /* sem acesso */ }
+const scene = createScene(canvas, { quality: quality < 0 ? 2 : quality, auto: quality < 0 });
 
 /** @param {number} v */
 const money = (v) => 'R$ ' + short(v);
@@ -155,10 +157,12 @@ function takeWheel(dir) {
   const u = dir && now ? list[(list.indexOf(now) + dir + list.length) % list.length] : list.reduce((a, b) => (strong(b) > strong(a) ? b : a));
   if (guest()) wish = S.units.indexOf(u);
   G.drive(S, me(), u);
-  if (!dir) { scene.view.dist = Math.min(scene.view.dist, 110); toast('Segure o dedo aonde a máquina deve ir.', 4); }
+  if (!dir) { scene.view.dist = Math.min(scene.view.dist, 110); toast('Segure o dedo aonde a máquina deve ir. Para os lados, ela vira.', 4); }
   panel(); layout();
 }
 function leaveWheel() { wish = -1; G.drive(S, me(), null); scene.home(); panel(); layout(); }
+let near = true;
+$('eye').onclick = () => { near = !near; $('eye').textContent = near ? '🎥' : '🦅'; };
 $('driveBtn').onclick = () => { sound.start(); takeWheel(0); };
 $('next').onclick = () => takeWheel(1); $('prev').onclick = () => takeWheel(-1); $('park').onclick = leaveWheel;
 
@@ -231,6 +235,9 @@ function fresh(prestige) { S = G.newGame(seed(), prestige, S.place.id); started 
 $('more').onclick = openMenu;
 $('play').onclick = () => { sound.start(); if (S.over && !guest()) fresh(S.prestige + 1); if (!started || S.time < 1) toast('Segure o dedo na areia para cavar.', 6); started = true; $('menu').hidden = true; };
 $('again').onclick = () => { if (S.over) { $('menu').hidden = true; return; } if (confirm(`Apagar o progresso em ${S.place.name} e começar do zero?`)) { fresh(0); $('menu').hidden = true; } };
+const imageName = () => { $('qual').textContent = `🖼️ Imagem: ${quality < 0 ? 'automática' : ['leve', 'média', 'completa'][quality]}`; };
+$('qual').onclick = () => { quality = quality >= 2 ? -1 : quality + 1; scene.setQuality(quality); imageName(); try { localStorage.setItem('chupao-areia-imagem', String(quality)); } catch { /* sem espaço */ } };
+imageName();
 $('mute').onclick = () => { sound.start(); $('mute').textContent = sound.toggle() ? '🔊' : '🔇'; };
 $('save').onclick = () => {
   const a = document.createElement('a');
@@ -337,7 +344,9 @@ function frame(/** @type {number} */ now) {
   }
   if (!at || u) digging = !!u && u.busy && u.hold;
   if (digging && at && !u && Math.random() < dt * 20) scene.burst(at.x, surface(at.x, at.z), at.z, 2, tool.wet ? 0xbfe9f5 : 0xe8c07a);
-  if (u && !fingers.size) scene.follow(u, dt);
+  scene.ride(u, near);
+  if (u && (near || !fingers.size)) scene.follow(u, dt);
+  sound.air(u && $('menu').hidden ? (u.busy ? 1 : Math.hypot(u.vx, u.vz) > 0.5 ? 0.6 : 0.25) : 0, u ? G.BODY[u.k].size : 1, !started || S.over ? 0 : S.rain > 0 ? 0.06 : 0.018);
   sound.dig(digging, u ? u.k.startsWith('chupao') : tool.wet);
   scene.brush(at ? { ...at, r: u ? 3 : tool.radius } : null, S.T);
   scene.brush(room.link && room.finger ? { ...room.finger, r: tool.radius } : null, S.T, 1);
@@ -420,3 +429,4 @@ $('roomLeave').onclick = () => { const link = room.link; room.room?.close(); roo
 
 show(); openMenu();
 requestAnimationFrame(frame);
+if (['localhost', '127.0.0.1'].includes(location.hostname)) /** @type {any} */ (window).__c = { get S() { return S; }, G, scene, drive: takeWheel };

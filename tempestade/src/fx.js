@@ -15,9 +15,9 @@ float fbm(vec2 p){ return vn(p) * .5 + vn(p * 2.1 + 7.) * .27 + vn(p * 4.3 + 3.)
 
 /** poeira no ar: mais densa perto do chão, e dourada na direção do sol */
 let DUST = '';
-/** Troca a neblina padrão do three.js pela poeira (vale para todos os materiais). @param {THREE.Vector3} sun */
-export function dustyAir(sun) {
-  const c = new THREE.Color(LOOK.sun);
+/** Troca a neblina padrão do three.js pela poeira (vale para todos os materiais). @param {THREE.Vector3} sun @param {number} [glow] cor da poeira contra o sol */
+export function dustyAir(sun, glow = LOOK.sun) {
+  const c = new THREE.Color(glow);
   DUST = `vec3 dusty(vec3 col, vec3 v, vec3 fogC, float den){
     float d = length(v); vec3 n = v / max(d, .001);
     float y = cameraPosition.y + v.y * .6, k = 1. - exp(-pow(d * den * mix(1., .4, smoothstep(2., 45., y)), 1.4));
@@ -29,7 +29,9 @@ export function dustyAir(sun) {
   C.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; varying vec3 vFogV;\n${DUST}\n#endif`;
   C.fog_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb = dusty(gl_FragColor.rgb, (vec4(vFogV, 0.) * viewMatrix).xyz, fogColor, fogNear);\n#endif';
 }
-const TAIL = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
+/** A função `dusty` em GLSL, para outros efeitos (chame dustyAir antes). */
+export const dustCode = () => DUST;
+export const TAIL = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
 
 /** Mar com ondinhas e o brilho do sol na água. @param {THREE.Vector3} sun @param {{ value: number }} time @param {{ value: number }} den */
 export function sea(sun, time, den) {
