@@ -121,9 +121,9 @@ function start(conf, wait = 3 + Math.random()) {
   const rec = key ? getRecord(key) : null;
   const color = carById(play.car).color;
   const paints = [color, 0xff4b33, 0x2563eb, 0xf59e0b].map((c, i) => (i && c === color ? 0x7c3aed : c));
-  const cars = race.drivers.map((_, i) => scene.car(paints[i], false, !!carById(i && st ? st.rival : play.car).race));
+  const cars = race.drivers.map((_, i) => scene.car(paints[i], false, i && st ? st.rival : play.car));
   const tags = race.drivers.map((d, i) => tag(i ? d.name : 'EU', i ? '' : 'me'));
-  const ghost = rec && !room.link ? { car: scene.car(0x93c5fd, true), tag: tag('RECORDE', 'ghost'), rec } : null;
+  const ghost = rec && !room.link ? { car: scene.car(0x93c5fd, true, play.car), tag: tag('RECORDE', 'ghost'), rec } : null;
   $('tags').replaceChildren(...tags, ...(ghost ? [ghost.tag] : []));
   $('lights').replaceChildren(...Array.from({ length: 5 }, () => document.createElement('i')));
   $('lights').hidden = false;
@@ -335,8 +335,8 @@ function startDrag(/** @type {number} */ wait) {
   if (room.link) { D.bot.ai = null; D.bot.remote = true; D.bot.name = room.name; }
   const scene = createScene(canvas, { T: buildStrip(START + QUARTER + 300), len: 'trecho', finish: START + QUARTER + 2, corners: [], startLine: START + 3 }, visual());
   scene.resize();
-  const color = carById(play.car).color, wing = !!carById(play.car).race;
-  const cars = [scene.car(color, false, wing), scene.car(color === 0xff4b33 ? 0x7c3aed : 0xff4b33, false, st ? !!carById(st.rival).race : wing)];
+  const color = carById(play.car).color, mine = play.car;
+  const cars = [scene.car(color, false, mine), scene.car(color === 0xff4b33 ? 0x7c3aed : 0xff4b33, false, st ? st.rival : mine)];
   const tags = [tag('EU', 'me'), tag(D.bot.name, '')];
   $('tags').replaceChildren(...tags);
   $('lights').replaceChildren(...Array.from({ length: 5 }, () => document.createElement('i')));

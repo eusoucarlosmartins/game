@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { STEP } from './track.js';
 import { LOOKS, cleanLook, lakes, forest, autoQuality, MAX_Q } from './looks.js';
+import { buildCar } from './bodies.js';
 import { surface, glowThrough, sky, skyLight, pine, mirror, trails, spray, snowfall, beam as airBeam, finish } from './effects.js';
 
 const HALF = 7; // meia largura da pista (m)
@@ -266,75 +267,18 @@ export function createScene(canvas, course, opt = {}) {
   markMesh.visible = false;
   scene.add(markMesh);
 
-  /** @param {number} color @param {boolean} [ghost] @param {boolean} [wing] carro de corrida: asa traseira */
-  function car(color, ghost = false, wing = false) {
-    const g = new THREE.Group();
-    const paint = new THREE.MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.32, transparent: ghost, opacity: ghost ? 0.35 : 1 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.15, transparent: ghost, opacity: ghost ? 0.3 : 1 });
-    // perfil lateral (x = frente), extrudado na largura
-    const prof = (/** @type {[number, number][]} */ pts, /** @type {number} */ w, /** @type {THREE.Material} */ mat) => {
-      const sh = new THREE.Shape();
-      pts.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y)));
-      const geo = new THREE.ExtrudeGeometry(sh, { depth: w - 0.3, bevelEnabled: true, bevelSize: 0.14, bevelThickness: 0.15, bevelSegments: 3 });
-      geo.translate(0, 0, -(w - 0.3) / 2);
-      const m = new THREE.Mesh(geo, mat);
-      g.add(m);
-      return m;
-    };
-    prof([[-1.95, 0.42], [1.95, 0.42], [2.0, 0.72], [1.55, 0.9], [0.75, 1.0], [-1.9, 1.04], [-2.0, 0.75]], 1.78, paint);
-    prof([[0.8, 1.0], [0.15, 1.5], [-1.35, 1.52], [-1.85, 1.02]], 1.52, glass);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.08, 1.3), paint);
-    roof.position.set(-0.6, 1.64, 0);
-    g.add(roof);
-    const stripe = new THREE.MeshBasicMaterial({ color: color === 0xf8fafc || color === 0xe5e7eb ? 0xb6ff3b : 0xf8fafc, transparent: ghost, opacity: ghost ? 0.3 : 1 });
-    for (const z of [-0.2, 0.2]) {
-      const a = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.02, 0.16), stripe);
-      a.position.set(-0.6, 1.69, z);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.02, 0.16), stripe);
-      b.position.set(1.28, 1.11, z); b.rotation.z = -0.13;
-      g.add(a, b);
-    }
-    if (wing) {
-      const dark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5 });
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 1.75), dark);
-      blade.position.set(-1.95, 1.72, 0);
-      g.add(blade);
-      for (const z of [-0.6, 0.6]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.62, 0.06), dark);
-        post.position.set(-1.9, 1.4, z);
-        g.add(post);
-      }
-      const lip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 1.9), dark);
-      lip.position.set(2.05, 0.4, 0);
-      g.add(lip);
-    }
-    const tyre = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.8 });
-    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 14).rotateX(Math.PI / 2);
-    for (const x of [-1.3, 1.3]) for (const z of [-0.86, 0.86]) {
-      const w = new THREE.Mesh(wheelGeo, tyre);
-      w.position.set(x, 0.36, z);
-      g.add(w);
-    }
-    for (const z of [-0.94, 0.94]) {
-      const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.26), paint);
-      mirror.position.set(0.55, 1.08, z);
-      g.add(mirror);
-    }
+  /** @param {number} color @param {boolean} [ghost] @param {string} [id] modelo do carro */
+  function car(color, ghost = false, id = 'gol') {
+    const built = buildCar(id, color, { ghost, shiny: q > 0 }), g = built.group, B = built.spec;
     /** @type {THREE.Sprite[]} */
     const tails = [];
     if (!ghost) {
-      const red = new THREE.MeshBasicMaterial({ color: 0xff3b2f }), white = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
-      for (const z of [-0.58, 0.58]) {
-        const t = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.17, 0.46), red);
-        t.position.set(-2.14, 0.85, z);
-        const h = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.4), white);
-        h.position.set(2.13, 0.72, z);
-        g.add(t, h);
+      for (const z of [-0.6, 0.6]) {
         const tg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff2a1a, opacity: 0.7 + L.lamp * 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
-        tg.position.set(-2.25, 0.85, z);
+        tg.position.set(B.rear - 0.12, B.tail - 0.19, z);
         const hg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xfff3c4, opacity: Math.min(1, L.lamp + 0.05), blending: THREE.AdditiveBlending, depthWrite: false }));
-        hg.position.set(2.25, 0.75, z); hg.scale.set(1.3, 1.3, 1);
-        g.add(tg, hg);
+        hg.position.set(B.front + 0.12, B.nose - 0.09, z); hg.scale.set(1.3, 1.3, 1);
+        built.body.add(tg, hg);
         tails.push(tg);
       }
       const beam = new THREE.Mesh(new THREE.PlaneGeometry(16, 6).rotateX(-Math.PI / 2),
@@ -342,16 +286,15 @@ export function createScene(canvas, course, opt = {}) {
       beam.position.set(9, 0.06, 0);
       g.add(beam);
     }
-    g.traverse((m) => { if (/** @type {any} */ (m).isMesh && !/** @type {any} */ (m).material.transparent) m.castShadow = true; });
     if (!ghost) {
       // escuro debaixo do carro e fachos dos faróis no ar
       const under = new THREE.Mesh(new THREE.PlaneGeometry(6, 3.3).rotateX(-Math.PI / 2), contact);
       under.position.y = 0.045; under.renderOrder = 2;
       g.add(under);
-      for (const z of [-0.58, 0.58]) { const b = airBeam(L.beam); b.position.set(2.2, 0.75, z); b.rotation.z = -0.035; g.add(b); }
+      for (const z of [-0.58, 0.58]) { const b = airBeam(L.beam); b.position.set(B.front + 0.05, B.nose - 0.09, z); b.rotation.z = -0.035; g.add(b); }
     }
     scene.add(g);
-    const lean = { roll: 0, pitch: 0 };
+    const lean = { roll: 0, pitch: 0, s: NaN };
     return {
       group: g,
       /** @param {number} s @param {number} lane @param {boolean} braking @param {number} [wobble] @param {number} [pitch] */
@@ -363,8 +306,12 @@ export function createScene(canvas, course, opt = {}) {
         lean.pitch += (pitch - lean.pitch) * 0.12;
         const p = side(s, lane);
         g.position.set(p.x, 0, p.z);
-        g.rotation.set(lean.roll, -p.a + wobble - turn * 0.12, lean.pitch, 'YXZ');
-        for (const t of tails) t.scale.setScalar(braking ? 3 : 1.15);
+        g.rotation.y = -p.a + wobble - turn * 0.12;
+        built.body.rotation.set(lean.roll, 0, lean.pitch); // só a carroceria inclina: as rodas ficam no chão
+        built.roll(Number.isNaN(lean.s) || Math.abs(s - lean.s) > 20 ? 0 : s - lean.s, Math.max(-0.45, Math.min(0.45, -turn * 0.8 - wobble)));
+        lean.s = s;
+        built.red.emissiveIntensity = braking ? 3.2 : 0.9;
+        for (const t of tails) t.scale.setScalar(braking ? 1.9 : 1.1);
       },
     };
   }
