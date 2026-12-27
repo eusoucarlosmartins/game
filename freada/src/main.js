@@ -3,6 +3,7 @@ import { CARS, physics, drive, resist } from './cars.js';
 import { CIRCUITS, buildCircuit, buildStrip } from './track.js';
 import { course, driver, newRace, step, total, ranking, fmt, ideal, carById, lineAt, lineColor, advice, DT } from './sim.js';
 import { createScene, LANES } from './scene.js';
+import { LOOKS, MAX_Q } from './looks.js';
 import { createSound } from './sound.js';
 import { recordKey, getRecord, saveRecord, ghostAt } from './records.js';
 import { hostRoom, joinRoom } from '../../futebol/src/net.js';
@@ -24,14 +25,23 @@ const LENS = [{ id: 'trecho', name: '3 curvas' }, { id: 'volta', name: 'Volta in
 const MODES = [{ id: 'campanha', name: '🏆 Campanha' }, { id: 'circuito', name: '🏁 Circuito' }, { id: 'arrancada', name: '🚦 Arrancada 402 m' }];
 const START = 60; // onde os carros ficam parados na reta da arrancada (m)
 
-/** @type {{ mode: string, car: string, track: string, len: 'trecho' | 'volta', level: string, help: boolean }} */
-const cfg = { mode: 'circuito', car: 'gol', track: 'interlagos', len: 'trecho', level: 'facil', help: true };
+/** @type {{ mode: string, car: string, track: string, len: 'trecho' | 'volta', level: string, help: boolean, look: string, gfx: string }} */
+const cfg = { mode: 'circuito', car: 'gol', track: 'interlagos', len: 'trecho', level: 'facil', help: true, look: 'tarde', gfx: 'auto' };
+const SKIES = Object.entries(LOOKS).map(([id, l]) => ({ id, name: l.name }));
+const GFX = [{ id: 'auto', name: 'Automática' }, { id: 'alta', name: 'Bonita' }, { id: 'leve', name: 'Leve' }];
+/** Nível que este aparelho aguentou da última vez. */
+let handled = MAX_Q;
+try { handled = Number(localStorage.getItem('freada-nivel') ?? MAX_Q); if (!(handled >= 0 && handled <= MAX_Q)) handled = MAX_Q; } catch { /* sem memória */ }
+const visual = () => ({
+  look: cfg.look, quality: cfg.gfx === 'alta' ? MAX_Q : cfg.gfx === 'leve' ? 0 : handled, auto: cfg.gfx === 'auto',
+  onQuality: (/** @type {number} */ q) => { handled = q; try { localStorage.setItem('freada-nivel', String(q)); } catch { /* sem espaço */ } },
+});
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('freada-opcoes') || '{}')); } catch { /* opções padrão */ }
 
 /** @type {any} */
 let game = null;
 
-/** @param {string} id @param {{ id: string, name: string }[]} list @param {'car'|'track'|'len'|'level'|'mode'} key @param {(item: any) => string} [html] */
+/** @param {string} id @param {{ id: string, name: string }[]} list @param {'car'|'track'|'len'|'level'|'mode'|'look'|'gfx'} key @param {(item: any) => string} [html] */
 function chooser(id, list, key, html) {
   const box = $(id);
   box.innerHTML = '';
@@ -74,6 +84,8 @@ function menu() {
   chooser('tracks', CIRCUITS, 'track');
   chooser('lens', LENS, 'len');
   chooser('levels', LEVELS, 'level');
+  chooser('looks', SKIES, 'look');
+  chooser('gfx', GFX, 'gfx');
   const c = carById(cfg.car);
   $('carInfo').textContent = `${c.desc} ${c.kg} kg · 0 a 100 em ${String(c.t100).replace('.', ',')} s · máxima ${c.vmax} km/h · 100 a 0 em ${String(c.brake100).replace('.', ',')} m${c.id === 'sandero' ? '' : c.race ? ' (só potência e peso são oficiais; o resto é estimado)' : ' (frenagem estimada)'}`;
   const r = getRecord(drag ? `${cfg.car}|arrancada` : recordKey(cfg.car, cfg.track, cfg.len));
@@ -103,7 +115,7 @@ function start(conf, wait = 3 + Math.random()) {
   const me = driver(play.car, 'Você', true, undefined, st ? tunedCar(save, play.car) : undefined);
   const rivals = room.link ? [other()] : st ? rivalSkills(st).map((s, i) => driver(st.rival, NAMES[i], false, { early: s.early + Math.random() * 8, lazy: s.lazy + Math.random() * 6 }, rivalCar(st))) : level.skill.map(([early, lazy], i) => driver(play.car, NAMES[i], false, { early: early + Math.random() * 8, lazy: lazy + Math.random() * 6 }));
   const race = newRace(C, [me, ...rivals], wait);
-  const scene = createScene(canvas, C);
+  const scene = createScene(canvas, C, visual());
   scene.resize();
   const key = st ? '' : recordKey(play.car, play.track, play.len); // o recorde vale só para o carro original
   const rec = key ? getRecord(key) : null;
@@ -269,6 +281,7 @@ function draw(/** @type {number} */ dt) {
     cars[i].place(at(d), lane(d, i), d.braking, wob + slide, Math.max(-0.05, Math.min(0.03, d.along * 0.006)));
   });
   if (ghost) ghost.car.place(ghostAt(ghost.rec, race.time), 0, false);
+  scene.wheels(dt, race.drivers.map((/** @type {any} */ d, /** @type {number} */ i) => ({ car: cars[i], v: d.v, off: d.off > 0, slip: Math.max(Math.min(1, d.wide / 2), d.brk > 0.9 && d.v > 12 ? 0.3 : 0) })));
   scene.render();
   const put = (/** @type {HTMLElement} */ el, /** @type {any} */ car, /** @type {number} */ s) => {
     const p = scene.screen(car.group);
@@ -320,7 +333,7 @@ function startDrag(/** @type {number} */ wait) {
   const D = st ? newDrag(st.rival, dragLevel(st), Math.random, tunedCar(save, play.car)) : newDrag(play.car, play.level);
   D.lights = wait;
   if (room.link) { D.bot.ai = null; D.bot.remote = true; D.bot.name = room.name; }
-  const scene = createScene(canvas, { T: buildStrip(START + QUARTER + 300), len: 'trecho', finish: START + QUARTER + 2, corners: [], startLine: START + 3 });
+  const scene = createScene(canvas, { T: buildStrip(START + QUARTER + 300), len: 'trecho', finish: START + QUARTER + 2, corners: [], startLine: START + 3 }, visual());
   scene.resize();
   const color = carById(play.car).color, wing = !!carById(play.car).race;
   const cars = [scene.car(color, false, wing), scene.car(color === 0xff4b33 ? 0x7c3aed : 0xff4b33, false, st ? !!carById(st.rival).race : wing)];
@@ -398,6 +411,7 @@ function dragFrame(/** @type {number} */ dt) {
     const wob = d.launch === 'patinou' && d.launchT > 0 ? Math.sin(d.launchT * 30) * 0.05 : 0;
     cars[i].place(at(d), LANES[i], d.done, wob, Math.max(-0.05, Math.min(0.035, d.along * 0.007)));
   });
+  scene.wheels(dt, D.cars.map((/** @type {any} */ d, /** @type {number} */ i) => ({ car: cars[i], v: d.v, off: false, slip: d.launch && d.launchT > 0 ? (d.launch === 'patinou' ? 1 : 0.4) : 0 })));
   scene.render();
   D.cars.forEach((/** @type {any} */ d, /** @type {number} */ i) => {
     const p = scene.screen(cars[i].group);

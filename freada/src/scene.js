@@ -1,7 +1,9 @@
-// scene.js — a pista à noite em 3D (three.js): asfalto, zebras, placas de
-// freada, postes e os carros com faróis e lanternas acesas.
+// scene.js — a pista em 3D (three.js): asfalto, zebras, placas de freada,
+// floresta, lago e os carros, de tarde, na neve ou à noite.
 import * as THREE from 'three';
 import { STEP } from './track.js';
+import { LOOKS, cleanLook, lakes, forest, autoQuality, MAX_Q } from './looks.js';
+import { surface, glowThrough, sky, skyLight, pine, mirror, trails, spray, snowfall, beam as airBeam, finish } from './effects.js';
 
 const HALF = 7; // meia largura da pista (m)
 export const LANES = [2.3, -2.3, 5.2, -5.2];
@@ -24,7 +26,7 @@ function glowTex() {
   const n = 64, px = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const r = Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2);
-    const a = r < 0.3 ? 1 - (r / 0.3) * 0.55 : Math.max(0, 0.45 * (1 - (r - 0.3) / 0.7));
+    const a = Math.max(0, 1 - r) ** 2.2;
     px.set([255, 255, 255, Math.round(a * 255)], (y * n + x) * 4);
   }
   const t = new THREE.DataTexture(px, n, n);
@@ -34,19 +36,37 @@ function glowTex() {
   return t;
 }
 
-/** @param {HTMLCanvasElement} canvas @param {import('./sim.js').Course & { startLine?: number }} course */
-export function createScene(canvas, course) {
+const LAKE = 26; // raio do lago (m)
+
+/**
+ * @param {HTMLCanvasElement} canvas @param {import('./sim.js').Course & { startLine?: number }} course
+ * @param {{ look?: string, quality?: number, auto?: boolean, onQuality?: (q: number) => void }} [opt]
+ */
+export function createScene(canvas, course, opt = {}) {
+  const L = LOOKS[cleanLook(opt.look || '')];
+  let q = Math.max(0, Math.min(MAX_Q, opt.quality ?? MAX_Q));
+  const auto = opt.auto ? autoQuality(q) : null;
   const T = course.T;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = L.expo;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // bordas suaves
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b0d14);
-  scene.fog = new THREE.Fog(0x0b0d14, 60, 330);
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 600);
-  scene.add(new THREE.HemisphereLight(0xaab8e0, 0x1a1c22, 1.5));
-  const sun = new THREE.DirectionalLight(0xfff1d6, 1.1);
-  sun.position.set(40, 80, 20);
-  scene.add(sun);
+  scene.fog = new THREE.Fog(L.fog, L.near, L.far);
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 700);
+  const alt = L.sunAlt * Math.PI / 180, az = T.pose(0).a + L.sunAz * Math.PI / 180; // o sol fica à frente da largada, de lado
+  const sunDir = new THREE.Vector3(Math.cos(az) * Math.cos(alt), Math.sin(alt), Math.sin(az) * Math.cos(alt));
+  const dome = sky(L, sunDir), env = skyLight(renderer, dome);
+  scene.add(dome);
+  scene.environment = env.texture;
+  scene.environmentIntensity = L.env;
+  scene.add(new THREE.HemisphereLight(L.sky, L.soil, L.hemi));
+  const sun = new THREE.DirectionalLight(L.sun, L.sunPower);
+  const SH = 62; // metros de sombra para cada lado
+  Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 260 });
+  sun.shadow.normalBias = 0.06; sun.shadow.bias = -0.0006; sun.shadow.radius = 2.5;
+  scene.add(sun, sun.target);
   const glow = glowTex();
 
   /** ponto ao lado da pista: s em metros, off > 0 para a direita */
@@ -55,41 +75,68 @@ export function createScene(canvas, course) {
     return { x: p.x - Math.sin(p.a) * off, z: p.y + Math.cos(p.a) * off, a: p.a };
   };
 
+  // o que está por cima é desenhado antes: o que ficaria escondido nem é calculado
+  const paint = (/** @type {THREE.Mesh} */ m, /** @type {number} */ level) => {
+    const mat = /** @type {THREE.Material} */ (m.material);
+    m.renderOrder = -100 - level;
+    mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -level * 3;
+  };
+  /** @type {{ m: THREE.Mesh, rich: THREE.Material, plain: THREE.Material }[]} */
+  const floors = [];
+  /** chão com duas versões: completa e simples (qualidade leve) */
+  const floor = (/** @type {THREE.Mesh} */ m, /** @type {number} */ level) => {
+    const rich = /** @type {THREE.MeshStandardMaterial} */ (m.material);
+    paint(m, level);
+    const plain = new THREE.MeshLambertMaterial({ map: rich.map, color: rich.color, transparent: rich.transparent, opacity: rich.opacity, depthWrite: rich.depthWrite, polygonOffset: true, polygonOffsetFactor: -level * 3, polygonOffsetUnits: -level * 3 });
+    floors.push({ m, rich, plain });
+  };
   /** faixa ao longo da pista, entre os afastamentos a e b */
   const ribbon = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ y, /** @type {THREE.Material} */ mat,
-    from = 0, to = T.length, /** @type {((k: number) => number) | null} */ color = null) => {
-    const pos = [], col = [], c = new THREE.Color();
+    from = 0, to = T.length, /** @type {((k: number) => number) | null} */ color = null, /** @type {(k: number) => boolean} */ gap = () => false) => {
+    const pos = [], col = [], uv = [], nor = [], c = new THREE.Color();
     for (let s = from, k = 0; s < to; s += STEP, k++) {
+      if (gap(k)) continue;
       const e = Math.min(to, s + STEP);
       const q = [side(s, a), side(s, b), side(e, a), side(e, b)];
       for (const i of [0, 1, 2, 1, 3, 2]) {
-        pos.push(q[i].x, y, q[i].z);
+        pos.push(q[i].x, y, q[i].z); uv.push(q[i].x, q[i].z); nor.push(0, 1, 0);
         if (color) { c.set(color(k)); col.push(c.r, c.g, c.b); }
       }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     if (color) geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.computeVertexNormals();
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     const m = new THREE.Mesh(geo, mat);
+    m.receiveShadow = true;
+    if (!mat.transparent) paint(m, 1);
     scene.add(m);
     return m;
   };
   const lambert = (/** @type {number} */ color) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
   const basic = (/** @type {number} */ color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
 
-  // chão
-  const xs = T.pts.map((p) => p.x), ys = T.pts.map((p) => p.y);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), lambert(0x14231a));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set((Math.min(...xs) + Math.max(...xs)) / 2, -0.05, (Math.min(...ys) + Math.max(...ys)) / 2);
+  // chão, acostamento e asfalto: cor, relevo e brilho calculados por ruído
+  const soft = (/** @type {THREE.MeshStandardMaterial} */ m) => (L.snow ? glowThrough(m) : m);
+  const groundMat = soft(surface({ colors: L.ground, size: 34, cells: 4, bump: L.snow ? 3.5 : 3, rough: [0.75, 1], seed: 11, grain: L.snow ? 0.12 : 0.4 }));
+  // um tapete que anda com a câmera, em passos do tamanho da textura
+  const TILE = 34, groundGeo = new THREE.PlaneGeometry(TILE * 36, TILE * 36, 12, 12).rotateX(-Math.PI / 2);
+  const guv = groundGeo.attributes.uv, gp = groundGeo.attributes.position;
+  for (let i = 0; i < guv.count; i++) guv.setXY(i, gp.getX(i), gp.getZ(i));
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.position.y = -0.05; ground.receiveShadow = true; ground.frustumCulled = false;
+  floor(ground, -3);
   scene.add(ground);
 
-  ribbon(-HALF - 3, HALF + 3, 0, lambert(0x3a3c42)); // acostamento
-  ribbon(-HALF, HALF, 0.01, lambert(0x2a2d35)); // asfalto
+  floor(ribbon(-HALF - 3, HALF + 3, 0, soft(surface({ colors: L.shoulder, size: 13, cells: 5, bump: 2, rough: [0.7, 1], seed: 23, grain: L.snow ? 0.15 : 0.4 }))), -1);
+  floor(ribbon(-HALF, HALF, 0.01, surface({ colors: L.road, n: 512, size: 18, cells: 4, bump: L.snow ? 1.4 : 0.9, rough: L.snow ? [0.2, 0.8] : [0.6, 0.9], seed: 37, grain: 0.4, ice: L.snow })), 0);
+  // borracha no trilho por onde todos passam
+  const rubber = new THREE.MeshStandardMaterial({ color: L.snow ? 0x2c313a : 0x101114, roughness: 0.6, transparent: true, opacity: L.snow ? 0.35 : 0.28, depthWrite: false });
+  for (const o of [-2.9, -1.35, 1.7, 3.25]) ribbon(o - 0.28, o + 0.28, 0.015, rubber);
   ribbon(-HALF + 0.3, -HALF + 0.55, 0.02, basic(0xd9dde6));
   ribbon(HALF - 0.55, HALF - 0.3, 0.02, basic(0xd9dde6));
-  for (let s = 0; s < T.length; s += 12) ribbon(-0.1, 0.1, 0.02, basic(0x8b90a0), s, s + 5);
+  ribbon(-0.1, 0.1, 0.02, basic(L.night ? 0x8b90a0 : 0xc3c7d0), 0, T.length, null, (k) => k % 4 > 1);
   const kerb = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   for (const c of T.corners) {
     for (const [a, b] of [[-HALF - 1.1, -HALF], [HALF, HALF + 1.1]]) {
@@ -107,13 +154,14 @@ export function createScene(canvas, course) {
     rail.setMatrixAt(n++, o.matrix);
   }
   rail.count = n;
+  rail.castShadow = rail.receiveShadow = true; rail.frustumCulled = false;
   scene.add(rail);
 
   // postes de luz e árvores
   const poles = Math.ceil(T.length / 45);
   const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.2, 9, 6), lambert(0x6b7280), poles);
-  const lamp = new THREE.SpriteMaterial({ map: glow, color: 0xffe9b0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const pool = new THREE.MeshBasicMaterial({ map: glow, color: 0xffd98a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false });
+  const lamp = new THREE.SpriteMaterial({ map: glow, color: 0xffe9b0, opacity: Math.min(1, L.lamp * 1.6), blending: THREE.AdditiveBlending, depthWrite: false });
+  const pool = new THREE.MeshBasicMaterial({ map: glow, color: 0xffd98a, transparent: true, opacity: 0.3 * L.lamp, blending: THREE.AdditiveBlending, depthWrite: false });
   const poolGeo = new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2);
   for (let i = 0; i < poles; i++) {
     const off = i % 2 ? 13.5 : -13.5, p = side(i * 45, off), q = side(i * 45, off * 0.55);
@@ -123,19 +171,35 @@ export function createScene(canvas, course) {
     sp.position.set(p.x, 9.2, p.z); sp.scale.set(5, 5, 1);
     const l = new THREE.Mesh(poolGeo, pool);
     l.position.set(q.x, 0.04, q.z);
-    scene.add(sp, l);
+    scene.add(sp);
+    if (L.night) scene.add(l); else l.geometry = poolGeo;
   }
+  pole.castShadow = true; pole.frustumCulled = false;
   scene.add(pole);
-  const trees = Math.ceil(T.length / 14);
-  const tree = new THREE.InstancedMesh(new THREE.ConeGeometry(2.4, 6.5, 7), lambert(0x1f4d33), trees);
-  for (let i = 0; i < trees; i++) {
-    const off = (i % 2 ? 1 : -1) * (17 + ((i * 7919) % 23)), p = side(i * 14 + ((i * 31) % 9), off);
-    const k = 0.7 + ((i * 53) % 10) / 14;
-    o.position.set(p.x, 3 * k, p.z); o.scale.set(k, k, k); o.updateMatrix();
+  const water = lakes(T, LAKE, 3), wood = forest(T, water, LAKE);
+  const tree = new THREE.InstancedMesh(pine(L), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), wood.length);
+  // sombra de contato (oclusão): escuro no pé de cada árvore
+  const contact = new THREE.MeshBasicMaterial({ map: glow, color: 0x000000, transparent: true, opacity: L.snow ? 0.7 : 0.9, depthWrite: false });
+  const feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2), contact, wood.length);
+  wood.forEach((t, i) => {
+    o.position.set(t.x, -0.05, t.y); o.scale.setScalar(t.k); o.rotation.set(0, t.turn, 0); o.updateMatrix();
     tree.setMatrixAt(i, o.matrix);
-  }
-  o.scale.set(1, 1, 1);
-  scene.add(tree);
+    o.position.y = -0.02; o.updateMatrix();
+    feet.setMatrixAt(i, o.matrix);
+  });
+  o.scale.set(1, 1, 1); o.rotation.set(0, 0, 0);
+  tree.castShadow = true; tree.frustumCulled = feet.frustumCulled = false;
+  scene.add(tree, feet);
+
+  // lagos: espelho de verdade na qualidade completa, água lisa que reflete só o céu nas outras
+  const flat = new THREE.MeshStandardMaterial({ color: L.snow ? 0x8fb0d0 : 0x1b3a46, roughness: L.night ? 0.45 : 0.08, metalness: L.night ? 0 : 0.25, envMapIntensity: L.night ? 0.15 : 1 });
+  const ponds = water.map((w) => {
+    const real = mirror(LAKE, L, 512), plain = new THREE.Mesh(new THREE.CircleGeometry(LAKE - 2, 40).rotateX(-Math.PI / 2), flat);
+    real.position.set(w.x, -0.03, w.y); plain.position.copy(real.position);
+    paint(real, -2); paint(plain, -2);
+    scene.add(real, plain);
+    return { real, plain };
+  });
 
   // placas de 150, 100 e 50 m antes das curvas
   /** @type {Record<number, THREE.Material>} */
@@ -266,17 +330,25 @@ export function createScene(canvas, course) {
         const h = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.4), white);
         h.position.set(2.13, 0.72, z);
         g.add(t, h);
-        const tg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff2a1a, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const tg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff2a1a, opacity: 0.7 + L.lamp * 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
         tg.position.set(-2.25, 0.85, z);
-        const hg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xfff3c4, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const hg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xfff3c4, opacity: Math.min(1, L.lamp + 0.05), blending: THREE.AdditiveBlending, depthWrite: false }));
         hg.position.set(2.25, 0.75, z); hg.scale.set(1.3, 1.3, 1);
         g.add(tg, hg);
         tails.push(tg);
       }
       const beam = new THREE.Mesh(new THREE.PlaneGeometry(16, 6).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ map: glow, color: 0xfff3c4, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
+        new THREE.MeshBasicMaterial({ map: glow, color: 0xfff3c4, transparent: true, opacity: 0.55 * L.lamp, blending: THREE.AdditiveBlending, depthWrite: false }));
       beam.position.set(9, 0.06, 0);
       g.add(beam);
+    }
+    g.traverse((m) => { if (/** @type {any} */ (m).isMesh && !/** @type {any} */ (m).material.transparent) m.castShadow = true; });
+    if (!ghost) {
+      // escuro debaixo do carro e fachos dos faróis no ar
+      const under = new THREE.Mesh(new THREE.PlaneGeometry(6, 3.3).rotateX(-Math.PI / 2), contact);
+      under.position.y = 0.045; under.renderOrder = 2;
+      g.add(under);
+      for (const z of [-0.58, 0.58]) { const b = airBeam(L.beam); b.position.set(2.2, 0.75, z); b.rotation.z = -0.035; g.add(b); }
     }
     scene.add(g);
     const lean = { roll: 0, pitch: 0 };
@@ -298,7 +370,37 @@ export function createScene(canvas, course) {
   }
 
   const cam = { a: T.pose(0).a, pull: 0, fov: 60 };
-  const v = new THREE.Vector3();
+  const v = new THREE.Vector3(), eye = new THREE.Vector3();
+  const marks = trails(L), dust = spray(), flakes = L.snow ? snowfall() : null, post = finish(renderer, L);
+  scene.add(marks.mesh, dust.mesh);
+  if (flakes) scene.add(flakes.mesh);
+  const POWDER = new THREE.Color(0xe9f1ff), SMOKE = new THREE.Color(L.night ? 0x5b6070 : 0xb9b3ad), DIRT = new THREE.Color(L.snow ? 0xe9f1ff : 0x8a6a45);
+  let clock = 0;
+
+  /** Liga e desliga os efeitos pesados. @param {number} level */
+  function setQuality(level) {
+    q = level;
+    renderer.setPixelRatio(Math.min([1.25, 1.5, 2][q], window.devicePixelRatio || 1));
+    sun.castShadow = q > 0 && !L.night;
+    const px = q > 1 ? 2048 : 1024;
+    if (sun.shadow.mapSize.x !== px) { sun.shadow.mapSize.set(px, px); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+    for (const f of floors) f.m.material = q > 0 ? f.rich : f.plain;
+    for (const p of ponds) { p.real.visible = q > 1; p.plain.visible = q < 2; }
+    if (flakes) flakes.mesh.geometry.setDrawRange(0, q > 0 ? Infinity : 160);
+    resize();
+  }
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    cam.fov = camera.fov = camera.aspect < 1 ? 64 : 55;
+    // o painel e os pedais ocupam a parte de baixo: sobe a imagem
+    camera.setViewOffset(w, h, 0, h * (camera.aspect < 1 ? 0.1 : 0.05), w, h);
+    const r = renderer.getPixelRatio();
+    if (q > 0) post.size(Math.round(w * r), Math.round(h * r));
+    dust.mat.uniforms.px.value = h * r * 0.9;
+    if (flakes) flakes.mat.uniforms.px.value = h * r;
+  }
   return {
     car,
     /** Faixa de freada na distância s (null esconde). @param {number | null} s */
@@ -349,27 +451,64 @@ export function createScene(canvas, course) {
       const back = (tall ? 8.8 : 9) + cam.pull, up = (tall ? 6.2 : 5) + (Math.random() - 0.5) * shake, ahead = tall ? 9 : 8;
       camera.position.set(p.x - fx * back, up, p.z - fz * back);
       camera.lookAt(p.x + fx * ahead, tall ? -0.5 : 0.5, p.z + fz * ahead);
+      camera.updateMatrixWorld();
+      dome.position.copy(camera.position);
+      ground.position.x = Math.round(p.x / TILE) * TILE; ground.position.z = Math.round(p.z / TILE) * TILE;
+      clock += dt;
+      if (flakes) flakes.mat.uniforms.t.value = clock;
+      for (const d of ponds) /** @type {THREE.ShaderMaterial} */ (d.real.material).uniforms.time.value = L.snow ? 0 : clock;
+      // a sombra acompanha o carro, em passos inteiros para não tremer
+      const snap = (SH * 2) / 256, tx = Math.round((p.x + fx * 38) / snap) * snap, tz = Math.round((p.z + fz * 38) / snap) * snap;
+      sun.target.position.set(tx, 0, tz);
+      sun.position.set(tx, 0, tz).addScaledVector(sunDir, 130);
+      // desfoque: foge do ponto para onde a pista vai e poupa o carro
+      post.u.speed.value = Math.max(0, Math.min(1, (speed - 14) / 50)) * 0.1;
+      v.set(p.x + fx * 90, 1, p.z + fz * 90).project(camera); post.u.mid.value.set((v.x + 1) / 2, (v.y + 1) / 2);
+      const me = side(s, lane);
+      eye.set(me.x, 0.9, me.z).project(camera); post.u.car.value.set((eye.x + 1) / 2, (eye.y + 1) / 2);
+      if (auto && auto.frame(dt)) { setQuality(auto.level); opt.onQuality?.(q); }
     },
-    resize() {
-      const w = canvas.clientWidth, h = canvas.clientHeight;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      cam.fov = camera.fov = camera.aspect < 1 ? 64 : 55;
-      // o painel e os pedais ocupam a parte de baixo: sobe a imagem
-      camera.setViewOffset(w, h, 0, h * (camera.aspect < 1 ? 0.1 : 0.05), w, h);
+    resize: () => setQuality(q),
+    /**
+     * Rastro e poeira das rodas. slip: 0 a 1, quanto o pneu escorrega; off: está na grama.
+     * @param {number} dt @param {{ car: { group: THREE.Object3D }, v: number, slip: number, off: boolean }[]} list
+     */
+    wheels(dt, list) {
+      for (const { car: c, v: speed, slip, off } of list) {
+        const g = c.group, ca = Math.cos(g.rotation.y), sa = Math.sin(g.rotation.y);
+        [-0.86, 0.86].forEach((z, i) => {
+          const x = g.position.x + ca * -1.3 + sa * z, w = g.position.z - sa * -1.3 + ca * z;
+          marks.roll(i ? c : g, x, w, off ? 0.7 : L.snow ? 0.55 + slip * 0.4 : slip > 0.15 ? slip * 0.8 : 0);
+          const rate = off ? 50 : L.snow ? Math.min(45, speed * 1.1) * (1 + slip) : slip > 0.25 ? slip * 38 : 0;
+          if (speed < 1.5 && slip < 0.3) return;
+          for (let k = rate * dt; k > Math.random(); k--) {
+            const jet = speed * (0.25 + Math.random() * 0.35), up = off || L.snow ? 1.2 + Math.random() * 2.2 : 0.5 + Math.random();
+            dust.emit(x + (Math.random() - 0.5) * 0.3, 0.2, w + (Math.random() - 0.5) * 0.3,
+              [ca * jet + (Math.random() - 0.5) * 2.4, up, -sa * jet + (Math.random() - 0.5) * 2.4], off ? DIRT : L.snow ? POWDER : SMOKE, L.snow ? 0.32 : 0.7, 0.45 + Math.random() * 0.5);
+          }
+        });
+      }
+      marks.flush();
+      dust.update(dt);
     },
     /** posição na tela de um carro (para a etiqueta) @param {THREE.Object3D} g */
     screen(g) {
       v.set(g.position.x, 2.3, g.position.z).project(camera);
       return { x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight, ok: v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 };
     },
-    render: () => renderer.render(scene, camera),
+    render: () => {
+      for (const d of ponds) if (q > 1) d.real.visible = d.real.position.distanceTo(camera.position) < 260;
+      if (q > 0) post.render(scene, camera); else renderer.render(scene, camera);
+    },
     dispose() {
       scene.traverse((ob) => {
         const m = /** @type {any} */ (ob);
         m.geometry?.dispose();
-        for (const mat of [m.material].flat()) { mat?.map?.dispose(); mat?.dispose(); }
+        for (const mat of [m.material].flat()) { for (const k of ['map', 'normalMap', 'roughnessMap']) mat?.[k]?.dispose(); mat?.dispose(); }
+        if (m.isReflector) m.dispose();
       });
+      for (const f of floors) { f.rich.dispose(); f.plain.dispose(); for (const k of ['map', 'normalMap', 'roughnessMap']) /** @type {any} */ (f.rich)[k]?.dispose(); }
+      post.dispose(); env.dispose(); sun.shadow.map?.dispose();
       renderer.dispose();
     },
   };
