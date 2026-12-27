@@ -57,13 +57,14 @@ export function setViewport(w, h, dpr, top, bottom) {
 /**
  * Enquadra o mapa. Em tela estreita (celular em pé) o mapa inteiro fica minúsculo:
  * aí abre mais perto, centrado em `focus` (o miolo da cidade).
- * @param {{x:number,y:number}} [focus]
+ * @param {{x:number,y:number}} [focus] @param {boolean} [close] começo de partida: no mapa gigante, abre já perto da cidade
  */
-export function resetCamera(focus) {
+export function resetCamera(focus, close) {
   cam.fit = fitZoom();
   const freeH = view.h - view.top - view.bottom - PAD * 2;
   cam.z = Math.max(cam.fit, Math.min(freeH / ROWS, cam.fit * 2.2));
   if (view.tilt && view.h < 520) cam.z = Math.max(cam.z, cam.fit * 1.7); // celular deitado: abre mais perto
+  if (close && focus && COLS > 50) cam.z = Math.max(cam.z, cam.fit * 1.9, 24);
   cam.cx = focus && cam.z > cam.fit * 1.05 ? focus.x : COLS / 2;
   cam.cy = focus && cam.z > cam.fit * 1.05 ? focus.y : ROWS / 2;
   clamp();

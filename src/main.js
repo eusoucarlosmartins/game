@@ -219,7 +219,7 @@ function afterStart() {
   updateSpeed();
   updateHud();
   resize();
-  resetCamera(cityCenter());
+  resetCamera(cityCenter(), true);
 }
 
 function newCity() {

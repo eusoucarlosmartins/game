@@ -1,11 +1,14 @@
 // render.js — desenha a cidade. Tudo em unidades de célula, com a câmera aplicada
 // como transformação; textos flutuantes e avisos são desenhados em pixels de tela
 // para ficarem nítidos em qualquer zoom.
+import { highland } from './sc.js';
+import { roadHalf } from './roads.js';
+import { RIG } from './lots.js';
 import { COLS, ROWS, ZONE_PALETTE } from './config.js';
 import { game, mulberry32 } from './state.js';
 import { cellKey, isWater } from './grid.js';
 import { cam, view, worldToScreen } from './camera.js';
-import { drawAbove } from './over.js';
+import { drawAbove, drawCityNames } from './over.js';
 import { isConnected } from './zones.js';
 import { pendingStop } from './transit.js';
 import { eventOn, onStrike, incidentEdge } from './events.js';
@@ -120,6 +123,8 @@ function buildTerrain(res) {
     g.arc(rnd() * COLS, rnd() * ROWS, r, 0, Math.PI * 2);
     g.fill();
   }
+  // fora da divisa (Santa Catarina)
+  if (game.outside) { g.fillStyle = ui.dark ? 'rgba(0,0,0,.4)' : 'rgba(60,84,48,.42)'; for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (game.outside[y][x]) g.fillRect(x, y, 1, 1); }
   // margem clara e depois a água, com cantos suavizados
   for (const [col, grow] of [[t.shore, 0.12], [t.water, 0]]) {
     g.fillStyle = /** @type {string} */ (col);
@@ -161,12 +166,13 @@ let treesMap = '';
 export const mapKey = () => `${game.map}|${COLS}x${ROWS}|${game.seed}|${game.water.length}`;
 export function plantTrees() {
   trees = [];
+  const serra = game.map === 'sc';
   const rnd = mulberry32(game.map.length * 97 + 13 + game.seed * 31 + COLS);
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       if (isWater(x, y) || rnd() > 0.16) continue;
       const n = 1 + Math.floor(rnd() * 3);
-      for (let i = 0; i < n; i++) trees.push({ x: x + 0.2 + rnd() * 0.6, y: y + 0.2 + rnd() * 0.6, r: 0.12 + rnd() * 0.12, c: Math.floor(rnd() * 3) });
+      for (let i = 0; i < n; i++) trees.push({ x: x + 0.2 + rnd() * 0.6, y: y + 0.2 + rnd() * 0.6, r: 0.12 + rnd() * 0.12, c: serra && rnd() < 0.85 && highland(x, y) ? 1 : Math.floor(rnd() * 3) });
     }
   }
   treesMap = mapKey();
@@ -218,7 +224,6 @@ export function heatColor(e, maxFlow) {
 /** @param {Ctx} c */
 function drawRoads(c) {
   const t = theme();
-  const W = 0.4;
   c.lineCap = 'round';
   c.lineJoin = 'round';
   const edges = [...game.edges.values()];
@@ -232,15 +237,15 @@ function drawRoads(c) {
   for (const e of edges) {
     if (!e.isBridge) continue;
     c.strokeStyle = t.rail;
-    c.lineWidth = (e.isAvenue ? W * 1.45 : W) + 0.24;
+    c.lineWidth = roadHalf(e) * 2 + 0.24;
     seg(e);
     c.strokeStyle = t.bridge;
-    c.lineWidth = (e.isAvenue ? W * 1.45 : W) + 0.16;
+    c.lineWidth = roadHalf(e) * 2 + 0.16;
     seg(e);
   }
   c.strokeStyle = t.casing;
   for (const e of edges) {
-    c.lineWidth = (e.isAvenue ? W * 1.45 : W) + 0.08;
+    c.lineWidth = roadHalf(e) * 2 + 0.08;
     seg(e);
   }
   // mapa de calor: cor pelo movimento recente da rua; vermelho = travada
@@ -250,7 +255,7 @@ function drawRoads(c) {
     let col = t.road;
     if (ui.heatmap) col = heatColor(e, maxFlow);
     c.strokeStyle = col;
-    c.lineWidth = e.isAvenue ? W * 1.45 : W;
+    c.lineWidth = roadHalf(e) * 2;
     seg(e);
   }
   // faixas
@@ -288,19 +293,19 @@ function drawJunctions(c) {
     const x = n.x + 0.5, y = n.y + 0.5;
     if (n.type === 'roundabout') {
       c.fillStyle = t.casing;
-      c.beginPath(); c.arc(x, y, 0.48, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x, y, 0.62, 0, Math.PI * 2); c.fill();
       c.fillStyle = t.road;
-      c.beginPath(); c.arc(x, y, 0.44, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x, y, 0.58, 0, Math.PI * 2); c.fill();
       c.fillStyle = '#86b86a';
       c.beginPath(); c.arc(x, y, 0.2, 0, Math.PI * 2); c.fill();
       c.strokeStyle = t.dash;
       c.lineWidth = 0.03;
       c.setLineDash([0.08, 0.08]);
-      c.beginPath(); c.arc(x, y, 0.32, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(x, y, 0.4, 0, Math.PI * 2); c.stroke();
       c.setLineDash([]);
     } else if (n.type === 'light') {
       const ns = n.phase === 'NS';
-      const r = 0.3;
+      const r = 0.38;
       for (const [dx, dy, green] of [[0, -r, ns], [0, r, ns], [-r, 0, !ns], [r, 0, !ns]]) {
         c.fillStyle = '#0f172a';
         c.beginPath(); c.arc(x + /** @type {number} */ (dx), y + /** @type {number} */ (dy), 0.1, 0, Math.PI * 2); c.fill();
@@ -487,7 +492,7 @@ function drawTransit(c) {
     const ax = m.a.x + 0.5, ay = m.a.y + 0.5, bx = m.b.x + 0.5, by = m.b.y + 0.5;
     c.lineCap = 'round';
     c.strokeStyle = theme().shadow;
-    c.lineWidth = 0.5;
+    c.lineWidth = 0.66;
     c.beginPath(); c.moveTo(ax + 0.15, ay + 0.25); c.lineTo(bx + 0.15, by + 0.25); c.stroke();
     // pilares
     const len = Math.hypot(bx - ax, by - ay);
@@ -497,7 +502,7 @@ function drawTransit(c) {
       c.fillRect(ax + (bx - ax) * k - 0.05, ay + (by - ay) * k, 0.1, 0.2);
     }
     c.strokeStyle = '#7c3aed';
-    c.lineWidth = 0.44;
+    c.lineWidth = 0.6;
     c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
     c.strokeStyle = 'rgba(255,255,255,0.55)';
     c.lineWidth = 0.035;
@@ -518,7 +523,7 @@ function drawVehicles(c) {
   };
   for (const car of game.cars) {
     if (car.state === 'IDLE' || car.lot) continue; // no desenho clássico, quem está no pátio fica dentro do prédio
-    const w = 0.36, h = 0.21;
+    const w = 0.39, h = 0.18;
     c.save();
     c.translate(car.x, car.y);
     c.rotate(car.angle);
@@ -540,7 +545,14 @@ function drawVehicles(c) {
   }
   for (const tr of game.trucks) {
     if (tr.lot) continue;
-    const w = 0.68, h = 0.27;
+    if (tr.rig) { // carreta: baú articulado atrás do cavalo
+      c.save(); c.translate(tr.x, tr.y);
+      c.save(); c.rotate(tr.angle); ring(tr, 0.5); c.fillStyle = '#ea580c'; rr(c, -0.14, -0.115, 0.29, 0.23, 0.05); c.fill(); c.fillStyle = 'rgba(15,23,42,0.5)'; c.fillRect(0.09, -0.09, 0.04, 0.18); c.restore();
+      c.translate(-Math.cos(tr.angle) * RIG.pin, -Math.sin(tr.angle) * RIG.pin); c.rotate(tr.tow);
+      c.fillStyle = tr.cargo > 0 ? '#f8fafc' : '#94a3b8'; rr(c, -RIG.rear, -0.12, RIG.rear + 0.04, 0.24, 0.03); c.fill(); c.strokeStyle = '#d97706'; c.lineWidth = 0.03; c.stroke();
+      c.restore(); continue;
+    }
+    const w = 0.68, h = 0.24;
     c.save();
     c.translate(tr.x, tr.y);
     c.rotate(tr.angle);
@@ -559,7 +571,7 @@ function drawVehicles(c) {
     c.restore();
   }
   for (const b of game.buses) {
-    const w = 0.64, h = 0.28;
+    const w = 0.88, h = 0.24;
     c.save();
     c.translate(b.x, b.y);
     c.rotate(b.angle);
@@ -641,6 +653,7 @@ function drawOverlay(c) {
   const inc = incidentEdge();
   if (inc && blink) badge((inc.a.x + inc.b.x) / 2 + 0.5, (inc.a.y + inc.b.y) / 2 + 0.1, inc.blocked === 'ponte' ? '🚧' : '💥', '#ef4444');
 
+  if (!view.tilt) { drawCityNames(c); c.textAlign = 'center'; c.textBaseline = 'middle'; }
   c.font = `700 ${Math.round(Math.max(11, Math.min(16, cam.z * 0.4)))}px Inter, system-ui, sans-serif`;
   for (const ft of texts) {
     const s = worldToScreen(ft.x, ft.y, 0.7);

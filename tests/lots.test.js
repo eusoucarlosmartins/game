@@ -5,7 +5,7 @@ import { buildEdge } from '../src/roads.js';
 import { updateVehicles } from '../src/vehicles.js';
 import { step } from '../src/sim.js';
 import { serialize, deserialize } from '../src/save.js';
-import { SHIFT, SPOTS, DOCKS, parkIn, dockIn } from '../src/lots.js';
+import { SHIFT, SPOTS, DOCKS, RIG, parkIn, dockIn } from '../src/lots.js';
 import { blankGame } from './helpers.js';
 
 /** Casa em (4,8), fábrica em (10,7) e mercado em (17,7), todos na mesma rua. */
@@ -55,5 +55,17 @@ describe('turnos e pátios', () => {
     const stock = f.goods + f.truck.cargo, workers = Math.min(4, f.workers); deserialize(serialize());
     expect(game.factories[0].workers).toBe(workers); expect(game.factories[0].crew.length).toBe(workers); expect(game.factories[0].goods).toBe(stock);
     for (let t = 0; t < SHIFT; t += 0.05) updateVehicles(0.05); expect(game.factories[0].crew.length).toBe(0);
+  });
+  it('a carreta entra de ré, para reta na doca e não estica nem invade a rua', () => {
+    const { f, s } = town(); game.tech.push('bitrem'); f.goods = 8; s.goods = 0; let docked = 0, bent = 0;
+    for (let t = 0; t < 60; t += 0.05) {
+      updateVehicles(0.05); const tr = f.truck; if (!tr.rig) continue;
+      const hx = tr.x - Math.cos(tr.angle) * RIG.pin, hy = tr.y - Math.sin(tr.angle) * RIG.pin;
+      expect(Math.hypot(hx - tr.wheel.x, hy - tr.wheel.y)).toBeCloseTo(RIG.axle, 3); // o baú nunca se solta nem estica
+      bent = Math.max(bent, Math.abs(Math.sin(tr.angle - tr.tow)));
+      if (tr.state === 'UNLOADING' || tr.state === 'IDLE') { expect(Math.sin(tr.tow)).toBeCloseTo(1, 4); expect(Math.sin(tr.angle)).toBeCloseTo(1, 4); if (tr.lot === s) docked++; }
+      if (tr.moves[0]?.dock) expect(tr.y + Math.sin(tr.angle) * 0.15 - tr.lot.y).toBeLessThan(1.08);
+    }
+    expect(docked).toBeGreaterThan(10); expect(bent).toBeGreaterThan(0.2);
   });
 });

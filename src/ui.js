@@ -307,6 +307,7 @@ export function refreshMenu() {
   $('btnStart').textContent = camp ? `Jogar fase ${phaseIndex(menu.phase) + 1}` : scen ? 'Jogar desafio' : 'Nova cidade';
   $('mapSection').classList.toggle('hidden', scen || camp);
   $('seedRow').classList.toggle('hidden', menu.map !== 'random');
+  for (const id of ['sizeGrid', 'sizeLabel']) $(id).classList.toggle('hidden', menu.map === 'sc'); // Santa Catarina tem tamanho próprio
   /** @type {HTMLInputElement} */ ($('seedInput')).value = String(menu.seed);
   $('scenarioSection').classList.toggle('hidden', !scen);
 }

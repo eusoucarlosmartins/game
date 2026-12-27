@@ -1,7 +1,8 @@
 // setup.js — começar uma partida (carreira, criativo ou cenário) e a verba semanal.
 import { COLS, ROWS, START_INVENTORY, SCENARIO_BY_ID, UPGRADE_POOL, SIZE_BY_ID, setMapSize } from './config.js';
 import { game, newGame, setGame, random } from './state.js';
-import { generateTerrain } from './grid.js';
+import { cities } from './sc.js';
+import { setTerrain } from './grid.js';
 import { layPath, refund, edgeBetween, nodeAt } from './roads.js';
 import { addFactory, addHome, addShop, spawnFactory, spawnHome, spawnShop } from './zones.js';
 import { cancelPendingStop, addBusLine } from './transit.js';
@@ -28,13 +29,13 @@ export function startGame(opts) {
   g.seed = opts.seed || 1;
   const sc = opts.mode === 'scenarios' ? SCENARIO_BY_ID[opts.scenarioId || 'supply_chain'] : null;
   // cenários definem o próprio tamanho (o padrão é o médio)
-  applySize(g, sc ? sc.size || 'medium' : opts.size || 'medium');
+  applySize(g, sc ? sc.size || 'medium' : opts.map === 'sc' ? 'huge' : opts.size || 'medium');
   if (sc && sc.startLike === 'career') {
     // fase que cresce como a carreira, mas com metas
     g.scenarioId = sc.id;
     g.map = sc.map;
     g.seed = sc.seed || 1;
-    g.water = generateTerrain(sc.map, g.seed);
+    setTerrain(g, sc.map, g.seed);
     g.inventory = { ...sc.inventory };
     g.goal = { ...sc.goal };
     g.tools = sc.tools || null;
@@ -42,7 +43,7 @@ export function startGame(opts) {
   } else if (sc) {
     g.scenarioId = sc.id;
     g.map = sc.map;
-    g.water = generateTerrain(sc.map, sc.seed || 1);
+    setTerrain(g, sc.map, sc.seed || 1);
     g.inventory = { ...sc.inventory };
     g.goal = { ...sc.goal };
     g.tools = sc.tools || null;
@@ -72,7 +73,7 @@ export function startGame(opts) {
     for (const [ax, ay, bx, by] of sc.busLines || []) addBusLine({ x: ax, y: ay }, { x: bx, y: by });
   } else {
     g.map = opts.map || 'valley';
-    g.water = generateTerrain(g.map, g.seed);
+    setTerrain(g, g.map, g.seed);
     g.inventory = opts.mode === 'creative'
       ? /** @type {any} */ (Object.fromEntries(Object.keys(START_INVENTORY).map((k) => [k, Infinity])))
       : { ...START_INVENTORY };
@@ -83,8 +84,18 @@ export function startGame(opts) {
   return g;
 }
 
+/** Santa Catarina começa no Vale do Itajaí e cresce de cidade em cidade. @param {any} g */
+function startInBlumenau(g) {
+  const c = cities()[0], x = Math.floor(c.x), y = Math.floor(c.y);
+  const f = spawnFactory(x - 6, x + 1, y - 2, y + 5) || spawnFactory(x - 9, x + 3, y - 3, y + 8);
+  const s = spawnShop('supermarket', x - 1, x + 5, y - 1, y + 6) || spawnShop('supermarket', x - 9, x + 6, y - 3, y + 9);
+  for (const b of [s, s, f]) if (b) spawnHome(b.x, b.y, 5);
+  for (const b of [...g.homes, ...g.factories, ...g.shops]) b.anim = 1;
+}
+
 /** Começo da carreira: fábrica, mercado e casas numa área central. @param {import('./state.js').Game} g */
 function spawnStart(g) {
+  if (g.map === 'sc') { startInBlumenau(g); return; }
   // a cidade começa numa área central do tamanho do mapa médio: no mapa grande,
   // fábrica e mercado em cantos opostos deixam o caminhão longe demais
   const w = Math.min(COLS, 34), h = Math.min(ROWS, 22);

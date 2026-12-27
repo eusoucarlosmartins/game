@@ -1,7 +1,7 @@
 // save.js — salva a cidade no aparelho e retoma depois. Veículos não são salvos:
 // voltam para a garagem (a carga em trânsito volta para a fábrica).
 import { game, newGame, setGame } from './state.js';
-import { generateTerrain } from './grid.js';
+import { setTerrain } from './grid.js';
 import { insertEdge, nodeAt } from './roads.js';
 import { addFactory, addHome, addShop } from './zones.js';
 import { createBus } from './vehicles.js';
@@ -52,7 +52,7 @@ export function deserialize(d) {
   g.inventory = /** @type {any} */ (Object.fromEntries(Object.entries(d.inventory).map(([k, n]) => [k, unnum(n)])));
   g.seed = d.seed || 1;
   applySize(g, d.size || 'medium');
-  g.water = generateTerrain(g.map, g.seed);
+  setTerrain(g, g.map, g.seed);
   for (const [ax, ay, bx, by, br, av, ow, paid, fl] of d.edges) {
     insertEdge({ a: { x: ax, y: ay }, b: { x: bx, y: by }, isBridge: !!br, isAvenue: !!av, oneWay: ow, heat: 0, paid: paid || null, flooded: Boolean(fl) });
   }

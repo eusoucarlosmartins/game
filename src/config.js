@@ -15,6 +15,7 @@ export const MAP_SIZES = [
   { id: 'small', name: 'Pequeno', desc: '24 × 16 — partidas rápidas.', cols: 24, rows: 16 },
   { id: 'medium', name: 'Médio', desc: '34 × 22 — o tamanho clássico.', cols: 34, rows: 22 },
   { id: 'large', name: 'Grande', desc: '48 × 32 — metrópole, para jogar com calma.', cols: 48, rows: 32 },
+  { id: 'huge', name: 'Gigante', desc: '64 × 44 — o maior de todos, quase o dobro do Grande.', cols: 64, rows: 44 },
 ];
 export const SIZE_BY_ID = Object.fromEntries(MAP_SIZES.map((s) => [s.id, s]));
 
@@ -84,6 +85,7 @@ export const MAPS = [
   { id: 'valley', name: 'Vale Industrial', desc: 'Rio central separa o polo fabril dos bairros comerciais.' },
   { id: 'bay', name: 'Baía Comercial', desc: 'Três penínsulas ligadas por pontes estratégicas.' },
   { id: 'integrated', name: 'Metrópole Integrada', desc: 'Canal diagonal com espaço para corredores de carga.' },
+  { id: 'sc', name: 'Santa Catarina', desc: 'O estado em miniatura: serra, litoral, a ilha e 14 cidades. Tamanho Gigante.' },
   { id: 'random', name: 'Sorteado', desc: 'Rios e lagos novos a cada código. Compartilhe o código do mapa!' },
 ];
 
@@ -280,9 +282,9 @@ export const SCENARIO_BY_ID = Object.fromEntries(SCENARIOS.map((s) => [s.id, s])
 
 // Veículos: velocidade em células por segundo; aceleração/frenagem em células/s².
 export const VEHICLE = {
-  car: { maxSpeed: 2.35, accel: 6, decel: 11, turn: 14, headway: 0.6 },
-  truck: { maxSpeed: 1.75, accel: 3.8, decel: 8.5, turn: 10, headway: 0.72 },
-  bus: { maxSpeed: 2.15, accel: 7, decel: 7, turn: 12, headway: 0.66 },
+  car: { maxSpeed: 2.35, accel: 6, decel: 11, turn: 14, gap: 0.2 },
+  truck: { maxSpeed: 1.75, accel: 3.8, decel: 8.5, turn: 10, gap: 0.1 },
+  bus: { maxSpeed: 2.15, accel: 7, decel: 7, turn: 12, gap: 0.1 },
 };
 export const TRUCK_LOAD = 6;
 

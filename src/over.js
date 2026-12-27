@@ -1,6 +1,7 @@
 // over.js — o que é desenhado por cima da cidade 3D: marcas no chão (cursor, seleção,
 // tutorial, linhas de ônibus), barras de estoque, alertas e faíscas.
 import { game } from './state.js';
+import { cities } from './sc.js';
 import { cam, worldToScreen } from './camera.js';
 import { pendingStop } from './transit.js';
 import { tutorialTargets } from './tutorial.js';
@@ -24,9 +25,24 @@ function bar(c, x, y, up, w, k, color) {
   c.fillStyle = color; c.beginPath(); c.roundRect(s.x - W / 2, s.y - H / 2, Math.max(H, W * Math.min(1, k)), H, H / 2); c.fill();
 }
 
+/** Nomes das cidades no mapa de Santa Catarina: de longe, todos; de perto, só as marcas discretas. @param {CanvasRenderingContext2D} c */
+export function drawCityNames(c) {
+  if (game.map !== 'sc') return;
+  const k = Math.max(0.35, Math.min(1, 1.5 - cam.z / 60));
+  c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.globalAlpha = k;
+  for (const t of cities()) {
+    if (!t.big && cam.z < 11) continue; // muito de longe os nomes pequenos se amontoam
+    const s = worldToScreen(t.x, t.y - 1.1), px = (t.big ? 13 : 11) + Math.min(4, cam.z * 0.06);
+    c.font = `${t.big ? 800 : 600} ${px}px Inter, system-ui, sans-serif`; c.lineWidth = 3.5; c.strokeStyle = ui.dark ? 'rgba(8,14,28,.85)' : 'rgba(255,255,255,.9)'; c.strokeText(t.name, s.x, s.y);
+    c.fillStyle = ui.dark ? '#e2e8f0' : '#1e293b'; c.fillText(t.name, s.x, s.y);
+  }
+  c.restore();
+}
+
 /** @param {CanvasRenderingContext2D} c @param {{ x: number, y: number, size: number, life: number, color: string }[]} particles */
 export function drawAbove(c, particles) {
   const z = cam.z;
+  drawCityNames(c);
   c.lineCap = 'round'; c.lineJoin = 'round';
   // linhas de ônibus
   for (const line of game.busLines) {

@@ -30,6 +30,7 @@ export function newGame() {
     time: 0, // segundos de simulação desde o início
     /** @type {boolean[][]} */
     water: [],
+    outside: /** @type {boolean[][] | null} terra fora da divisa: aparece, mas não dá para construir */ (null),
     /** @type {Map<string, Edge>} */
     edges: new Map(),
     /** @type {Map<string, Set<string>>} índice célula → arestas que tocam nela */

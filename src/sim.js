@@ -5,6 +5,7 @@ import { game, emit, random } from './state.js';
 import { spawnFactory, spawnHome, spawnShop, population, isConnected } from './zones.js';
 import { updateVehicles } from './vehicles.js';
 import { SPOTS, WORK_RATE } from './lots.js';
+import { cities } from './sc.js';
 import { techMod } from './tech.js';
 import { checkMilestones } from './milestones.js';
 import { checkEndgame } from './endgame.js';
@@ -112,6 +113,15 @@ function updateCity(dt) {
   }
 }
 
+/** Em Santa Catarina, indústria e comércio abrem na próxima cidade do caminho, e não em qualquer canto do estado. @returns {[number, number, number, number] | null} */
+function nextCity() {
+  if (game.map !== 'sc') return null;
+  const list = cities(), work = [...game.factories, ...game.shops];
+  // cada cidade recebe uma fábrica ou loja; depois todas voltam a crescer
+  const c = list.find((q) => !work.some((b) => Math.hypot(b.x - q.x, b.y - q.y) < 4.5)) || list[Math.floor(random() * list.length)];
+  return [Math.max(2, Math.floor(c.x - 3)), Math.min(COLS - 3, Math.ceil(c.x + 4)), Math.max(3, Math.floor(c.y - 3)), Math.min(ROWS - 3, Math.ceil(c.y + 4))];
+}
+
 /** Nova zona a cada ~30s, equilibrando bairros, indústria e comércio. @param {number} dt */
 function grow(dt) {
   game.spawnTimer -= dt;
@@ -125,10 +135,11 @@ function grow(dt) {
     const ref = work[Math.floor(random() * work.length)];
     spawnHome(ref ? ref.x : null, ref ? ref.y : null, 9);
   } else if (game.factories.length <= game.shops.length && game.factories.length < Math.round(5 * area)) {
-    spawnFactory();
+    const a = nextCity(); if (!a || !spawnFactory(...a)) spawnFactory();
   } else if (game.shops.length < Math.round(6 * area)) {
     const noMall = !game.shops.some((s) => s.type === 'mall');
-    spawnShop(game.week >= 2 && noMall ? 'mall' : random() < 0.35 ? 'mall' : 'supermarket');
+    const type = game.week >= 2 && noMall ? 'mall' : random() < 0.35 ? 'mall' : 'supermarket', a = nextCity();
+    if (!a || !spawnShop(type, ...a)) spawnShop(type);
   } else {
     spawnHome();
   }

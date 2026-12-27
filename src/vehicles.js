@@ -5,11 +5,11 @@
 import { VEHICLE, TRUCK_LOAD, BUS_REACH, ZONE_PALETTE } from './config.js';
 import { game, emit, random } from './state.js';
 import { center, cellAt, cellKey } from './grid.js';
-import { edgeBetween } from './roads.js';
+import { edgeBetween, laneShift } from './roads.js';
 import { cachedPath, findPath, onNetwork, pathLength } from './pathfind.js';
 import { grantXp } from './zones.js';
 import { techMod, addRp, BASE } from './tech.js';
-import { SPOTS, DOCKS, SHIFT, SHOPPING, PER_CRATE, parkIn, parkOut, dockIn, dockOut, setAtDock, maneuver, freePlace } from './lots.js';
+import { SPOTS, DOCKS, SHIFT, SHOPPING, PER_CRATE, parkIn, parkOut, dockIn, dockOut, setAtDock, maneuver, freePlace, pull } from './lots.js';
 import { speedFactor, saleBonus } from './events.js';
 
 /** @typedef {{ x: number, y: number }} Cell */
@@ -18,17 +18,20 @@ import { speedFactor, saleBonus } from './events.js';
 export function createCar(home) {
   const p = center(home.x, home.y);
   return {
-    kind: 'car', home, purpose: 'WORK', x: p.x, y: p.y, angle: 0, speed: 0,
+    kind: 'car', home, side: home.cars.length % 2, purpose: 'WORK', x: p.x, y: p.y, angle: 0, speed: 0,
     state: 'IDLE', target: null, path: /** @type {Cell[]} */ ([]), i: 0,
     lot: /** @type {any} prédio em cujo pátio está */ (null), spot: 0, moves: /** @type {import('./lots.js').Move[]} */ ([]), wait: 0,
     stuck: 0, rerouteIn: 0, cooldown: random() * 2, status: 'Na garagem',
   };
 }
 
+/** Com o Bitrem pesquisado, os caminhões viram carretas. */
+const hasRig = () => game.tech.includes('bitrem');
+
 /** @param {import('./state.js').Factory} factory */
 export function createTruck(factory) {
   const t = {
-    kind: 'truck', factory, x: 0, y: 0, angle: 0, speed: 0,
+    kind: 'truck', factory, rig: hasRig(), tow: 0, wheel: { x: 0, y: 0 }, from: null, x: 0, y: 0, angle: 0, speed: 0,
     state: 'IDLE', cargo: 0, target: null, path: /** @type {Cell[]} */ ([]), i: 0,
     lot: /** @type {any} */ (factory), spot: 0, moves: /** @type {import('./lots.js').Move[]} */ ([]), wait: 0, load: 0,
     stuck: 0, rerouteIn: 0, status: 'No pátio de carga',
@@ -59,22 +62,37 @@ function rebuildBuckets() {
       let b = buckets.get(k);
       if (!b) buckets.set(k, (b = []));
       b.push(v);
+      if (!v.rig) continue;
+      // o baú também ocupa a rua, mesmo dobrado na curva
+      for (const back of [0.3, 0.58]) {
+        const x = v.x - Math.cos(v.tow) * back, y = v.y - Math.sin(v.tow) * back, q = cellKey(Math.floor(x), Math.floor(y));
+        const part = { own: v, kind: 'trailer', x, y, angle: v.tow }, list2 = buckets.get(q);
+        if (list2) list2.push(part); else buckets.set(q, [part]);
+      }
     }
   }
 }
 
-/** Há alguém logo à frente, na mesma direção? @param {any} v @param {number} angle @param {number} headway */
-function blockedAhead(v, angle, headway) {
+/** Metade do comprimento de cada um, em células. */
+export const HALF_LEN = { car: 0.195, truck: 0.34, bus: 0.44, trailer: 0.2 };
+/** @param {any} v */
+const halfOf = (v) => (v.rig ? 0.15 : HALF_LEN[/** @type {'car'} */ (v.kind)]);
+
+/** Há alguém logo à frente, na mesma direção? @param {any} v @param {number} angle @param {number} gap espaço livre entre os dois @param {boolean} lanes duas faixas: quem está na outra não atrapalha @param {boolean} merge as faixas vão se juntar */
+function blockedAhead(v, angle, gap, lanes, merge) {
   const cx = Math.floor(v.x), cy = Math.floor(v.y);
   const ca = Math.cos(angle), sa = Math.sin(angle);
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       for (const o of buckets.get(cellKey(cx + dx, cy + dy)) || []) {
-        if (o === v) continue;
+        if (o === v || o.own === v) continue;
+        const headway = halfOf(v) + halfOf(o) + gap;
         const ox = o.x - v.x, oy = o.y - v.y;
         const d = Math.hypot(ox, oy);
         if (d >= headway || d < 0.03) continue;
-        if ((ca * ox + sa * oy) / d > 0.72 && Math.cos(angle - o.angle) > 0.65) return true;
+        if (Math.cos(angle - o.angle) <= 0.65) continue;
+        const along = ca * ox + sa * oy;
+        if (merge ? along > 0.02 : along / d > 0.72 && !(lanes && Math.abs(ca * oy - sa * ox) > 0.15)) return true;
       }
     }
   }
@@ -99,10 +117,18 @@ function drive(v, dt, goal) {
   // mira na faixa da direita do trecho (pela direção da rua, não do carro:
   // senão o alvo gira junto e o carro fica orbitando o ponto)
   const prev = v.i > 0 ? v.path[v.i - 1] : null;
-  const raw = prev && (prev.x !== t.x || prev.y !== t.y) ? Math.atan2(t.y - prev.y, t.x - prev.x) : Math.atan2(tc.y - v.y, tc.x - v.x);
-  const shift = edge && edge.isAvenue ? 0.14 : 0.11;
-  const tx = tc.x + Math.cos(raw + Math.PI / 2) * shift;
-  const ty = tc.y + Math.sin(raw + Math.PI / 2) * shift;
+  const after = v.path[v.i + 1], from = prev && (prev.x !== t.x || prev.y !== t.y) ? prev : null;
+  const raw = from ? Math.atan2(t.y - from.y, t.x - from.x) : after ? Math.atan2(after.y - t.y, after.x - t.x) : Math.atan2(tc.y - v.y, tc.x - v.x);
+  const shift = from || after ? laneShift(edge || (after && !express ? edgeBetween(t.x, t.y, after.x, after.y) : null) || null, v) : 0;
+  let next = shift, cut = 0;
+  if (after && from) {
+    if (edge) next = laneShift(edgeBetween(t.x, t.y, after.x, after.y) || null, v);
+    // na esquina, mira onde a faixa desta rua encontra a faixa da próxima
+    const bend = Math.atan2(after.y - t.y, after.x - t.x) - raw, sin = Math.sin(bend);
+    if (Math.abs(sin) > 0.3) cut = Math.max(-0.4, Math.min(0.4, (shift * Math.cos(bend) - next) / sin));
+  }
+  const tx = tc.x - Math.sin(raw) * shift + Math.cos(raw) * cut;
+  const ty = tc.y + Math.cos(raw) * shift + Math.sin(raw) * cut;
   const dx = tx - v.x, dy = ty - v.y;
   const dist = Math.hypot(dx, dy);
   if (dist < Math.max(0.14, v.speed * dt)) {
@@ -138,7 +164,8 @@ function drive(v, dt, goal) {
     }
   }
   // depois de ~2s travado ignora quem está na frente (evita impasse eterno)
-  if (v.stuck < 1.8 && blockedAhead(v, want, edge && edge.isAvenue ? 0.48 : p.headway)) target = 0;
+  const wide = shift === 0.31 || shift === 0.105;
+  if (v.stuck < 1.8 && blockedAhead(v, want, edge && edge.isAvenue ? 0.09 : p.gap, wide, wide && next !== shift && dist < 0.6)) target = 0;
 
   v.speed = v.speed < target ? Math.min(target, v.speed + dt * p.accel) : Math.max(target, v.speed - dt * p.decel);
   v.x += Math.cos(want) * v.speed * dt;
@@ -337,17 +364,22 @@ function truckHome(truck) {
 /** Chegou à rua do comércio ou da fábrica. @param {any} truck */
 function arriveTruck(truck) {
   if (truck.state === 'TO_SHOP') {
-    const s = truck.target, spot = freePlace(game.trucks, s, DOCKS.length);
+    // a carreta precisa do pátio inteiro para manobrar
+    const s = truck.target, others = game.trucks.filter((t) => t.lot === s);
+    const spot = others.length && (truck.rig || others.some((t) => t.rig)) ? -1 : freePlace(game.trucks, s, DOCKS.length);
     if (spot < 0) { truck.status = 'Esperando a doca'; truck.speed = 0; return; }
-    Object.assign(truck, { state: 'DOCKING', lot: s, spot, moves: dockIn(s, spot), status: 'Dando ré na doca', stuck: 0 });
-  } else Object.assign(truck, { state: 'DOCKING', target: null, lot: truck.factory, spot: 0, moves: dockIn(truck.factory, 0), status: 'Chegando ao pátio', stuck: 0 });
+    Object.assign(truck, { state: 'DOCKING', lot: s, spot, moves: dockIn(s, spot, truck.rig), status: 'Dando ré na doca', stuck: 0 });
+  } else Object.assign(truck, { state: 'DOCKING', target: null, lot: truck.factory, spot: 0, moves: dockIn(truck.factory, 0, truck.rig), status: 'Chegando ao pátio', stuck: 0 });
 }
 
 /** Caminhão no pátio: carrega, descarrega, manobra. @param {any} truck @param {number} dt */
 function truckInLot(truck, dt) {
   const f = truck.factory, s = truck.target;
   switch (truck.state) {
-    case 'IDLE': dispatchTruck(truck); return;
+    case 'IDLE':
+      if (truck.rig !== hasRig()) { truck.rig = hasRig(); setAtDock(truck, f, 0); }
+      dispatchTruck(truck);
+      return;
     case 'LOADING':
       truck.wait -= dt;
       if (truck.wait > 0) return;
@@ -438,7 +470,9 @@ export function updateVehicles(dt) {
   }
   for (const truck of game.trucks) {
     if (truck.lot) { truckInLot(truck, dt); continue; }
-    if (drive(truck, dt, () => goalOf(truck))) arriveTruck(truck);
+    const there = drive(truck, dt, () => goalOf(truck));
+    if (truck.rig) pull(truck);
+    if (there) arriveTruck(truck);
   }
   for (const bus of game.buses) {
     if (bus.dwell > 0) {

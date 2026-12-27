@@ -1,6 +1,7 @@
 // grid.js — grade, terreno e ocupação das células.
 import { COLS, ROWS } from './config.js';
 import { game, mulberry32 } from './state.js';
+import { santaCatarina } from './sc.js';
 
 /** @param {number} x @param {number} y */
 export const cellKey = (x, y) => `${x},${y}`;
@@ -11,7 +12,7 @@ export function edgeKey(x1, y1, x2, y2) {
 }
 
 /** Área construível (a borda fica livre). @param {number} x @param {number} y */
-export const isInside = (x, y) => x >= 1 && x < COLS - 1 && y >= 2 && y < ROWS - 2;
+export const isInside = (x, y) => x >= 1 && x < COLS - 1 && y >= 2 && y < ROWS - 2 && !(game.outside && game.outside[y] && game.outside[y][x]);
 
 /** @param {number} x @param {number} y */
 export const isWater = (x, y) => Boolean(game.water[y] && game.water[y][x]);
@@ -21,6 +22,12 @@ export const center = (x, y) => ({ x: x + 0.5, y: y + 0.5 });
 
 /** Célula sob um ponto do mundo. @param {number} wx @param {number} wy */
 export const cellAt = (wx, wy) => ({ x: Math.floor(wx), y: Math.floor(wy) });
+
+/** Terreno da partida: água e, no mapa de Santa Catarina, o que fica fora do estado. @param {any} g @param {string} map @param {number} seed */
+export function setTerrain(g, map, seed) {
+  if (map === 'sc') Object.assign(g, santaCatarina());
+  else { g.water = generateTerrain(map, seed); g.outside = null; }
+}
 
 /** @param {string} mapType @param {number} [seed] código do mapa sorteado */
 export function generateTerrain(mapType, seed = 1) {

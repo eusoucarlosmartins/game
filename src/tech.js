@@ -28,7 +28,7 @@ export const TECHS = [
 
   { id: 'esteira', branch: 'industria', tier: 1, name: 'Esteira Rolante', desc: 'Fábricas produzem 25% mais rápido.', cost: COST[0], effects: { factoryRate: 0.25 } },
   { id: 'galpao', branch: 'industria', tier: 2, name: 'Galpão Ampliado', desc: 'Cada fábrica guarda +3 cargas.', cost: COST[1], req: 'esteira', effects: { factoryCap: 3 } },
-  { id: 'bitrem', branch: 'industria', tier: 3, name: 'Caminhão Bitrem', desc: 'Caminhões levam +2 cargas e andam 15% mais rápido.', cost: COST[2], req: 'galpao', effects: { truckLoad: 2, truckSpeed: 0.15 } },
+  { id: 'bitrem', branch: 'industria', tier: 3, name: 'Caminhão Bitrem', desc: 'Os caminhões viram carretas articuladas: +2 cargas e 15% mais rápidas.', cost: COST[2], req: 'galpao', effects: { truckLoad: 2, truckSpeed: 0.15 } },
 
   { id: 'gondolas', branch: 'comercio', tier: 1, name: 'Gôndolas Extras', desc: 'Lojas estocam +3 mercadorias.', cost: COST[0], effects: { shopCap: 3 } },
   { id: 'caixas', branch: 'comercio', tier: 2, name: 'Caixas Rápidos', desc: 'Clientes ficam 35% mais pacientes antes de a loja entrar em alerta.', cost: COST[1], req: 'gondolas', effects: { patience: 0.35 } },

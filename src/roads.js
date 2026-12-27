@@ -467,3 +467,18 @@ export function segDist(px, py, x1, y1, x2, y2) {
   const t = Math.max(0, Math.min(1, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2));
   return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
 }
+
+// ---------- medidas da rua (1 célula ≈ 11 m) ----------
+/** Avenida em diagonal colada numa casa: fica com uma faixa de cada lado, para não passar por cima dela. @param {Edge} e */
+function squeezed(e) {
+  if (e.a.x === e.b.x || e.a.y === e.b.y) return false;
+  return game.homes.some((h) => (h.x === e.a.x && h.y === e.b.y) || (h.x === e.b.x && h.y === e.a.y));
+}
+/** Metade da largura do asfalto. @param {Edge} e */
+export const roadHalf = (e) => (e.isAvenue ? (squeezed(e) ? 0.31 : 0.44) : 0.29);
+/** Distância da faixa ao meio da rua. Na avenida, caminhão e ônibus vão pela direita e os carros se dividem. @param {Edge | null} e @param {any} v */
+export function laneShift(e, v) {
+  if (!e || !e.isAvenue) return 0.145;
+  if (squeezed(e)) return 0.155;
+  return v.kind === 'car' && v.side ? 0.105 : 0.31;
+}
