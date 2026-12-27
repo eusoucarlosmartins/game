@@ -1,7 +1,7 @@
 // grid.js — grade, terreno e ocupação das células.
 import { COLS, ROWS } from './config.js';
 import { game, mulberry32 } from './state.js';
-import { santaCatarina } from './sc.js';
+import { santaCatarina, isSC } from './sc.js';
 
 /** @param {number} x @param {number} y */
 export const cellKey = (x, y) => `${x},${y}`;
@@ -25,7 +25,7 @@ export const cellAt = (wx, wy) => ({ x: Math.floor(wx), y: Math.floor(wy) });
 
 /** Terreno da partida: água e, no mapa de Santa Catarina, o que fica fora do estado. @param {any} g @param {string} map @param {number} seed */
 export function setTerrain(g, map, seed) {
-  if (map === 'sc') Object.assign(g, santaCatarina());
+  if (isSC(map)) Object.assign(g, santaCatarina(map));
   else { g.water = generateTerrain(map, seed); g.outside = null; }
 }
 

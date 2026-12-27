@@ -61,6 +61,7 @@ export function newGame() {
     /** @type {string[]} tecnologias pesquisadas */
     tech: [],
     rp: 0, // pontos de pesquisa
+    rpFrac: 0, // fração do bônus de pesquisa ainda sem virar ponto
     /** @type {string[]} marcos atingidos */
     milestones: [],
     /** @type {Record<string, number>} compras na loja de pesquisa */

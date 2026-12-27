@@ -196,6 +196,7 @@
       <div id="tabNew">
       <span class="section-label">Modo de jogo</span>
       <div class="mode-grid" id="modeGrid"></div>
+      <p class="mode-desc" id="modeDesc"></p>
       <div id="mapSection">
         <span class="section-label">Região</span>
         <div class="cards-grid" id="mapGrid"></div>
@@ -206,6 +207,12 @@
         </div>
         <span class="section-label" id="sizeLabel">Tamanho do mapa</span>
         <div class="cards-grid" id="sizeGrid"></div>
+      </div>
+      <div class="hidden" id="worldSection">
+        <div class="campaign-total" id="worldTotal"></div>
+        <button type="button" class="secondary-btn tree-btn" id="btnPermTree"></button>
+        <div class="world-map" id="worldMap"></div>
+        <div class="world-info" id="worldInfo"></div>
       </div>
       <div class="hidden" id="campaignSection">
         <div class="campaign-total" id="campaignTotal"></div>
@@ -228,18 +235,22 @@
     <div class="modal-card tech-card">
       <div class="tech-head">
         <div>
-          <h2>Árvore tecnológica</h2>
-          <p class="brand-subtitle">Viagens, cargas entregues e bairros que evoluem geram pontos de pesquisa. Cada tecnologia libera a próxima do ramo.</p>
+          <h2 id="techTitle">Árvore tecnológica</h2>
+          <p class="brand-subtitle" id="techSub">Viagens, cargas entregues e bairros que evoluem geram pontos de pesquisa. Cada tecnologia libera a próxima do ramo.</p>
         </div>
-        <div class="tech-rp"><span>🔬</span><b id="techRp">0</b></div>
+        <div class="tech-rp"><span id="techCoin">🔬</span><b id="techRp">0</b></div>
       </div>
+      <div class="tech-tabs" id="techTabs"></div>
       <div class="tech-tree" id="techTree"></div>
+      <button type="button" class="secondary-btn hidden" id="btnPermReset">↺ Devolver as estrelas e escolher de novo</button>
       <div id="rpShopSection">
         <span class="section-label">Trocar pesquisa por material</span>
         <div class="rp-shop" id="rpShop"></div>
       </div>
+      <div id="milestoneSection">
       <span class="section-label">Marcos da cidade</span>
       <div class="milestone-grid" id="milestoneGrid"></div>
+      </div>
       <button type="button" class="primary-btn" id="btnTechClose">Voltar à cidade</button>
     </div>
   </div>
@@ -251,6 +262,7 @@
       <h2>Meta alcançada!</h2>
       <div class="win-stars" id="winStars"></div>
       <p class="win-time" id="winTime"></p>
+      <p class="win-time win-tree" id="winTree"></p>
       <p class="brand-subtitle">Sua rede logística funcionou com eficiência máxima.</p>
       <div class="stats-summary" id="winSummary"></div>
       <button type="button" class="primary-btn hidden" id="btnNextPhase">Próxima fase ▶</button>
@@ -276,8 +288,8 @@
   <div class="modal-backdrop hidden" id="campaignEndModal">
     <div class="modal-card narrow">
       <div class="modal-icon good">🏆</div>
-      <h2>Campanha concluída!</h2>
-      <p class="brand-subtitle">Da primeira rua à capital: a cidade é sua. Volte às fases para buscar as 3 estrelas.</p>
+      <h2 id="campaignEndTitle">Campanha concluída!</h2>
+      <p class="brand-subtitle" id="campaignEndText">Da primeira rua à capital: a cidade é sua. Volte às fases para buscar as 3 estrelas.</p>
       <div class="win-stars" id="campaignEndStars"></div>
       <p class="win-time" id="campaignEndInfo"></p>
       <button type="button" class="primary-btn" id="btnCampaignEnd">Voltar ao menu</button>

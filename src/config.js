@@ -1,4 +1,6 @@
 // config.js — números e tabelas do jogo (nada aqui muda durante a partida).
+import { WORLD_SCENARIOS } from './world-cities.js';
+
 
 // Tamanho do mapa da partida atual. São `let`: quem importa enxerga a troca
 // feita por setMapSize ao começar ou carregar uma partida.
@@ -90,6 +92,7 @@ export const MAPS = [
 ];
 
 export const MODES = [
+  { id: 'world', name: 'Mundo', desc: 'Conquiste Santa Catarina cidade por cidade e abra a árvore permanente.' },
   { id: 'campaign', name: 'Campanha', desc: '15 fases em 3 atos, liberando ferramentas aos poucos. O jeito de zerar!' },
   { id: 'career', name: 'Carreira', desc: 'Ritmo calmo, verba toda semana. Não deixe o comércio colapsar!' },
   { id: 'creative', name: 'Criativo', desc: 'Estoque infinito (∞) para projetar sem pressa nem derrota.' },
@@ -278,7 +281,7 @@ export const SCENARIOS = [
     startLike: 'career', grow: true, weekly: true, events: true, factories: [], supermarkets: [], malls: [], homes: [], paths: [],
   },
 ];
-export const SCENARIO_BY_ID = Object.fromEntries(SCENARIOS.map((s) => [s.id, s]));
+export const SCENARIO_BY_ID = Object.fromEntries([...SCENARIOS, ...WORLD_SCENARIOS].map((s) => [s.id, s]));
 
 // Veículos: velocidade em células por segundo; aceleração/frenagem em células/s².
 export const VEHICLE = {

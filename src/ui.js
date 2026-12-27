@@ -7,12 +7,15 @@ import { newSeed } from './grid.js';
 import { busShare, tripsPerMinute, expansionProgress, goalStatus } from './sim.js';
 import { cancelPendingStop } from './transit.js';
 import { ui } from './render.js';
-import { BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp, techMod } from './tech.js';
+import { TECH_BY_ID, BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp, techMod } from './tech.js';
 import { MILESTONES, progress as milestoneProgress } from './milestones.js';
 import { EVENT_BY_ID } from './events.js';
 import { bestStars, starText } from './stars.js';
 import { tutorial, STEPS } from './tutorial.js';
 import { CAMPAIGN, SCENARIO_BY_ID } from './config.js';
+import { WORLD, WORLD_BY_ID } from './world-cities.js';
+import { outline } from './sc.js';
+import { worldProgress, cityOpen, nextCityId, permanent, permStatus, buyPermanent, resetPermanent, STAR_COST, CITIES_FOR } from './world.js';
 import { phaseIndex, phaseUnlocked, campaignProgress, currentPhase } from './campaign.js';
 import { endgameTarget, cityScore, hallOfFame } from './endgame.js';
 import { nextXp, population } from './zones.js';
@@ -114,7 +117,7 @@ export function updateHud() {
   updateTutorial();
   const canBuy = TECHS.some((t) => techStatus(t.id) === 'ok');
   $('rpDot').classList.toggle('hidden', !canBuy || infinite());
-  if (!$('techModal').classList.contains('hidden')) renderTech();
+  if (!permView && !$('techModal').classList.contains('hidden')) renderTech();
   const scen = game.mode === 'scenarios';
   $('expansionWidget').style.display = scen ? 'none' : '';
   $('expansionFill').style.width = `${Math.round(expansionProgress() * 100)}%`;
@@ -248,7 +251,7 @@ export function updateStats(dt) {
 }
 
 // ---------- menu inicial ----------
-export const menu = { phase: currentPhase(), mode: 'campaign', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
+export const menu = { phase: currentPhase(), mode: bestStars().c_first ? 'world' : 'campaign', city: nextCityId() || 'w_blumenau', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
 
 /** @param {string} id @param {{id:string,name:string,desc:string}[]} items @param {string} key */
 function cards(id, items, key) {
@@ -280,6 +283,10 @@ export function buildMenu() {
     menu.phase = /** @type {string} */ (b.dataset.phase);
     refreshMenu();
   });
+  $('worldMap').addEventListener('click', (e) => {
+    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-city]'));
+    if (b) { menu.city = b.dataset.city || menu.city; refreshMenu(); }
+  });
   refreshMenu();
 }
 
@@ -300,12 +307,17 @@ export function refreshMenu() {
     st.textContent = b ? `${starText(b.stars)}  ·  recorde ${Math.floor(b.time / 60)}min${String(b.time % 60).padStart(2, '0')}` : '☆☆☆  ·  ainda não vencido';
     st.classList.toggle('won', Boolean(b));
   });
+  $('modeDesc').textContent = MODES.find((m) => m.id === menu.mode)?.desc || '';
   const scen = menu.mode === 'scenarios';
   const camp = menu.mode === 'campaign';
   $('campaignSection').classList.toggle('hidden', !camp);
   if (camp) renderCampaign(best);
-  $('btnStart').textContent = camp ? `Jogar fase ${phaseIndex(menu.phase) + 1}` : scen ? 'Jogar desafio' : 'Nova cidade';
-  $('mapSection').classList.toggle('hidden', scen || camp);
+  const world = menu.mode === 'world';
+  $('worldSection').classList.toggle('hidden', !world);
+  if (world) renderWorld(best);
+  $('btnStart').textContent = world ? `${best[menu.city] ? 'Jogar de novo:' : 'Conquistar'} ${WORLD_BY_ID[menu.city].name}` : camp ? `Jogar fase ${phaseIndex(menu.phase) + 1}` : scen ? 'Jogar desafio' : 'Nova cidade';
+  $('mapSection').classList.toggle('hidden', scen || camp || world);
+  $('btnStart').classList.toggle('disabled', world && !cityOpen(menu.city, best));
   $('seedRow').classList.toggle('hidden', menu.map !== 'random');
   for (const id of ['sizeGrid', 'sizeLabel']) $(id).classList.toggle('hidden', menu.map === 'sc'); // Santa Catarina tem tamanho próprio
   /** @type {HTMLInputElement} */ ($('seedInput')).value = String(menu.seed);
@@ -350,23 +362,45 @@ export function insets() {
 
 // ---------- árvore tecnológica ----------
 let techSig = '';
+/** Mostrando a árvore permanente do Mundo (estrelas) em vez da pesquisa da cidade? */
+let permView = false;
+let techTab = BRANCHES[0].id; // no celular aparece um ramo por vez
+
+/** Botão ou aviso de uma melhoria. @param {import('./tech.js').Tech} t @param {string[]} perm */
+function techButton(t, perm) {
+  const st = permView ? permStatus(t.id) : techStatus(t.id);
+  if (st === 'owned') return `<span class="tech-done">${permView || perm.includes(t.id) ? '★ Permanente' : '✓ Pesquisado'}</span>`;
+  if (st === 'locked') return `<span class="tech-lock">🔒 Requer ${TECH_BY_ID[t.req || '']?.name}</span>`;
+  if (st === 'cities') return `<span class="tech-lock">🔒 Conquiste ${CITIES_FOR[t.tier - 1]} ${CITIES_FOR[t.tier - 1] === 1 ? 'cidade' : 'cidades'}</span>`;
+  const price = permView ? `★ ${STAR_COST[t.tier - 1]}` : `🔬 ${techCost(t) || 'Grátis'}`;
+  return `<button type="button" class="tech-buy" data-tech="${t.id}" ${st === 'ok' ? '' : 'disabled'}>${price}</button>`;
+}
+
 export function renderTech() {
-  const sig = `${game.rp}|${game.tech.join()}|${infinite()}|${game.milestones.join()}|${Math.floor(game.time / 3)}|${JSON.stringify(game.inventory)}`;
+  const pr = worldProgress(), perm = game.campaign || permView ? permanent() : [];
+  const sig = permView ? `mundo|${perm.join()}|${pr.free}|${pr.won}|${techTab}` : `${techTab}|${game.rp}|${game.tech.join()}|${infinite()}|${game.milestones.join()}|${Math.floor(game.time / 3)}|${JSON.stringify(game.inventory)}`;
   if (sig === techSig) return;
   techSig = sig;
-  $('techRp').textContent = infinite() ? '∞' : String(game.rp);
+  $('techTitle').textContent = permView ? 'Árvore permanente' : 'Árvore tecnológica';
+  $('techSub').textContent = permView
+    ? 'Cada estrela do Mundo e da Campanha vale um ponto. O que você abrir aqui já começa pronto em toda cidade do Mundo e em toda fase da Campanha.'
+    : 'Viagens, cargas entregues e bairros que evoluem geram pontos de pesquisa. Cada tecnologia libera a próxima do ramo.';
+  $('techCoin').textContent = permView ? '★' : '🔬';
+  $('techRp').textContent = permView ? String(pr.free) : infinite() ? '∞' : String(game.rp);
+  $('btnTechClose').textContent = permView ? 'Voltar ao mapa' : 'Voltar à cidade';
+  $('btnPermReset').classList.toggle('hidden', !permView || !perm.length);
+  $('milestoneSection').classList.toggle('hidden', permView);
+  const status = (/** @type {string} */ id) => (permView ? permStatus(id) : techStatus(id));
+  $('techTabs').innerHTML = BRANCHES.map((br) => {
+    const ts = TECHS.filter((t) => t.branch === br.id);
+    return `<button type="button" class="tech-tab${br.id === techTab ? ' active' : ''}" data-branch="${br.id}" style="--branch:${br.color}" aria-label="${br.name}"><span>${br.icon}</span><small>${ts.filter((t) => status(t.id) === 'owned').length}/${ts.length}</small>${ts.some((t) => status(t.id) === 'ok') ? '<i></i>' : ''}</button>`;
+  }).join('');
   $('techTree').innerHTML = BRANCHES.map((br) => `
-    <div class="tech-branch" style="--branch:${br.color}">
+    <div class="tech-branch${br.id === techTab ? ' on' : ''}" style="--branch:${br.color}">
       <div class="tech-branch-head"><span>${br.icon}</span>${br.name}</div>
-      ${TECHS.filter((t) => t.branch === br.id).map((t) => {
-        const st = techStatus(t.id);
-        const cost = techCost(t);
-        const btn = st === 'owned' ? '<span class="tech-done">✓ Pesquisado</span>'
-          : st === 'locked' ? `<span class="tech-lock">🔒 Requer ${TECHS.find((x) => x.id === t.req)?.name}</span>`
-          : `<button type="button" class="tech-buy" data-tech="${t.id}" ${st === 'ok' ? '' : 'disabled'}>🔬 ${cost || 'Grátis'}</button>`;
-        return `<div class="tech-node ${st}"><div class="tech-tier">Nível ${t.tier}</div><div class="tech-name">${t.name}</div><div class="tech-desc">${t.desc}</div>${btn}</div>`;
-      }).join('')}
+      ${TECHS.filter((t) => t.branch === br.id).map((t) => `<div class="tech-node ${status(t.id) === 'cities' ? 'locked' : status(t.id)}"><div class="tech-tier">Nível ${t.tier}</div><div class="tech-name">${t.name}</div><div class="tech-desc">${t.desc}</div>${techButton(t, perm)}</div>`).join('')}
     </div>`).join('');
+  if (permView) { $('rpShopSection').classList.add('hidden'); return; }
   $('rpShopSection').classList.toggle('hidden', infinite());
   $('rpShop').innerHTML = RP_SHOP.map((it) => {
     const cost = shopCost(it.k);
@@ -383,7 +417,9 @@ export function renderTech() {
   }).join('');
 }
 
-export function openTech() {
+/** @param {boolean} [world] a árvore permanente, em vez da pesquisa da cidade */
+export function openTech(world = false) {
+  permView = world;
   techSig = '';
   renderTech();
   modal('techModal', true);
@@ -392,13 +428,21 @@ export function openTech() {
 export function bindTech() {
   $('techTree').addEventListener('click', (e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-tech]'));
-    if (b && research(/** @type {string} */ (b.dataset.tech))) renderTech();
+    const id = b?.dataset.tech;
+    if (!id) return;
+    if (permView) { if (buyPermanent(id)) { toast(`★ ${TECH_BY_ID[id].name} é sua para sempre!`); renderTech(); refreshMenu(); } } else if (research(id)) renderTech();
   });
+  $('techTabs').addEventListener('click', (e) => {
+    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-branch]'));
+    if (b) { techTab = b.dataset.branch || techTab; renderTech(); }
+  });
+  $('btnPermTree').addEventListener('click', () => openTech(true));
+  $('btnPermReset').addEventListener('click', () => { resetPermanent(); renderTech(); refreshMenu(); });
   $('rpShop').addEventListener('click', (e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-rpbuy]'));
     if (b && buyWithRp(/** @type {import('./config.js').StockKey} */ (b.dataset.rpbuy))) renderTech();
   });
-  $('rpItem').addEventListener('click', openTech);
+  $('rpItem').addEventListener('click', () => openTech());
   $('btnTechClose').addEventListener('click', () => modal('techModal', false));
   $('techModal').addEventListener('click', (e) => { if (e.target === $('techModal')) modal('techModal', false); });
 }
@@ -512,7 +556,7 @@ export function goalLines(g) {
 
 /** @param {import('./config.js').Scenario} sc @param {() => void} go */
 export function showBrief(sc, go) {
-  $('briefKind').textContent = sc.kind === 'fix' ? 'Missão de conserto' : 'Desafio';
+  $('briefKind').textContent = WORLD_BY_ID[sc.id]?.tag || (sc.kind === 'fix' ? 'Missão de conserto' : 'Desafio');
   $('briefTitle').textContent = sc.name.replace(/^🔧\s*/, '');
   $('briefText').textContent = sc.brief || sc.desc;
   $('briefGoals').innerHTML = goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('');
@@ -522,6 +566,30 @@ export function showBrief(sc, go) {
   btn.textContent = game.time > 0 ? 'Voltar à missão' : 'Começar';
   btn.onclick = () => { modal('briefModal', false); go(); };
   modal('briefModal', true);
+}
+
+// ---------- mundo ----------
+/** @param {Record<string, { stars: number, time: number }>} best */
+function renderWorld(best) {
+  const pr = worldProgress(), o = outline(), at = Object.fromEntries(o.cities.map((c) => [c.id, c]));
+  $('worldTotal').innerHTML = `<b>${pr.won}/${pr.cities}</b> cidades · <b>${pr.stars}/${pr.cities * 3}</b> ★${pr.done ? ' · 👑 estado conquistado' : ''}`;
+  $('btnPermTree').innerHTML = `🌳 Árvore permanente${pr.free ? ` · <b>★ ${pr.free} para gastar</b>` : ''}`;
+  const seen = new Set();
+  const roads = WORLD.flatMap((c) => c.need.map((n) => {
+    const k = [c.id, n].sort().join(); if (seen.has(k)) return ''; seen.add(k);
+    return `<line x1="${at[c.id].x}" y1="${at[c.id].y}" x2="${at[n].x}" y2="${at[n].y}" class="${best[c.id] && best[n] ? 'done' : ''}"/>`;
+  })).join('');
+  $('worldMap').innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      ${o.land.map((p) => `<polygon points="${p}"/>`).join('')}${o.rivers.map((p) => `<polyline points="${p}"/>`).join('')}${roads}</svg>
+    ${WORLD.map((c) => {
+      const b = best[c.id], open = cityOpen(c.id, best);
+      return `<button type="button" class="city-pin${b ? ' won' : open ? ' open' : ' locked'}${menu.city === c.id ? ' selected' : ''}${at[c.id].x > 85 ? ' east' : at[c.id].x < 12 ? ' west' : ''}" data-city="${c.id}" style="left:${at[c.id].x}%;top:${at[c.id].y}%" aria-label="${c.name}">
+        <span class="dot">${b ? `${b.stars}★` : open ? '▶' : '🔒'}</span><span class="city-name">${c.name}</span></button>`;
+    }).join('')}`;
+  const c = WORLD_BY_ID[menu.city], b = best[c.id], sc = SCENARIO_BY_ID[c.id];
+  $('worldInfo').innerHTML = `<div class="world-head"><b>${c.name}</b><span>${c.tag}</span><span class="stars">${b ? starText(b.stars) : '☆☆☆'}</span></div>
+    <p>${c.desc}</p><ul>${goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('')}<li>★★★ em até ${mmss(c.par)}</li></ul>
+    ${cityOpen(c.id, best) ? '' : `<p class="need">🔒 Conquiste antes ${c.need.map((n) => WORLD_BY_ID[n].name).join(' ou ')}.</p>`}`;
 }
 
 // ---------- campanha ----------

@@ -1,7 +1,7 @@
 // render.js — desenha a cidade. Tudo em unidades de célula, com a câmera aplicada
 // como transformação; textos flutuantes e avisos são desenhados em pixels de tela
 // para ficarem nítidos em qualquer zoom.
-import { highland } from './sc.js';
+import { highland, isSC } from './sc.js';
 import { roadHalf } from './roads.js';
 import { RIG } from './lots.js';
 import { COLS, ROWS, ZONE_PALETTE } from './config.js';
@@ -166,7 +166,7 @@ let treesMap = '';
 export const mapKey = () => `${game.map}|${COLS}x${ROWS}|${game.seed}|${game.water.length}`;
 export function plantTrees() {
   trees = [];
-  const serra = game.map === 'sc';
+  const serra = isSC(game.map);
   const rnd = mulberry32(game.map.length * 97 + 13 + game.seed * 31 + COLS);
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {

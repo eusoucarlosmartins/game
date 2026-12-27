@@ -3,6 +3,7 @@
 import { game, emit, random, infinite } from './state.js';
 import { SCENARIO_BY_ID } from './config.js';
 import { setBlocked, setFlooded } from './roads.js';
+import { techMod } from './tech.js';
 import { edgeKey, isWater } from './grid.js';
 
 /**
@@ -124,7 +125,7 @@ const nextGap = () => 70 + random() * 60;
 export const eventOn = (id) => Boolean(game.event && game.event.id === id);
 
 /** Multiplicador de velocidade dos veículos. */
-export const speedFactor = () => (eventOn('chuva') ? 0.7 : 1);
+export const speedFactor = () => (eventOn('chuva') ? (techMod('dryRoads') ? 0.92 : 0.7) : 1);
 /** Clientes chegando no comércio. */
 export const shopperFactor = () => (eventOn('liquidacao') ? 1.5 : 1);
 /** Na liquidação os clientes não se irritam (o alerta da loja não sobe). */
@@ -152,8 +153,8 @@ export function startEvent(id, duration, edge) {
     target = edgeKey(e.a.x, e.a.y, e.b.x, e.b.y);
     setBlocked(e, def.id);
   }
-  const dur = duration || def.duration;
-  if (def.id === 'chuva') flood();
+  const dur = (duration || def.duration) * (def.good ? 1 : 1 - techMod('shortEvents'));
+  if (def.id === 'chuva' && !techMod('dryRoads')) flood();
   game.event = { id: def.id, left: dur, total: dur, target };
   game.eventCount++;
   emit('event', { def, target });

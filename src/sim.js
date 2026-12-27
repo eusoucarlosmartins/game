@@ -163,7 +163,7 @@ export function goalStatus() {
   if (g.goods) parts.push(`Cargas ${game.goods}/${g.goods}`);
   if (g.sales) parts.push(`Vendas ${game.sales}/${g.sales}`);
   if (g.minBusShare) parts.push(`Ônibus ${bus}%/${g.minBusShare}%`);
-  parts.push(`Trânsito ${game.congestion}% (máx ${g.maxCongestion}%)`);
+  if (g.maxCongestion < 100) parts.push(`Trânsito ${game.congestion}% (máx ${g.maxCongestion}%)`);
   if (g.survive) parts.push(`Aguente até ${clock(g.survive)} (${clock(game.time)})`);
   if (g.timeLimit) parts.push(`Prazo ${clock(Math.max(0, g.timeLimit - game.time))}`);
   const met = game.goods >= g.goods && game.sales >= g.sales && pop >= g.pop && game.congestion < g.maxCongestion

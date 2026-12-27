@@ -28,7 +28,7 @@ export function addShop(type, x, y, anim = 1) {
   /** @type {Shop} */
   const s = {
     id: nextId(mall ? 'SHOP' : 'MERC'), type, x, y, entrance: { x, y: y + 1 },
-    goods: mall ? 4 : 3, maxGoods: (mall ? BASE.mallCap : BASE.supermarketCap) + techMod('shopCap'), queue: 2, maxQueue: mall ? 10 : 6,
+    goods: mall ? 4 : 3, maxGoods: (mall ? BASE.mallCap : BASE.supermarketCap) + techMod('shopCap'), queue: 2, maxQueue: (mall ? BASE.mallQueue : BASE.supermarketQueue) + techMod('queueCap'),
     shopperTimer: 5, alert: 0, anim, bornAt: game.time,
   };
   game.shops.push(s);
@@ -120,7 +120,7 @@ export function syncFleet(h) {
 /** Viagem bem-sucedida dá experiência; ao completar, o prédio sobe de nível. @param {Home} h @param {number} [amount] */
 export function grantXp(h, amount = 1) {
   if (!h || h.tier >= RESIDENTIAL_TIERS.length) return;
-  h.xp += amount;
+  h.xp += amount * (random() < techMod('carpool') ? 2 : 1);
   if (h.xp >= nextXp(h.tier)) { // limiares cumulativos: 4, 10, 20 viagens
     h.tier++;
     addRp(5);
@@ -132,7 +132,7 @@ export function grantXp(h, amount = 1) {
 /** Viagens acumuladas para sair do nível (o Plano Diretor reduz). @param {number} tier */
 export const nextXp = (tier) => Math.ceil(RESIDENTIAL_TIERS[tier - 1].nextXp * (1 - techMod('xpDiscount')));
 
-export const population = () => game.homes.reduce((s, h) => s + RESIDENTIAL_TIERS[h.tier - 1].pop, 0);
+export const population = () => Math.floor(game.homes.reduce((s, h) => s + RESIDENTIAL_TIERS[h.tier - 1].pop, 0) * (1 + techMod('popBonus')));
 
 /** Célula onde o prédio se liga à rua. @param {Home | Factory | Shop} b */
 export const accessCell = (b) => ('entrance' in b ? b.entrance : { x: b.x, y: b.y });

@@ -9,7 +9,7 @@ import { cam, view, focal, pitch, freeCenter } from './camera.js';
 import { eventOn, incidentEdge } from './events.js';
 import { ui, trees, plantTrees, mapKey, occupiedCells, heatColor, smoke } from './render.js';
 import { roadHalf } from './roads.js';
-import { highland } from './sc.js';
+import { highland, isSC } from './sc.js';
 import { RIG } from './lots.js';
 import * as M from './city-models.js';
 
@@ -125,7 +125,7 @@ export function createCity(canvas, quality) {
     const n1 = (/** @type {number} */ x, /** @type {number} */ y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, q = (/** @type {number} */ a, /** @type {number} */ b) => nz[(((a * 57 + b * 131) % 4096) + 4096) % 4096]; const s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v); return (q(i, j) * (1 - s) + q(i + 1, j) * s) * (1 - t) + (q(i, j + 1) * (1 - s) + q(i + 1, j + 1) * s) * t; };
     const bed = (/** @type {number} */ x, /** @type {number} */ y) => { const f = (wetness(x - 0.3, y - 0.3) + wetness(x + 0.3, y - 0.3) + wetness(x - 0.3, y + 0.3) + wetness(x + 0.3, y + 0.3)) / 4 + (n1(x * 1.7, y * 1.7) - 0.5) * 0.14, k = Math.max(0, Math.min(1, (f - 0.4) / 0.4)); return -k * k * (3 - 2 * k) * 0.5; };
     const abroad = (/** @type {number} */ x, /** @type {number} */ y) => Boolean(game.outside?.[Math.floor(y)]?.[Math.floor(x)]);
-    const out = (/** @type {number} */ x, /** @type {number} */ y) => Math.max(0, -x, x - COLS, -y, y - ROWS, abroad(x, y) ? 1 : 0), serra = game.map === 'sc';
+    const out = (/** @type {number} */ x, /** @type {number} */ y) => Math.max(0, -x, x - COLS, -y, y - ROWS, abroad(x, y) ? 1 : 0), serra = isSC(game.map);
     const grass = [0x86b65c, 0x9cc46a, 0x74a552].map((c) => new THREE.Color(c)), sand = new THREE.Color(0xe2cf9c), mud = new THREE.Color(0x6f7a58), far = new THREE.Color(0x7fa35e), high = new THREE.Color(0xb9b27a);
     const map = drawn(128, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128); const r = mulberry32(5); for (let i = 0; i < 900; i++) { c.fillStyle = r() < 0.5 ? 'rgba(90,110,60,.13)' : 'rgba(255,255,220,.2)'; c.fillRect(r() * 128, r() * 128, 1 + r() * 3, 1 + r() * 2); } });
     map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(0.5, 0.5);
@@ -190,7 +190,20 @@ export function createCity(canvas, quality) {
     /** @type {Map<string, { x: number, y: number, w: number, n: number, e?: import('./state.js').Edge }>} */ const nodes = new Map();
     const lampList = [], pools = [];
     for (const e of edges) for (const p of [e.a, e.b]) { const k = cellKey(p.x, p.y), n = nodes.get(k) || { x: p.x + 0.5, y: p.y + 0.5, w: 0, n: 0 }; n.w = Math.max(n.w, half(e)); n.n++; if (!n.e || e.heat * 99 + (e.flow || 0) > n.e.heat * 99 + (n.e.flow || 0)) n.e = e; nodes.set(k, n); }
-    const many2 = (/** @type {{ x: number, y: number }} */ c) => (nodes.get(cellKey(c.x, c.y))?.n || 0) > 2;
+    /** Ruas que chegam em cada nó. @type {Map<string, import('./state.js').Edge[]>} */ const meet = new Map();
+    for (const e of edges) for (const p of [e.a, e.b]) { const k = cellKey(p.x, p.y), l = meet.get(k); if (l) l.push(e); else meet.set(k, [e]); }
+    const doors = [...game.factories, ...game.shops];
+    /** O ponto cai no asfalto de outra rua (ou da entrada de um prédio)? Ali não vai mureta. @param {number} x @param {number} z @param {import('./state.js').Edge[]} list @param {import('./state.js').Edge} [own] */
+    const paved = (x, z, list, own) => list.some((o) => {
+      if (o === own) return false;
+      const ax = o.a.x + 0.5, az = o.a.y + 0.5, dx = o.b.x - o.a.x, dz = o.b.y - o.a.y, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(x - ax - dx * t, z - az - dz * t) < half(o) + 0.04;
+    }) || doors.some((d) => Math.abs(x - d.x - 0.5) < 0.33 && z > d.y + 1 && z < d.entrance.y + 0.5);
+    /** @param {number[]} p @param {number[]} q @param {number} off @param {import('./state.js').Edge} e */
+    const rail = (p, q, off, e) => {
+      const l = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1, x = (p[0] + q[0]) / 2 - ((q[2] - p[2]) / l) * off, z = (p[2] + q[2]) / 2 + ((q[0] - p[0]) / l) * off;
+      if (!paved(x, z, [...(meet.get(cellKey(e.a.x, e.a.y)) || []), ...(meet.get(cellKey(e.b.x, e.b.y)) || [])], e)) body.beam(p, q, 0.014, 0.1, 0, 0xf1eee4, off);
+    };
     for (const e of edges) {
       const a = { x: e.a.x + 0.5, y: e.a.y + 0.5 }, b = { x: e.b.x + 0.5, y: e.b.y + 0.5 }, w = half(e), len = Math.hypot(b.x - a.x, b.y - a.y), near = [a, b].some((p) => [-0.4, 0, 0.4].some((o) => wetness(p.x + o, p.y) + wetness(p.x, p.y + o) > 0)), N = e.isBridge ? 6 : near ? 4 : 1;
       kerb.wet = road.wet = line.wet = near || e.isBridge;
@@ -198,7 +211,7 @@ export function createCity(canvas, quality) {
       const run = (/** @type {ReturnType<typeof sheet>} */ s, /** @type {number} */ t0, /** @type {number} */ t1, /** @type {number} */ up, /** @type {number} */ hw, /** @type {string | number} */ c, off = 0) => { const p = at(t0, up), q = at(t1, up); s.strip(p[0], p[1], p[2], q[0], q[1], q[2], hw, c, off); };
       for (let i = 0; i < N; i++) {
         run(kerb, i / N, (i + 1) / N, 0.016, w + 0.05, e.isBridge ? 0xd8d4c8 : KERB); run(road, i / N, (i + 1) / N, 0.022, w, ui.heatmap ? heatColor(e, max) : ASPH);
-        if (e.isBridge) { const p = at(i / N, 0.012), q = at((i + 1) / N, 0.012); body.beam(p, q, w + 0.09, 0, 0.075, 0xb9b4a6); const open = (i / N < 0.3 && many2(e.a)) || ((i + 1) / N > 0.7 && many2(e.b)); if (!open) for (const s of [-1, 1]) body.beam(p, q, 0.014, 0.1, 0, 0xf1eee4, s * (w + 0.05)); }
+        if (e.isBridge) { const p = at(i / N, 0.012), q = at((i + 1) / N, 0.012); body.beam(p, q, w + 0.09, 0, 0.075, 0xb9b4a6); for (let j = 0; j < 4; j++) for (const s of [-1, 1]) rail(at((i + j / 4) / N, 0.012), at((i + (j + 1) / 4) / N, 0.012), s * (w + 0.05), e); }
         if (e.flooded) run(flood, i / N, (i + 1) / N, 0.05, w + 0.1, 0x4aa8dc);
       }
       if (e.isBridge) for (const t of [0.15, 0.5, 0.85]) { const p = at(t, 0); if (wetness(p[0], p[2]) > 0.55) body.beam([p[0], p[1], p[2] - 0.05], [p[0], p[1], p[2] + 0.05], w * 0.7, -0.05, 0.6, 0x9a958a); }
@@ -222,6 +235,11 @@ export function createCity(canvas, quality) {
       kerb.disc(n.x, 0.016, n.y, rb ? 0.65 : n.w + 0.05, y > 0.05 ? 0xd8d4c8 : KERB, rb ? 28 : 16); road.disc(n.x, 0.019, n.y, rb ? 0.59 : n.w, ui.heatmap && n.e ? heatColor(n.e, max) : ASPH, rb ? 28 : 16);
       if (rb) for (let i = 0; i < 12; i++) { const a0 = (i / 12) * 6.2832, a1 = a0 + 0.26; line.strip(n.x + Math.cos(a0) * 0.42, 0.026, n.y + Math.sin(a0) * 0.42, n.x + Math.cos(a1) * 0.42, 0.026, n.y + Math.sin(a1) * 0.42, 0.01, WHITE); }
       if (y > 0.05) body.disc(n.x, -0.05, n.y, n.w + 0.08, 0xb9b4a6);
+      const here = meet.get(k) || [], R = n.w + 0.05;
+      if (!rb && here.some((e) => e.isBridge)) for (let i = 0; i < 24; i++) { // a mureta acompanha a curva por fora
+        const a0 = (i / 24) * 6.2832, a1 = ((i + 1) / 24) * 6.2832, am = (a0 + a1) / 2, at = (/** @type {number} */ v) => [n.x + Math.cos(v) * R, 0.012, n.y + Math.sin(v) * R];
+        if (!paved(n.x + Math.cos(am) * R, n.y + Math.sin(am) * R, here)) body.beam(at(a0), at(a1), 0.014, 0.1, 0, 0xf1eee4);
+      }
     }
     kerb.wet = road.wet = true;
     for (const b of [...game.factories, ...game.shops]) { const x = b.x + 0.5, z0 = b.y + 1.04, z1 = b.entrance.y + 0.5; kerb.strip(x, 0.016, z0, x, 0.016, z1, 0.33, KERB); road.strip(x, 0.022, z0, x, 0.022, z1, 0.28, ASPH); road.disc(x, 0.022, z1, 0.28, ASPH); kerb.disc(x, 0.016, z1, 0.33, KERB); }

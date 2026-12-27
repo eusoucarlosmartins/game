@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { blankGame, run } from './helpers.js';
 import { game } from '../src/state.js';
-import { research, techStatus, techMod, TECHS, BRANCHES, BASE } from '../src/tech.js';
-import { addFactory, addShop, addHome, nextXp } from '../src/zones.js';
+import { research, techStatus, techMod, addRp, TECHS, BRANCHES, BASE } from '../src/tech.js';
+import { addFactory, addShop, addHome, nextXp, population } from '../src/zones.js';
 import { layPath } from '../src/roads.js';
+import { startEvent, speedFactor } from '../src/events.js';
 import { step } from '../src/sim.js';
 import { weekPackages, choosePackage } from '../src/setup.js';
 import { serialize, deserialize } from '../src/save.js';
@@ -11,13 +12,12 @@ import { serialize, deserialize } from '../src/save.js';
 describe('árvore tecnológica', () => {
   beforeEach(() => blankGame());
 
-  it('cinco ramos de três níveis, cada um exigindo o anterior', () => {
-    expect(BRANCHES.length).toBe(5);
+  it('seis ramos de seis níveis, cada um exigindo o anterior', () => {
+    expect(BRANCHES.length).toBe(6); expect(TECHS.length).toBe(36); expect(new Set(TECHS.map((t) => t.id)).size).toBe(36);
     for (const b of BRANCHES) {
       const ts = TECHS.filter((t) => t.branch === b.id).sort((x, y) => x.tier - y.tier);
-      expect(ts.map((t) => t.tier)).toEqual([1, 2, 3]);
-      expect(ts[1].req).toBe(ts[0].id);
-      expect(ts[2].req).toBe(ts[1].id);
+      expect(ts.map((t) => t.tier)).toEqual([1, 2, 3, 4, 5, 6]);
+      for (let i = 1; i < 6; i++) expect(ts[i].req).toBe(ts[i - 1].id);
     }
   });
 
@@ -60,6 +60,16 @@ describe('árvore tecnológica', () => {
     expect(weekPackages().length).toBe(3);
     const h = addHome(4, 4);
     h.xp = 0;
+  });
+
+  it('ramo Cidade: mais pesquisa, contratempos curtos, sem alagamento e mais moradores', () => {
+    game.tech = ['laboratorio']; for (let i = 0; i < 5; i++) addRp(1);
+    expect(game.rp).toBe(6);
+    addFactory(10, 10); addHome(4, 4); const before = population();
+    game.tech = ['laboratorio', 'defesacivil', 'escola', 'drenagem', 'universidade', 'metropole'];
+    expect(startEvent('greve', 50)?.left).toBeCloseTo(30); expect(population()).toBe(Math.floor(before * 1.2)); game.event = null;
+    game.water[9][8] = true; layPath([[8, 8], [12, 8]]); startEvent('chuva');
+    expect([...game.edges.values()].some((e) => e.flooded)).toBe(false); expect(speedFactor()).toBeGreaterThan(0.9);
   });
 
   it('viagens e entregas geram pontos de pesquisa', () => {

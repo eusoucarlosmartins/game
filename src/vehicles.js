@@ -12,6 +12,8 @@ import { techMod, addRp, BASE } from './tech.js';
 import { SPOTS, DOCKS, SHIFT, SHOPPING, PER_CRATE, parkIn, parkOut, dockIn, dockOut, setAtDock, maneuver, freePlace, pull } from './lots.js';
 import { speedFactor, saleBonus } from './events.js';
 
+const perCrate = () => PER_CRATE / (1 + techMod('dockSpeed'));
+
 /** @typedef {{ x: number, y: number }} Cell */
 
 /** @param {import('./state.js').Home} home */
@@ -350,7 +352,7 @@ function dispatchTruck(truck) {
   }
   if (!best) return;
   const load = Math.min(TRUCK_LOAD + techMod('truckLoad'), Math.max(3, best.maxGoods - best.goods - (coming.get(best) || 0)));
-  Object.assign(truck, { state: 'LOADING', target: best, load, wait: PER_CRATE, stuck: 0, status: `Carregando (${best.id})` });
+  Object.assign(truck, { state: 'LOADING', target: best, load, wait: perCrate(), stuck: 0, status: `Carregando (${best.id})` });
 }
 
 /** Desiste da entrega e volta a ficar parado na própria doca. @param {any} truck */
@@ -384,7 +386,7 @@ function truckInLot(truck, dt) {
       truck.wait -= dt;
       if (truck.wait > 0) return;
       if (truck.cargo < truck.load) {
-        if (f.goods > 0) { f.goods--; truck.cargo++; truck.wait = PER_CRATE; return; }
+        if (f.goods > 0) { f.goods--; truck.cargo++; truck.wait = perCrate(); return; }
         // acabou a mercadoria: espera a produção um pouco, mas não deixa a loja vazia esperando
         truck.stuck += dt;
         if (truck.cargo < 3 || (truck.stuck < 5 && s.goods > 0)) return;
@@ -395,12 +397,12 @@ function truckInLot(truck, dt) {
     case 'DOCKING':
       if (!maneuver(truck, dt)) return;
       if (!s) { truckHome(truck); return; }
-      Object.assign(truck, { state: 'UNLOADING', wait: PER_CRATE, load: truck.cargo, status: `Descarregando (${s.id})` });
+      Object.assign(truck, { state: 'UNLOADING', wait: perCrate(), load: truck.cargo, status: `Descarregando (${s.id})` });
       return;
     case 'UNLOADING':
       truck.wait -= dt;
       if (truck.wait > 0) return;
-      if (truck.cargo > 0) { truck.cargo--; game.goods++; s.goods = Math.min(s.maxGoods, s.goods + 1); truck.wait = PER_CRATE; return; }
+      if (truck.cargo > 0) { truck.cargo--; game.goods++; s.goods = Math.min(s.maxGoods, s.goods + 1); truck.wait = perCrate(); return; }
       trip();
       addRp(1);
       emit('cargo', { x: s.x, y: s.y, text: `+${truck.load} cargas`, color: '#f59e0b' });

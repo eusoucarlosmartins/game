@@ -19,6 +19,8 @@ import { SCENARIO_BY_ID } from './config.js';
 import { endgameTarget } from './endgame.js';
 import { phaseTools, nextPhase, campaignProgress, phaseUnlocked, phaseIndex } from './campaign.js';
 import { applyTech } from './tech.js';
+import { permanent, isWorld, nextCityId, cityOpen, worldProgress } from './world.js';
+import { WORLD_BY_ID } from './world-cities.js';
 import { recordWin, starText } from './stars.js';
 import { picture, under } from '../comum/cena.js';
 import { createCity } from './city3d.js';
@@ -155,10 +157,15 @@ on('victory', () => {
   session.active = false;
   const r = recordWin(game.scenarioId, game.time);
   $('winStars').textContent = starText(r.stars);
-  const next = game.campaign ? nextPhase(game.scenarioId) : null;
+  const world = isWorld(game.scenarioId);
+  const next = world ? nextCityId(game.scenarioId) : game.campaign ? nextPhase(game.scenarioId) : null;
+  $('btnNextPhase').textContent = world && next ? `Próxima: ${WORLD_BY_ID[next].name} ▶` : 'Próxima fase ▶';
+  const gain = r.best ? r.stars - (r.prev?.stars || 0) : 0;
+  $('winTree').textContent = gain > 0 && game.campaign ? `+${gain} ★ para a árvore permanente (${worldProgress().free} para gastar)` : '';
   $('btnNextPhase').classList.toggle('hidden', !next);
-  $('btnWinMenu').textContent = game.campaign ? 'Voltar à campanha' : 'Escolher outro desafio';
-  if (game.campaign && !next && campaignProgress().done) setTimeout(showCampaignEnd, 400);
+  $('btnWinMenu').textContent = world ? 'Mapa e árvore permanente' : game.campaign ? 'Voltar à campanha' : 'Escolher outro desafio';
+  if (world && !r.prev && worldProgress().done) setTimeout(showWorldEnd, 400);
+  if (!world && game.campaign && !next && campaignProgress().done) setTimeout(showCampaignEnd, 400);
   $('winTime').textContent = `Concluído em ${Math.floor(game.time / 60)} min ${String(Math.round(game.time % 60)).padStart(2, '0')} s${r.best ? ' — novo recorde!' : ''}`;
   summary('winSummary');
   modal('winModal', true);
@@ -224,9 +231,12 @@ function afterStart() {
 
 function newCity() {
   unlockAudio();
-  if (menu.mode === 'campaign') {
+  if (menu.mode === 'world') {
+    if (!cityOpen(menu.city)) { toast('Conquiste uma cidade vizinha para chegar nesta.'); return; }
+    startGame({ mode: 'scenarios', scenarioId: menu.city, campaign: true, perm: permanent() });
+  } else if (menu.mode === 'campaign') {
     if (!phaseUnlocked(phaseIndex(menu.phase))) { toast('Vença a fase anterior para liberar esta.'); return; }
-    startGame({ mode: 'scenarios', scenarioId: menu.phase, tools: phaseTools(menu.phase), campaign: true });
+    startGame({ mode: 'scenarios', scenarioId: menu.phase, tools: phaseTools(menu.phase), campaign: true, perm: permanent() });
   } else {
     startGame({ mode: /** @type {any} */ (menu.mode), map: menu.map, scenarioId: menu.scenario, size: menu.size, seed: menu.map === 'random' ? menu.seed : 1 });
   }
@@ -271,7 +281,14 @@ $('scenarioBanner').addEventListener('click', () => { if (game.mode === 'scenari
 $('btnStart').addEventListener('click', newCity);
 $('btnContinue').addEventListener('click', continueCity);
 $('btnResume').addEventListener('click', () => { modal('startModal', false); game.speed = 1; updateSpeed(); });
-$('btnRetry').addEventListener('click', newCity);
+$('btnRetry').addEventListener('click', () => {
+  // a mesma missão, mesmo que ela tenha vindo de uma cidade salva
+  if (game.mode === 'scenarios') {
+    menu.mode = isWorld(game.scenarioId) ? 'world' : game.campaign ? 'campaign' : 'scenarios';
+    if (isWorld(game.scenarioId)) menu.city = game.scenarioId; else if (game.campaign) menu.phase = game.scenarioId; else menu.scenario = game.scenarioId;
+  }
+  newCity();
+});
 $('btnLoadLast').addEventListener('click', () => { if (current.id) openSlot(current.id); });
 $('btnSave').addEventListener('click', () => { tutorial.flags.saved = true; save(true); });
 $('btnTutSkip').addEventListener('click', () => { tutorial.active = false; prefsState.tutorialDone = true; savePrefs(); updateHud(); });
@@ -328,24 +345,37 @@ $('slotList').addEventListener('click', (e) => {
 $('btnLoseMenu').addEventListener('click', () => { modal('loseModal', false); openMenu('new'); });
 $('btnWinMenu').addEventListener('click', () => {
   modal('winModal', false);
-  menu.mode = game.campaign ? 'campaign' : 'scenarios';
-  if (game.campaign) menu.phase = nextPhase(game.scenarioId) || game.scenarioId;
+  const world = isWorld(game.scenarioId);
+  menu.mode = world ? 'world' : game.campaign ? 'campaign' : 'scenarios';
+  if (world) menu.city = nextCityId(game.scenarioId) || game.scenarioId;
+  else if (game.campaign) menu.phase = nextPhase(game.scenarioId) || game.scenarioId;
   refreshMenu();
   openMenu('new');
 });
 $('btnNextPhase').addEventListener('click', () => {
-  const next = nextPhase(game.scenarioId);
+  const world = isWorld(game.scenarioId), next = world ? nextCityId(game.scenarioId) : nextPhase(game.scenarioId);
   if (!next) return;
   modal('winModal', false);
-  menu.mode = 'campaign';
-  menu.phase = next;
+  menu.mode = world ? 'world' : 'campaign';
+  if (world) menu.city = next; else menu.phase = next;
   newCity();
 });
 $('btnEndContinue').addEventListener('click', () => { modal('endgameModal', false); game.speed = 1; updateSpeed(); toast('A cidade é sua: continue crescendo!'); });
 $('btnEndMenu').addEventListener('click', () => { modal('endgameModal', false); openMenu('new'); });
-$('btnCampaignEnd').addEventListener('click', () => { modal('campaignEndModal', false); modal('winModal', false); menu.mode = 'campaign'; refreshMenu(); openMenu('new'); });
+$('btnCampaignEnd').addEventListener('click', () => { modal('campaignEndModal', false); modal('winModal', false); menu.mode = isWorld(game.scenarioId) ? 'world' : 'campaign'; refreshMenu(); openMenu('new'); });
 
+function showWorldEnd() {
+  const pr = worldProgress();
+  $('campaignEndTitle').textContent = 'Santa Catarina é sua! 👑';
+  $('campaignEndText').textContent = 'Do vale ao extremo oeste: as 14 cidades conquistadas. Volte a elas para buscar as 3 estrelas e completar a árvore.';
+  $('campaignEndStars').textContent = `${pr.stars} / ${pr.cities * 3} ★`;
+  $('campaignEndInfo').textContent = '';
+  modal('winModal', false);
+  modal('campaignEndModal', true);
+}
 function showCampaignEnd() {
+  $('campaignEndTitle').textContent = 'Campanha concluída!';
+  $('campaignEndText').textContent = 'Da primeira rua à capital: a cidade é sua. Volte às fases para buscar as 3 estrelas.';
   const pr = campaignProgress();
   $('campaignEndStars').textContent = `${pr.stars} / ${pr.total * 3} ★`;
   $('campaignEndInfo').textContent = `${pr.total} fases vencidas · soma dos recordes: ${Math.floor(pr.time / 60)} min ${pr.time % 60} s`;

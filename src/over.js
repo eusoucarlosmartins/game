@@ -1,7 +1,7 @@
 // over.js — o que é desenhado por cima da cidade 3D: marcas no chão (cursor, seleção,
 // tutorial, linhas de ônibus), barras de estoque, alertas e faíscas.
 import { game } from './state.js';
-import { cities } from './sc.js';
+import { cities, isSC } from './sc.js';
 import { cam, worldToScreen } from './camera.js';
 import { pendingStop } from './transit.js';
 import { tutorialTargets } from './tutorial.js';
@@ -27,7 +27,7 @@ function bar(c, x, y, up, w, k, color) {
 
 /** Nomes das cidades no mapa de Santa Catarina: de longe, todos; de perto, só as marcas discretas. @param {CanvasRenderingContext2D} c */
 export function drawCityNames(c) {
-  if (game.map !== 'sc') return;
+  if (!isSC(game.map)) return;
   const k = Math.max(0.35, Math.min(1, 1.5 - cam.z / 60));
   c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.globalAlpha = k;
   for (const t of cities()) {

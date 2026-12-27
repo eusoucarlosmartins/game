@@ -2,10 +2,22 @@
 // latitude aproximadas, passados para a grade. É uma miniatura: a ilha, a baía e os
 // rios estão maiores do que na escala, para dar para jogar.
 import { COLS, ROWS } from './config.js';
+import { WORLD, WORLD_BY_ID } from './world-cities.js';
 
-const W = -54.05, E = -47.8, N = -25.75, S = -29.55;
+const FULL = { W: -54.05, E: -47.8, N: -25.75, S: -29.55 };
+/** Pedaço do estado que está na grade: tudo, ou o recorte ampliado de uma cidade (modo Mundo). */
+let view = FULL, zoom = 1;
+/** O mapa é de Santa Catarina, inteiro ou recortado? @param {string} map */
+export const isSC = (map) => map === 'sc' || map.startsWith('sc:');
+/** Escolhe o recorte. @param {string} map */
+function frame(map) {
+  const c = WORLD_BY_ID[map.slice(3)]; zoom = c ? 2 : 1; view = FULL;
+  if (!c) return;
+  const w = ((FULL.E - FULL.W) * COLS) / 64 / zoom / 2, h = ((FULL.N - FULL.S) * ROWS) / 44 / zoom / 2, x = c.cx ?? c.lon, y = c.cy ?? c.lat;
+  view = { W: x - w, E: x + w, N: y + h, S: y - h };
+}
 /** Lugar do mapa (em células) de uma coordenada. @param {number} lon @param {number} lat */
-export const place = (lon, lat) => ({ x: ((lon - W) / (E - W)) * COLS, y: ((N - lat) / (N - S)) * ROWS });
+export const place = (lon, lat) => ({ x: ((lon - view.W) / (view.E - view.W)) * COLS, y: ((view.N - lat) / (view.N - view.S)) * ROWS });
 
 /** @typedef {[number, number]} P */
 /** @type {P[]} divisa com a Argentina, o Rio Grande do Sul, o litoral e o Paraná */
@@ -28,17 +40,20 @@ const RIVERS = [
   [[-49.25, -28.3], [-49.0, -28.48], [-48.75, -28.5]],
   [[-48.82, -26.28], [-48.6, -26.22], [-48.4, -26.2]],
 ];
-/** @type {{ name: string, lon: number, lat: number, big?: boolean }[]} as cidades, na ordem em que a economia chega até elas */
-export const CITIES = [
-  { name: 'Blumenau', lon: -49.12, lat: -27.08, big: true }, { name: 'Itajaí', lon: -48.84, lat: -26.7, big: true }, { name: 'Joinville', lon: -48.98, lat: -26.32, big: true }, { name: 'Florianópolis', lon: -48.26, lat: -27.6, big: true },
-  { name: 'Rio do Sul', lon: -49.66, lat: -27.38 }, { name: 'Lages', lon: -50.3, lat: -27.86, big: true }, { name: 'Criciúma', lon: -49.4, lat: -28.7, big: true }, { name: 'Tubarão', lon: -49.02, lat: -28.28 },
-  { name: 'Mafra', lon: -49.85, lat: -26.4 }, { name: 'São Joaquim', lon: -49.92, lat: -28.2 }, { name: 'Caçador', lon: -50.9, lat: -26.75 }, { name: 'Joaçaba', lon: -51.7, lat: -27.12 }, { name: 'Chapecó', lon: -52.3, lat: -27.04, big: true }, { name: 'São Miguel do Oeste', lon: -53.45, lat: -26.75 },
-];
-/** Posição de cada cidade na grade. */
-export const cities = () => CITIES.map((c) => ({ ...place(c.lon, c.lat), name: c.name, big: Boolean(c.big) }));
+/** A ordem em que a economia chega às cidades no mapa inteiro. */
+const ORDER = ['blumenau', 'itajai', 'joinville', 'floripa', 'riosul', 'lages', 'criciuma', 'tubarao', 'mafra', 'joaquim', 'cacador', 'joacaba', 'chapeco', 'miguel'];
+const CITIES = ORDER.map((id) => WORLD_BY_ID[`w_${id}`]);
+/** Posição de cada cidade na grade (só as que aparecem no recorte). */
+export const cities = () => CITIES.map((c) => ({ ...place(c.lon, c.lat), id: c.id, name: c.name, big: Boolean(c.big) })).filter((c) => c.x > 0.5 && c.y > 0.5 && c.x < COLS - 0.5 && c.y < ROWS - 0.5);
+/** Contorno para o mapinha do menu, em porcentagem da largura e da altura. */
+export function outline() {
+  const at = (/** @type {number} */ lon, /** @type {number} */ lat) => ({ x: ((lon - FULL.W) / (FULL.E - FULL.W)) * 100, y: ((FULL.N - lat) / (FULL.N - FULL.S)) * 100 });
+  const line = (/** @type {P[]} */ l) => l.map(([a, b]) => { const p = at(a, b); return `${p.x.toFixed(2)},${p.y.toFixed(2)}`; }).join(' ');
+  return { land: [line(BORDER), line(ISLAND)], rivers: RIVERS.map(line), cities: WORLD.map((c) => ({ ...(c.pin ? { x: c.pin[0], y: c.pin[1] } : at(c.lon, c.lat)), id: c.id })) };
+}
 
 /** Serra catarinense: terra de araucária. @param {number} x @param {number} y */
-export const highland = (x, y) => { const p = place(-50.1, -27.95); return ((x - p.x) / 10) ** 2 + ((y - p.y) / 6.5) ** 2 < 1; };
+export const highland = (x, y) => { const p = place(-50.1, -27.95); return ((x - p.x) / 10 / zoom) ** 2 + ((y - p.y) / 6.5 / zoom) ** 2 < 1; };
 
 /** @param {P[]} poly */
 const cells = (poly) => poly.map(([a, b]) => place(a, b));
@@ -49,8 +64,9 @@ function inside(x, y, q) {
   return r;
 }
 
-/** Água e o que fica fora do estado. */
-export function santaCatarina() {
+/** Água e o que fica fora do estado. @param {string} [map] 'sc' ou 'sc:cidade' */
+export function santaCatarina(map = 'sc') {
+  frame(map);
   const border = cells(BORDER), island = cells(ISLAND), coast = cells(COAST);
   const grid = () => Array.from({ length: ROWS }, () => Array(COLS).fill(false)), water = grid(), outside = grid();
   const shore = (/** @type {number} */ y) => { for (let i = 1; i < coast.length; i++) if (y <= coast[i].y || i === coast.length - 1) { const a = coast[i - 1], b = coast[i], k = (y - a.y) / (b.y - a.y); return a.x + (b.x - a.x) * k; } return COLS; };
@@ -68,7 +84,8 @@ export function santaCatarina() {
         const x = Math.floor(p[i - 1].x + ((p[i].x - p[i - 1].x) * k) / n), y = Math.floor(p[i - 1].y + ((p[i].y - p[i - 1].y) * k) / n);
         if (!water[y] || x < 0 || x >= COLS) continue;
         if (lx >= 0 && lx !== x && ly !== y) water[ly][x] = true; // sem falha na diagonal: rio só se cruza por ponte
-        water[y][x] = true; outside[y][x] = false; lx = x; ly = y;
+        for (let a = 0; a < zoom; a++) for (let b = 0; b < zoom; b++) if (water[y + b] && x + a < COLS) { water[y + b][x + a] = true; outside[y + b][x + a] = false; } // no recorte o rio é mais largo
+        lx = x; ly = y;
       }
     }
   }
