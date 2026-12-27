@@ -4,11 +4,20 @@ import { newMatch, throwBall, swing, cross, step, rng, crossTime, baseY, crossIs
 import { cpuThrow, cpuSwingTime, cpuShouldCross, LEVELS } from './cpu.js';
 import { GEAR, MAX_LEVEL, gearCost, gearOf, game, GAMES, reward, stars as starCount, newCup, myPair, closeRound, ROUND_NAMES } from './career.js';
 import { render, layout, toWorld } from './render.js';
+import { createScene } from './scene.js';
+import { picture, under } from '../../comum/cena.js';
 import { play, unlock, sound } from './sound.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const canvas = /** @type {HTMLCanvasElement} */ ($('game'));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+// o jogo em 3D fica por baixo; sem 3D no aparelho (ou por escolha), vale o desenho clássico
+const image = picture('taco-imagem');
+/** @type {ReturnType<typeof createScene> | null} */
+let view3 = null;
+if (image.value !== 9) { const cv = under(canvas); try { view3 = createScene(cv, image.value); document.body.classList.add('em3d'); } catch { cv.remove(); } }
+/** partida de enfeite, atrás do menu @type {import('./match.js').Match | null} */
+let demo = null;
 const COLORS = ['#ef4444', '#2563eb', '#16a34a', '#f59e0b', '#a855f7', '#0ea5e9', '#ec4899', '#111827'];
 const SCREENS = ['scrTitle', 'scrFree', 'scrCamp', 'scrShop', 'scrCup', 'scrEnd'];
 /** @param {string | null} id */
@@ -229,7 +238,7 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () =>
 /** @param {PointerEvent} e */
 function aimMove(e) {
   if (!m || m.phase !== 'aim' || !human[1 - m.bat] || meter.phase !== 'idle') return;
-  aimX = Math.max(-1.2, Math.min(1.2, toWorld(e.clientX, e.clientY).x));
+  aimX = Math.max(-1.2, Math.min(1.2, (view3 ? view3.toWorld(e.clientX) : toWorld(e.clientX, e.clientY)).x));
 }
 document.querySelectorAll('.fx').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.fx').forEach((q) => q.classList.remove('on'));
@@ -485,10 +494,12 @@ $('btnCup').addEventListener('click', () => { play('click'); renderCup(); show('
 $('cupBack').addEventListener('click', () => { renderTitle(); show('scrTitle'); });
 $('btnMenu').addEventListener('click', () => {
   const body = $('modalBody');
-  body.innerHTML = '<h2>Pausa</h2><button type="button" class="big" id="mGo">▶ Continuar</button><button type="button" class="link" id="mAst"></button><br><button type="button" class="link" id="mOut">Sair da partida</button><br><button type="button" class="link" id="mSnd"></button>';
+  body.innerHTML = '<h2>Pausa</h2><button type="button" class="big" id="mGo">▶ Continuar</button><button type="button" class="link" id="mAst"></button><br><button type="button" class="link" id="mOut">Sair da partida</button><br><button type="button" class="link" id="mSnd"></button><br><button type="button" class="link" id="mImg"></button>';
   $('mAst').textContent = save.assist ? '🐢 Câmera lenta na rebatida: ligada' : '🐢 Câmera lenta na rebatida: desligada';
   $('mAst').addEventListener('click', () => { save.assist = !save.assist; persist(); $('mAst').textContent = save.assist ? '🐢 Câmera lenta na rebatida: ligada' : '🐢 Câmera lenta na rebatida: desligada'; });
   $('mSnd').textContent = sound.muted ? '🔇 Ligar o som' : '🔊 Desligar o som';
+  $('mImg').textContent = image.name;
+  $('mImg').addEventListener('click', () => { image.next((v) => view3?.setQuality(v)); $('mImg').textContent = image.name; });
   $('modal').classList.remove('hidden');
   $('mGo').addEventListener('click', () => $('modal').classList.add('hidden'));
   $('mOut').addEventListener('click', () => { $('modal').classList.add('hidden'); m = null; renderTitle(); if (mode.kind === 'camp') { renderCamp(); show('scrCamp'); } else if (mode.kind === 'cup') { renderCup(); show('scrCup'); } else show('scrTitle'); });
@@ -502,6 +513,7 @@ function resize() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
   layout(innerWidth, innerHeight, dpr);
+  view3?.resize(innerWidth, innerHeight);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -521,13 +533,16 @@ function frame(/** @type {number} */ now) {
   }
   for (const f of fx) f.age += dt;
   fx = fx.filter((f) => f.age < f.life);
-  if (m) render(ctx, m, { t: now / 1000, dt, aimX: human[1 - m.bat] ? aimX : null, ring: human[m.bat], fx, fallen, swingAnim, follow: true });
+  if (view3) {
+    demo ||= newMatch(['quintal', 'rua', 'praca', 'praia'][Math.floor(Math.random() * 4)], [{ name: '', color: '#ef4444', players: ['', ''], cpu: 1 }, { name: '', color: '#2563eb', players: ['', ''], cpu: 1 }]);
+    view3.render(ctx, m || demo, { t: now / 1000, dt, aimX: m && human[1 - m.bat] ? aimX : null, ring: !!m && human[m.bat], fx, fallen, swingAnim, dpr: Math.min(2, window.devicePixelRatio || 1), idle: !m });
+  } else if (m) render(ctx, m, { t: now / 1000, dt, aimX: human[1 - m.bat] ? aimX : null, ring: human[m.bat], fx, fallen, swingAnim, follow: true });
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 renderTitle();
 
-if (location.search.includes('teste')) Object.defineProperty(window, '__taco', { get: () => ({ m, human, save, mode }) });
+if (location.search.includes('teste')) Object.defineProperty(window, '__taco', { get: () => ({ m, human, save, mode, view3, aimX }) });
 void crossTime; void starCount; void toast;
 const env = /** @type {any} */ (import.meta).env || {};
 if ('serviceWorker' in navigator && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {

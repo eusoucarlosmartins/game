@@ -98,3 +98,7 @@ h3 { text-align: left; margin: 14px 0 6px; }
 @keyframes pulse { to { transform: scale(1.05); } }
 .modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .sheet { width: min(380px, 100%); background: var(--card); border-radius: 22px; padding: 20px; text-align: center; }
+
+/* com a cena 3D, os menus ficam de vidro e o campo aparece atrás */
+.em3d .screen { background: linear-gradient(180deg, rgba(40,24,10,0.12), rgba(40,24,10,0.42)); }
+.em3d .card { background: rgba(255,251,235,0.93); }

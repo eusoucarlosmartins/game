@@ -134,3 +134,23 @@ export function drawn(n, paint) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 export const smooth = (/** @type {number} */ t) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+
+/**
+ * Chão do cenário: malha fina no miolo, larga até o horizonte, com a cor de cada ponto.
+ * @param {Stage} S @param {{ x0: number, x1: number, z0: number, z1: number, step?: number, H: (x: number, z: number) => number, paint: (x: number, z: number, y: number, c: THREE.Color) => void, mat: THREE.MeshStandardMaterial }} o
+ */
+export function land(S, o) {
+  const st = o.step || 0.6, axis = (/** @type {number} */ a, /** @type {number} */ b) => { const out = [], n = Math.ceil((b - a) / st); for (let i = 14; i > 0; i--) out.push(a - 2 * i - 1.4 * i * i); for (let i = 0; i <= n; i++) out.push(a + ((b - a) * i) / n); for (let i = 1; i <= 14; i++) out.push(b + 2 * i + 1.4 * i * i); return out; };
+  const X = axis(o.x0, o.x1), Z = axis(o.z0, o.z1), P = [], U = [], C = [], I = [], c = new THREE.Color();
+  Z.forEach((z, j) => X.forEach((x, i) => { const y = o.H(x, z); P.push(x, y, z); U.push(x, z); o.paint(x, z, y, c); C.push(c.r, c.g, c.b); if (i < X.length - 1 && j < Z.length - 1) { const k = j * X.length + i; I.push(k, k + X.length, k + 1, k + 1, k + X.length, k + X.length + 1); } }));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
+  o.mat.vertexColors = true; const m = S.floor(new THREE.Mesh(g, o.mat)); m.frustumCulled = false; return m;
+}
+/** Desenho no chão (giz, linhas), pintado numa imagem. @param {number} w @param {number} d @param {number} px pontos por metro @param {(c: CanvasRenderingContext2D) => void} draw em metros, com o centro em 0 @param {number} [up] */
+export function decal(w, d, px, draw, up = 0.02) {
+  const cv = document.createElement('canvas'); cv.width = Math.round(w * px); cv.height = Math.round(d * px); const c = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d')); c.setTransform(px, 0, 0, px, cv.width / 2, cv.height / 2); draw(c);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); m.position.y = up; m.receiveShadow = true; m.renderOrder = 1; return m;
+}
+/** Apaga um cenário inteiro. @param {THREE.Object3D} g @param {Map<string, THREE.BufferGeometry>} [keep] modelos que continuam */
+export function wipe(g, keep) { const k = new Set(keep?.values()); g.removeFromParent(); g.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); if (o instanceof THREE.Mesh && !k.has(o.geometry)) o.geometry.dispose(); }); }
