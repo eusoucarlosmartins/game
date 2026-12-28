@@ -32,7 +32,7 @@
           <div class="metric-badge badge-res">🏠</div>
           <div class="stat-group"><span class="stat-label">População</span><span class="stat-value" id="popVal">0</span></div>
         </div>
-        <div class="metric-item" title="Cargas entregues pelos caminhões">
+        <div class="metric-item" id="goodsItem" title="Cargas entregues pelos caminhões">
           <div class="metric-badge badge-ind">🚛</div>
           <div class="stat-group"><span class="stat-label">Cargas</span><span class="stat-value" id="goodsVal">0</span></div>
         </div>
@@ -40,6 +40,10 @@
           <div class="metric-badge badge-com">🛍️</div>
           <div class="stat-group"><span class="stat-label">Vendas</span><span class="stat-value" id="salesVal">0</span></div>
         </div>
+        <button type="button" class="metric-item rp-item hidden" id="moneyItem" title="Caixa da cidade: abrir a loja de obras (C)">
+          <div class="metric-badge badge-money">💰</div>
+          <div class="stat-group"><span class="stat-label">Caixa</span><span class="stat-value" id="moneyVal">0</span></div>
+        </button>
         <button type="button" class="metric-item rp-item" id="rpItem" title="Pontos de pesquisa — abrir a árvore tecnológica (T)">
           <div class="metric-badge badge-rp">🔬</div>
           <div class="stat-group"><span class="stat-label">Pesquisa</span><span class="stat-value" id="rpVal">0</span></div>
@@ -63,7 +67,7 @@
 
     <div class="hud-pill controls-pill">
       <div class="clock-widget">
-        <div class="week-ring-box" title="Semana (75s)">
+        <div class="week-ring-box" title="Hora da cidade (cada semana mostra um dia)">
           <svg viewBox="0 0 38 38" aria-hidden="true">
             <circle class="week-ring-bg" cx="19" cy="19" r="15.5"></circle>
             <circle class="week-ring-progress" id="weekRing" cx="19" cy="19" r="15.5" stroke-dasharray="97.4" stroke-dashoffset="97.4"></circle>
@@ -112,6 +116,8 @@
     <div class="ev-bar"><div id="evFill"></div></div>
   </div>
 
+  <div class="rush-chip hidden" id="rushChip"></div>
+
   <!-- Pedido com prazo -->
   <button type="button" class="order-chip hidden" id="orderChip"><span id="orderText"></span><i><b id="orderFill"></b></i></button>
 
@@ -136,6 +142,7 @@
       <button type="button" class="inspector-close" id="btnCloseInspector" aria-label="Fechar">✕</button>
     </div>
     <div id="inspectorBody"></div>
+    <button type="button" class="follow-btn upgrade-btn hidden" id="btnUpgrade"></button>
     <button type="button" class="follow-btn" id="btnFollow">Seguir veículo</button>
   </div>
 
@@ -161,6 +168,7 @@
       <button type="button" class="secondary-btn small" data-proxy="btnMute">🔊 Som</button>
     </div>
     <button type="button" class="secondary-btn small btn-img"></button>
+    <button type="button" class="secondary-btn small" id="btnLight"></button>
   </div>
 
   <!-- Ferramentas -->
@@ -315,12 +323,31 @@
     </div>
   </div>
 
+  <!-- Caixa e loja de obras -->
+  <div class="modal-backdrop hidden" id="moneyModal">
+    <div class="modal-card">
+      <div class="tech-head">
+        <div>
+          <h2>Caixa da cidade</h2>
+          <p class="brand-subtitle">Vendas, fretes, pedidos e impostos enchem o caixa. No fim da semana sai a manutenção do que está construído.</p>
+        </div>
+        <div class="tech-rp money"><span>💰</span><b id="moneyNow">0</b></div>
+      </div>
+      <div class="ledger" id="ledgerBox"></div>
+      <span class="section-label">Loja de obras</span>
+      <div class="rp-shop" id="marketGrid"></div>
+      <p class="phase-info">Para ampliar um prédio, toque nele no mapa.</p>
+      <button type="button" class="primary-btn" id="btnMoneyClose">Voltar à cidade</button>
+    </div>
+  </div>
+
   <!-- Verba semanal -->
   <div class="modal-backdrop hidden" id="weekModal">
     <div class="modal-card narrow">
       <span class="stat-label accent">Fim da semana <span id="weekDone">1</span></span>
       <h2>Verba de infraestrutura</h2>
       <p class="brand-subtitle">Escolha um pacote para expandir a cidade:</p>
+      <div class="ledger hidden" id="weekLedger"></div>
       <div class="upgrade-choices" id="weekChoices"></div>
     </div>
   </div>

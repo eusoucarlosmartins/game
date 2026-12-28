@@ -46,6 +46,7 @@ export function startGame(opts) {
     g.tools = sc.tools || null;
     g.chain = sc.chain || 0;
     g.orders = Boolean(sc.orders);
+    g.rush = g.economy = Boolean(sc.stages);
     spawnStart(g);
     if (g.chain) { const a = spawnFarm(); if (a) a.anim = 1; }
   } else if (sc) {
@@ -86,7 +87,8 @@ export function startGame(opts) {
     g.inventory = opts.mode === 'creative'
       ? /** @type {any} */ (Object.fromEntries(Object.keys(START_INVENTORY).map((k) => [k, Infinity])))
       : { ...START_INVENTORY };
-    g.orders = true;
+    g.orders = g.rush = true;
+    g.economy = opts.mode === 'career';
     if (opts.mode === 'creative') g.chain = 1;
     spawnStart(g);
   }

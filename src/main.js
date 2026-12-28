@@ -12,7 +12,7 @@ import { buildEdge, buildMotorway, beginAction, endAction, undo, canUndo, clearU
 import { audio, play, unlockAudio, keepAudioAlive } from './audio.js';
 import {
   $, toast, buildDock, selectTool, updateInventory, updateHud, updateSpeed, pick, openInspector, closeInspector,
-  updateInspector, inspected, follow, updateStats, buildMenu, menu, modal, summary, showWeek, insets, bindTech, openTech,
+  updateInspector, inspected, follow, updateStats, buildMenu, menu, modal, summary, showWeek, insets, bindTech, openTech, bindMoney, openMoney,
   renderSlots, menuTab, download, showBrief, refreshMenu,
   mmss,
 } from './ui.js';
@@ -20,6 +20,8 @@ import { SCENARIO_BY_ID } from './config.js';
 import { endgameTarget } from './endgame.js';
 import { phaseTools, nextPhase, campaignProgress, currentPhase, phaseUnlocked, phaseIndex } from './campaign.js';
 import { applyTech } from './tech.js';
+import { EARN } from './economy.js';
+import { hour, nightAt } from './clock.js';
 import { permanent, isWorld, nextCityId, cityOpen, worldProgress } from './world.js';
 import { WORLD_BY_ID } from './world-cities.js';
 import { recordWin, starText, timeFor3 } from './stars.js';
@@ -46,12 +48,15 @@ const keys = new Set();
 
 // ---------- preferências do aparelho ----------
 const PREFS = 'traffic-architect-prefs';
+/** Luz da cidade: acompanha a hora, sempre dia ou sempre noite. */
+const LIGHTS = { auto: '🌗 Luz: acompanha a hora', day: '☀️ Luz: sempre dia', night: '🌙 Luz: sempre noite' };
+let light = /** @type {keyof typeof LIGHTS} */ ('auto');
 function loadPrefs() {
   try { return JSON.parse(localStorage.getItem(PREFS) || '{}'); } catch { return {}; }
 }
 const prefsState = { tutorialDone: false };
 function savePrefs() {
-  try { localStorage.setItem(PREFS, JSON.stringify({ dark: ui.dark, muted: audio.muted, tutorialDone: prefsState.tutorialDone })); } catch { /* sem armazenamento */ }
+  try { localStorage.setItem(PREFS, JSON.stringify({ dark: ui.dark, light, muted: audio.muted, tutorialDone: prefsState.tutorialDone })); } catch { /* sem armazenamento */ }
 }
 function applyTheme() {
   document.body.classList.toggle('dark-theme', ui.dark);
@@ -113,7 +118,7 @@ on('order', (o) => {
   const s = game.shops.find((q) => q.id === o.shop);
   if (s) toast(`📦 ${s.type === 'mall' ? 'O shopping' : 'O mercado'} ${s.id} quer ${o.need} caixas em ${Math.round(o.total)} s!`);
 });
-on('orderDone', (o) => { play('levelup'); toast(`📦 Pedido entregue! +${o.rp} pesquisa e +${o.road} asfalto`); updateHud(); });
+on('orderDone', (o) => { play('levelup'); toast(`📦 Pedido entregue! +${o.rp} pesquisa, +${o.road} asfalto${game.economy ? ` e $ ${o.need * EARN.order}` : ''}`); updateHud(); });
 on('orderFail', () => toast('📦 O prazo do pedido acabou. Logo vem outro.'));
 on('stage', ({ done }) => {
   play('levelup');
@@ -238,7 +243,7 @@ function cityCenter() {
 }
 
 function afterStart() {
-  ['startModal', 'loseModal', 'winModal', 'weekModal', 'techModal'].forEach((m) => modal(m, false));
+  ['startModal', 'moneyModal', 'loseModal', 'winModal', 'weekModal', 'techModal'].forEach((m) => modal(m, false));
   tutorial.active = false;
   applyTech();
   clearUndo();
@@ -448,6 +453,12 @@ function syncToggles() {
     b.classList.toggle('on', id === 'btnHeatmap' ? ui.heatmap : id === 'btnMute' ? !audio.muted : ui.dark);
   });
 }
+const showLight = () => { $('btnLight').textContent = LIGHTS[light]; };
+$('btnLight').addEventListener('click', () => {
+  const all = /** @type {(keyof typeof LIGHTS)[]} */ (Object.keys(LIGHTS));
+  light = all[(all.indexOf(light) + 1) % all.length];
+  showLight(); savePrefs();
+});
 $('btnTheme').addEventListener('click', () => { ui.dark = !ui.dark; applyTheme(); savePrefs(); syncToggles(); });
 $('btnMute').addEventListener('click', () => {
   audio.muted = !audio.muted;
@@ -470,6 +481,7 @@ window.addEventListener('keydown', (e) => {
   if (tool) selectTool(tool.id);
   else if (k === 'backspace' || k === 'delete') selectTool('erase');
   else if (k === 't' && game.running) openTech();
+  else if (k === 'c' && game.running) openMoney();
   else if (k === 'h') $('btnHeatmap').click();
   else if (k === 's') $('btnStats').click();
   else if (k === 'r') { resetCamera(cityCenter()); follow.on = false; }
@@ -518,6 +530,7 @@ function frame(now) {
         left -= dt;
       }
     }
+    ui.night = light === 'day' ? 0 : light === 'night' ? 1 : nightAt(hour());
     if (graphDirty) { graphDirty = false; rerouteAll(); }
     // setas e WASD movem o mapa
     if (keys.size) {
@@ -552,6 +565,8 @@ function frame(now) {
 // ---------- início ----------
 const prefs = loadPrefs();
 prefsState.tutorialDone = Boolean(prefs.tutorialDone);
+if (prefs.light in LIGHTS) light = prefs.light;
+showLight();
 ui.dark = prefs.dark ?? window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 audio.muted = Boolean(prefs.muted);
 applyTheme();
@@ -568,6 +583,7 @@ syncToggles();
 buildDock();
 buildMenu();
 bindTech();
+bindMoney();
 selectTool('road');
 startGame({ mode: 'creative', map: 'valley' }); // cidade de fundo atrás do menu
 game.running = false;

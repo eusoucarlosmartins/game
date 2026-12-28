@@ -1,6 +1,6 @@
 // ui.js — tudo o que é HTML: barra de ferramentas, placar, inspetor, painel de
 // estatísticas, menus e avisos.
-import { TOOLS, TOOL_BY_ID, MODES, MAPS, MAP_SIZES, SIZE_BY_ID, SCENARIOS, RESIDENTIAL_TIERS, ZONE_PALETTE, STOCK_LABEL, DAYS_PT, WEEK_DURATION, TRUCK_LOAD } from './config.js';
+import { TOOLS, TOOL_BY_ID, MODES, MAPS, MAP_SIZES, SIZE_BY_ID, SCENARIOS, RESIDENTIAL_TIERS, ZONE_PALETTE, STOCK_LABEL, WEEK_DURATION, TRUCK_LOAD } from './config.js';
 import { game, infinite } from './state.js';
 import { hasStock } from './roads.js';
 import { newSeed } from './grid.js';
@@ -21,6 +21,8 @@ import { endgameTarget, cityScore, hallOfFame } from './endgame.js';
 import { nextXp, population } from './zones.js';
 import { ZONE_KINDS } from './zoning.js';
 import { orderLeft } from './orders.js';
+import { MARKET, price, buy, upkeep, EARN, upgradeCost, upgradeBuilding, GAIN, MAX_LVL } from './economy.js';
+import { hour, rush } from './clock.js';
 import { FARM_LOAD } from './vehicles.js';
 
 /** @param {string} id */
@@ -130,11 +132,57 @@ export function short(n) {
   if (n < 1e6) return `${Math.floor(n / 1000)}k`;
   return `${(Math.floor(n / 1e5) / 10).toLocaleString('pt-BR')}M`;
 }
+/** Balanço em linhas. @param {NonNullable<typeof game.report>} l @param {number} keep manutenção */
+const ledgerHtml = (l, keep, title = '') => {
+  const line = (/** @type {string} */ name, /** @type {number} */ n) => `<div><span>${name}</span><b class="${n < 0 ? 'bad' : ''}">${n < 0 ? '−' : '+'}$ ${short(Math.abs(Math.round(n)))}</b></div>`;
+  const total = l.sales + l.freight + l.orders + l.tax - keep;
+  return `${title ? `<strong>${title}</strong>` : ''}${line('🛍️ Vendas', l.sales)}${line('🚛 Fretes', l.freight)}${l.orders ? line('📦 Pedidos', l.orders) : ''}${line('🏠 Impostos', l.tax)}${line('🔧 Manutenção', -keep)}<div class="sum"><span>${total < 0 ? 'Prejuízo' : 'Lucro'}</span><b class="${total < 0 ? 'bad' : ''}">$ ${short(Math.round(total))}</b></div>`;
+};
+export function renderMoney() {
+  $('moneyNow').textContent = `$ ${short(Math.floor(game.money))}`;
+  $('ledgerBox').innerHTML = ledgerHtml({ ...game.ledger, tax: Math.round(population() * EARN.tax) }, upkeep(), 'Previsão desta semana');
+  $('marketGrid').innerHTML = MARKET.map((it) => {
+    const cost = price(it.k), ok = game.money >= cost && toolOpen(it.k);
+    return `<button type="button" class="rp-item-buy" data-market="${it.k}" ${ok ? '' : 'disabled'}><span>${it.icon} +${it.qty} ${it.name}</span><b>$ ${short(cost)}</b></button>`;
+  }).join('');
+}
+export function openMoney() {
+  if (!game.economy) return;
+  renderMoney();
+  modal('moneyModal', true);
+}
+export function bindMoney() {
+  $('moneyItem').addEventListener('click', openMoney);
+  $('btnMoneyClose').addEventListener('click', () => modal('moneyModal', false));
+  $('moneyModal').addEventListener('click', (e) => {
+    if (e.target === $('moneyModal')) { modal('moneyModal', false); return; }
+    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-market]'));
+    if (b && buy(/** @type {string} */ (b.dataset.market))) renderMoney();
+  });
+  $('btnUpgrade').addEventListener('click', () => {
+    if (!inspected) return;
+    if (upgradeBuilding(/** @type {any} */ (inspected.kind), inspected.ref)) { toast(`⭐ Prédio ampliado para o nível ${inspected.ref.lvl + 1}!`); updateHud(); updateInspector(); } else toast('O caixa ainda não dá para essa ampliação.');
+  });
+}
+/** Botão de ampliar no cartão do prédio (fixo, para o toque não se perder quando o texto atualiza). */
+function updateUpgrade() {
+  const btn = $('btnUpgrade'), kind = inspected ? inspected.kind : '', can = game.economy && kind in GAIN;
+  btn.classList.toggle('hidden', !can);
+  if (!can || !inspected) return;
+  const r = inspected.ref, top = r.lvl >= MAX_LVL, cost = upgradeCost(/** @type {any} */ (kind), r);
+  const text = top ? '⭐⭐ Tamanho máximo' : `⬆️ Ampliar por $ ${cost} · ${GAIN[/** @type {keyof typeof GAIN} */ (kind)]}`;
+  if (btn.textContent !== text) btn.textContent = text;
+  btn.classList.toggle('off', top || game.money < cost);
+}
+
 export function updateHud() {
   $('popVal').textContent = short(population());
   $('goodsVal').textContent = short(game.goods);
   $('salesVal').textContent = short(game.sales);
   $('weekVal').textContent = String(game.week);
+  $('moneyItem').classList.toggle('hidden', !game.economy);
+  document.body.classList.toggle('has-money', game.economy);
+  $('moneyVal').textContent = short(Math.floor(game.money));
   $('rpVal').textContent = infinite() ? '∞' : short(game.rp);
   updateEventBanner();
   updateTutorial();
@@ -145,8 +193,13 @@ export function updateHud() {
   $('expansionWidget').style.display = scen ? 'none' : '';
   $('expansionFill').style.width = `${Math.round(expansionProgress() * 100)}%`;
   const prog = Math.min(1, game.weekTimer / WEEK_DURATION);
-  $('dayLabel').textContent = scen ? '—' : DAYS_PT[Math.min(6, Math.floor(prog * 7))];
-  $('weekRing').style.strokeDashoffset = String(97.4 * (1 - (scen ? 0 : prog)));
+  const busy = rush();
+  $('dayLabel').textContent = `${String(Math.floor(hour())).padStart(2, '0')}h`;
+  $('dayLabel').parentElement?.classList.toggle('rush', Boolean(busy));
+  $('weekRing').style.strokeDashoffset = String(97.4 * (1 - prog));
+  const h = `${Math.floor(hour())}h`;
+  $('rushChip').className = `rush-chip${busy ? '' : ' calm'}`;
+  $('rushChip').textContent = busy ? `🚗 Rush da ${busy === 'manha' ? 'manhã' : 'tarde'} · ${h}` : `${hour() >= 6 && hour() < 18 ? '☀️' : '🌙'} ${h}`;
   $('scenarioBanner').classList.toggle('hidden', !scen);
   if (scen) {
     const sc = SCENARIO_BY_ID[game.scenarioId];
@@ -167,9 +220,9 @@ export const follow = { on: false };
 /** Acha o que está sob o ponto do mundo. @param {number} wx @param {number} wy */
 export function pick(wx, wy) {
   const near = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r) => Math.hypot(x - wx, y - wy) < r;
-  for (const t of game.trucks) if (t.state !== 'IDLE' && near(t.x, t.y, 0.55)) return { kind: 'truck', ref: t };
+  for (const t of game.trucks) if (!t.lot && t.state !== 'IDLE' && near(t.x, t.y, 0.55)) return { kind: 'truck', ref: t };
   for (const b of game.buses) if (near(b.x, b.y, 0.55)) return { kind: 'bus', ref: b };
-  for (const c of game.cars) if (c.state !== 'IDLE' && near(c.x, c.y, 0.45)) return { kind: 'car', ref: c };
+  for (const c of game.cars) if (!c.lot && c.state !== 'IDLE' && near(c.x, c.y, 0.45)) return { kind: 'car', ref: c };
   for (const f of game.factories) if (near(f.x + 0.5, f.y + 0.5, 1)) return { kind: 'factory', ref: f };
   for (const f of game.farms) if (near(f.x + 0.5, f.y + 0.5, 1)) return { kind: 'farm', ref: f };
   for (const d of game.depots) if (near(d.x + 0.5, d.y + 0.5, 1)) return { kind: 'depot', ref: d };
@@ -210,12 +263,14 @@ export function closeInspector() {
   ui.selected = null;
   follow.on = false;
   $('inspectorCard').classList.add('hidden');
+  $('btnUpgrade').classList.add('hidden');
 }
 
 /** @param {string} label @param {string} value */
 const row = (label, value) => `<div class="inspector-row"><span class="inspector-lbl">${label}</span><span class="inspector-val">${value}</span></div>`;
 
 export function updateInspector() {
+  updateUpgrade();
   if (!inspected) return;
   const r = inspected.ref;
   let html = '';
@@ -369,6 +424,8 @@ export function summary(id) {
 /** @param {{ road: number, extra: string, qty: number }[]} pkgs @param {(p: any) => void} choose */
 export function showWeek(pkgs, choose) {
   $('weekDone').textContent = String(game.week);
+  $('weekLedger').classList.toggle('hidden', !game.economy || !game.report);
+  if (game.report) $('weekLedger').innerHTML = ledgerHtml(game.report, game.report.upkeep, 'Balanço da semana');
   const box = $('weekChoices');
   box.innerHTML = '';
   for (const p of pkgs) {

@@ -15,6 +15,9 @@ import * as M from './city-models.js';
 
 const DAY = look({ top: 0x6ea8dc, mid: 0xbcd6e8, low: 0xe8e4d0, hill: 0x8fae88, fog: 0xc6d6d4, far: 0.0012, sun: 0xfff0d2, sunK: 3.3, amb: 1.35, env: 0.55, expo: 1.08, tint: [1.02, 1, 0.97], shade: [0.96, 0.99, 1.06], sat: 1.16 });
 const NIGHT = look({ top: 0x0c1630, mid: 0x1c2c50, low: 0x34406a, hill: 0x18223a, fog: 0x141e38, far: 0.0014, sun: 0xb8c8f4, sunK: 1.25, amb: 1.15, env: 0.34, expo: 1.2, tint: [1.04, 1, 0.98], shade: [0.97, 0.99, 1.08], sat: 0.96, night: true });
+/** A noite com o reflexo do céu do dia: por isso ele entra bem mais fraco. */
+const DARK = { ...NIGHT, env: 0.1 };
+const SEA = [{ deep: 0x1c78a8, shallow: 0x58c0d0, sky: 0xb4dcf0 }, { deep: 0x143250, shallow: 0x28607c, sky: 0x34527c }];
 const WATER_Y = -0.13, DECK = 0.16, EXPRESS = 0.92;
 
 const wet = (/** @type {number} */ x, /** @type {number} */ y) => (isWater(Math.min(COLS - 1, Math.max(0, x)), Math.min(ROWS - 1, Math.max(0, y))) ? 1 : 0);
@@ -115,7 +118,9 @@ export function createCity(canvas, quality) {
   /** @type {THREE.Group | null} */ let net = null;
   /** @type {THREE.Group | null} */ let green = null;
   /** @type {THREE.LineSegments | null} */ let grid = null;
-  let groundKey = '', netKey = -1, greenKey = '', dark = /** @type {boolean | null} */ (null), beat = 0, lastGame = /** @type {any} */ (null);
+  let skied = false;
+  /** @type {THREE.ShaderMaterial | null} */ let sea = null; const tmp = new THREE.Color();
+  let groundKey = '', netKey = -1, greenKey = '', lit = -1, beat = 0, lastGame = /** @type {any} */ (null);
   /** @type {THREE.Group | null} */ let lights = null;
 
   function buildGround() {
@@ -144,7 +149,7 @@ export function createCity(canvas, quality) {
     const w = COLS + 56, h = ROWS + 56, g = new THREE.PlaneGeometry(w, h, Math.round(w * (COLS > 50 ? 1.4 : 2)), Math.round(h * (COLS > 50 ? 1.4 : 2))).rotateX(-Math.PI / 2).translate(COLS / 2, WATER_Y, ROWS / 2), p = g.attributes.position, D = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) D[i] = WATER_Y - bed(p.getX(i), p.getZ(i));
     g.setAttribute('depth', new THREE.BufferAttribute(D, 1));
-    const L = ui.dark ? NIGHT : DAY, wm = new THREE.Mesh(g, waterMat(S, ui.dark ? { deep: 0x143250, shallow: 0x28607c, sky: 0x34527c, fog: L.fog } : { deep: 0x1c78a8, shallow: 0x58c0d0, sky: 0xb4dcf0, fog: L.fog }, 0.16));
+    sea = waterMat(S, { ...SEA[0], fog: DAY.fog }, 0.16); lit = -1; const wm = new THREE.Mesh(g, sea);
     wm.frustumCulled = false; ground.add(wm);
     // mar aberto em volta, para não acabar num quadrado quando se olha de longe
     if (serra) for (const [x0, x1, z0, z1] of [[-28, COLS + 220, -150, -28], [-28, COLS + 220, ROWS + 28, ROWS + 150], [COLS + 28, COLS + 220, -28, ROWS + 28]]) {
@@ -155,7 +160,7 @@ export function createCity(canvas, quality) {
     // quadriculado da área de obra
     const P = []; for (let y = 2; y < ROWS - 2; y++) for (let x = 1; x < COLS - 1; x++) { if (isWater(x, y) || abroad(x, y)) continue; P.push(x, 0.012, y, x + 1, 0.012, y, x, 0.012, y, x, 0.012, y + 1); }
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-    grid = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: ui.dark ? 0x9fc0ff : 0x24401c, transparent: true, opacity: ui.dark ? 0.1 : 0.13, depthWrite: false })); grid.frustumCulled = false; ground.add(grid);
+    grid = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: 0xd8ecc8, transparent: true, opacity: 0.13, depthWrite: false })); grid.frustumCulled = false; ground.add(grid);
     // mata em volta do mapa
     const r = mulberry32(COLS * 7 + game.seed), A = [], B = [];
     for (let i = 0; i < 2600 && A.length + B.length < 460; i++) {
@@ -165,7 +170,7 @@ export function createCity(canvas, quality) {
     // do outro lado da divisa: mata fechada
     if (game.outside) for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (abroad(x, y) && r() < 0.34) (r() < 0.5 ? B : A).push({ x: x + 0.2 + r() * 0.6, z: y + 0.2 + r() * 0.6, a: r() * 6.3, k: 0.4 + r() * 0.35, c: [0xffffff, 0xdcecc0, 0xc4dcae][Math.floor(r() * 3)] });
     ground.add(many(M.tree(0), solid, A), many(M.tree(1), solid, B));
-    groundKey = `${mapKey()}|${ui.dark}`;
+    groundKey = mapKey();
   }
 
   function buildGreen(/** @type {Set<string>} */ busy) {
@@ -262,7 +267,7 @@ export function createCity(canvas, quality) {
     const add = (/** @type {ReturnType<typeof sheet>} */ s, /** @type {THREE.Material} */ m, /** @type {number} */ order, cast = false) => { const o = new THREE.Mesh(s.geometry(), m); o.receiveShadow = true; o.castShadow = cast; o.frustumCulled = false; o.renderOrder = order; /** @type {THREE.Group} */ (net).add(o); };
     add(kerb, mats.kerb, 0); add(road, mats.road, 0); add(line, mats.line, 0); add(body, mats.body, 0, true); add(flood, mats.flood, 3); if (game.motorways.length) { add(xBody, mats.body, 0, true); add(xRoad, mats.road, 0); add(xLine, mats.line, 0); }
     net.add(many(lampGeo, solid, lampList)); posts = lampList;
-    lights = new THREE.Group(); lights.add(many(flat, poolMat, pools.map((p) => ({ ...p, y: 0.03, k: 1.35 })), false)); lights.visible = ui.dark; net.add(lights);
+    lights = new THREE.Group(); lights.add(many(flat, poolMat, pools.map((p) => ({ ...p, y: 0.03, k: 1.35 })), false)); lights.visible = ui.night > 0.12; net.add(lights);
   }
   const lampGeo = M.lamppost();
   const mats = { kerb: roadMat(1), road: roadMat(2), line: roadMat(3), body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), flood: new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.72, roughness: 0.08, metalness: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }) };
@@ -290,7 +295,7 @@ export function createCity(canvas, quality) {
 
   function fill() {
     for (const l of lists) l.begin();
-    const night = ui.dark;
+    const night = ui.night > 0.3;
     for (const h of game.homes) T[/** @type {'h1'} */ (`h${h.tier}`)].put(h.x + 0.5, h.y + 0.5, h.anim * 1.12, [0xffffff, 0xfff0e0, 0xf0f6ff, 0xfff6d8][(h.x * 7 + h.y * 3) % 4]);
     for (const f of game.factories) { T.factory.put(f.x + 0.5, f.y + 0.5, f.anim, 0xffffff); for (let i = 0; i < Math.min(f.goods, 15); i++) T.crate.put(f.x + 0.5 + 0.7 + (i % 5) * 0.17, 0.12 + Math.floor(i / 5) * 0.105, f.y + 0.5 - 0.48, 0, 0.7 * f.anim); }
     for (const f of game.farms) { T.farm.put(f.x + 0.5, f.y + 0.5, f.anim, 0xffffff); for (let i = 0; i < Math.min(f.goods, 10); i++) T.crate.put(f.x + 0.5 + 0.7 + (i % 5) * 0.17, 0.12 + Math.floor(i / 5) * 0.105, f.y + 0.5 - 0.48, 0, 0.7 * f.anim); }
@@ -333,8 +338,15 @@ export function createCity(canvas, quality) {
     /** @param {number} dt */
     draw(dt) {
       S.renderer.info.reset();
-      if (dark !== ui.dark) { dark = ui.dark; S.setLook(dark ? NIGHT : DAY); glass.emissiveIntensity = dark ? 1.5 : 0; glass.color.set(dark ? 0x4a3a24 : 0x3f6076); if (lights) lights.visible = dark; }
-      if (groundKey !== `${mapKey()}|${ui.dark}` || lastGame !== game) { plantTrees(); buildGround(); lastGame = game; netKey = -1; greenKey = ''; }
+      if (groundKey !== mapKey() || lastGame !== game) { plantTrees(); buildGround(); lastGame = game; netKey = -1; greenKey = ''; }
+      const k = Math.round(ui.night * 100) / 100;
+      if (k !== lit && sea) { // a luz muda devagar com a hora
+        if (lit < 0 && !skied) { S.setLook(DAY); skied = true; }
+        lit = k; S.blend(DAY, DARK, k, Math.max(0, 1 - Math.abs(k - 0.4) / 0.4));
+        glass.emissiveIntensity = 1.5 * k; glass.color.set(0x3f6076).lerp(tmp.set(0x4a3a24), k); poolMat.opacity = 0.34 * k; if (lights) lights.visible = k > 0.12;
+        for (const [u, key] of /** @type {['deep' | 'shallow' | 'skyC', 'deep' | 'shallow' | 'sky'][]} */ ([['deep', 'deep'], ['shallow', 'shallow'], ['skyC', 'sky']])) sea.uniforms[u].value.set(SEA[0][key]).lerp(tmp.set(SEA[1][key]), k);
+        sea.uniforms.fogC.value.set(DAY.fog).lerp(tmp.set(NIGHT.fog), k);
+      }
       beat -= dt; const sign = netSign();
       if (sign !== netKey && (beat <= 0 || !ui.heatmap)) { netKey = sign; beat = 0.6; buildNet(); }
       const key = `${game.graphVersion}|${game.edges.size}|${game.homes.length}|${works().map((b) => b.id).join()}|${game.motorways.length}|${game.busStops.length}`;

@@ -11,10 +11,10 @@ import { START_INVENTORY } from './config.js';
  * @typedef {{ id: string, x: number, y: number, lineIds: string[] }} BusStop
  * @typedef {{ id: string, color: string, stopA: BusStop, stopB: BusStop }} BusLine
  * @typedef {{ id: string, x: number, y: number, tier: number, xp: number, anim: number, cars: any[], bornAt: number }} Home
- * @typedef {{ id: string, x: number, y: number, entrance: Cell, workers: number, crew: number[], goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number, raw: number }} Factory
- * @typedef {{ id: string, x: number, y: number, entrance: Cell, goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number }} Farm
- * @typedef {{ id: string, x: number, y: number, entrance: Cell, anim: number, trucks: any[], bornAt: number }} Depot
- * @typedef {{ id: string, type: 'supermarket' | 'mall', x: number, y: number, entrance: Cell, goods: number, maxGoods: number, queue: number, maxQueue: number, shopperTimer: number, alert: number, anim: number, bornAt: number }} Shop
+ * @typedef {{ id: string, x: number, y: number, entrance: Cell, workers: number, crew: number[], goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number, raw: number, lvl: number }} Factory
+ * @typedef {{ id: string, x: number, y: number, entrance: Cell, goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number, lvl: number }} Farm
+ * @typedef {{ id: string, x: number, y: number, entrance: Cell, anim: number, trucks: any[], bornAt: number, lvl: number }} Depot
+ * @typedef {{ id: string, type: 'supermarket' | 'mall', x: number, y: number, entrance: Cell, goods: number, maxGoods: number, queue: number, maxQueue: number, shopperTimer: number, alert: number, anim: number, bornAt: number, lvl: number }} Shop
  */
 
 export function newGame() {
@@ -66,6 +66,12 @@ export function newGame() {
     order: /** @type {import('./orders.js').Order | null} */ (null),
     orderTimer: 150,
     ordersDone: 0,
+    rush: false, // há hora do rush?
+    economy: false, // há dinheiro nesta partida?
+    money: 300,
+    ledger: { sales: 0, freight: 0, orders: 0, tax: 0, upkeep: 0 },
+    report: /** @type {{ sales: number, freight: number, orders: number, tax: number, upkeep: number } | null} */ (null),
+    /** @type {Record<string, number>} */ bought: {},
     stage: 0, // etapa da fase longa
     /** @type {any[]} */
     cars: [],

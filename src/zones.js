@@ -16,7 +16,7 @@ import { techMod, addRp, BASE } from './tech.js';
 /** @param {number} x @param {number} y */
 export function addFactory(x, y, anim = 1) {
   /** @type {Factory} */
-  const f = { id: nextId('IND'), x, y, entrance: { x, y: y + 1 }, workers: 1, crew: [SHIFT], goods: 1, maxGoods: BASE.factoryCap + techMod('factoryCap'), progress: 0, anim, truck: null, bornAt: game.time, raw: 4 };
+  const f = { id: nextId('IND'), x, y, entrance: { x, y: y + 1 }, workers: 1, crew: [SHIFT], goods: 1, maxGoods: BASE.factoryCap + techMod('factoryCap'), progress: 0, anim, truck: null, bornAt: game.time, lvl: 0, raw: 4 };
   f.truck = createTruck(f);
   game.trucks.push(f.truck);
   game.factories.push(f);
@@ -26,7 +26,7 @@ export function addFactory(x, y, anim = 1) {
 /** Fazenda: produz matéria-prima sozinha e tem o próprio caminhão. @param {number} x @param {number} y */
 export function addFarm(x, y, anim = 1) {
   /** @type {import('./state.js').Farm} */
-  const f = { id: nextId('FAZ'), x, y, entrance: { x, y: y + 1 }, goods: 2, maxGoods: BASE.farmCap, progress: 0, anim, truck: null, bornAt: game.time };
+  const f = { id: nextId('FAZ'), x, y, entrance: { x, y: y + 1 }, goods: 2, maxGoods: BASE.farmCap, progress: 0, anim, truck: null, bornAt: game.time, lvl: 0 };
   f.truck = createTruck(f, 'farm');
   game.trucks.push(f.truck);
   game.farms.push(f);
@@ -36,7 +36,7 @@ export function addFarm(x, y, anim = 1) {
 /** Transportadora: dois caminhões que servem qualquer fábrica. @param {number} x @param {number} y */
 export function addDepot(x, y, anim = 1) {
   /** @type {import('./state.js').Depot} */
-  const d = { id: nextId('FROTA'), x, y, entrance: { x, y: y + 1 }, anim, trucks: [], bornAt: game.time };
+  const d = { id: nextId('FROTA'), x, y, entrance: { x, y: y + 1 }, anim, trucks: [], bornAt: game.time, lvl: 0 };
   for (const bay of [0, 1]) { const t = createTruck(d, 'depot', bay); d.trucks.push(t); game.trucks.push(t); }
   game.depots.push(d);
   return d;
@@ -73,7 +73,7 @@ export function addShop(type, x, y, anim = 1) {
   const s = {
     id: nextId(mall ? 'SHOP' : 'MERC'), type, x, y, entrance: { x, y: y + 1 },
     goods: mall ? 4 : 3, maxGoods: (mall ? BASE.mallCap : BASE.supermarketCap) + techMod('shopCap'), queue: 2, maxQueue: (mall ? BASE.mallQueue : BASE.supermarketQueue) + techMod('queueCap'),
-    shopperTimer: 5, alert: 0, anim, bornAt: game.time,
+    shopperTimer: 5, alert: 0, anim, bornAt: game.time, lvl: 0,
   };
   game.shops.push(s);
   return s;

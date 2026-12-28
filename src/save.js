@@ -9,6 +9,8 @@ import { findPath } from './pathfind.js';
 import { applySize } from './setup.js';
 import { SHIFT, SPOTS } from './lots.js';
 import { restoreIncident } from './events.js';
+import { SCENARIO_BY_ID } from './config.js';
+import { applyTech } from './tech.js';
 
 export const SAVE_KEY = 'traffic-architect-save-v1';
 const VERSION = 1;
@@ -33,12 +35,13 @@ export function serialize() {
     stops: g.busStops.map((s) => [s.id, s.x, s.y]),
     lines: g.busLines.map((l) => [l.id, l.color, l.stopA.id, l.stopB.id]),
     homes: g.homes.map((h) => [h.id, h.x, h.y, h.tier, h.xp]),
-    factories: g.factories.map((f) => [f.id, f.x, f.y, f.workers, f.goods + (f.truck ? f.truck.cargo : 0) + g.trucks.reduce((n, t) => n + (t.role === 'depot' && t.cargo && (t.src || g.factories[0]) === f ? t.cargo : 0), 0), f.progress, f.raw]),
-    farms: g.farms.map((f) => [f.id, f.x, f.y, f.goods + f.truck.cargo, f.progress]),
-    depots: g.depots.map((d) => [d.id, d.x, d.y]),
+    factories: g.factories.map((f) => [f.id, f.x, f.y, f.workers, f.goods + (f.truck ? f.truck.cargo : 0) + g.trucks.reduce((n, t) => n + (t.role === 'depot' && t.cargo && (t.src || g.factories[0]) === f ? t.cargo : 0), 0), f.progress, f.raw, f.lvl]),
+    farms: g.farms.map((f) => [f.id, f.x, f.y, f.goods + f.truck.cargo, f.progress, f.lvl]),
+    depots: g.depots.map((d) => [d.id, d.x, d.y, d.lvl]),
     zones: [...g.zones].map(([k, z]) => `${k},${z}`).join(' '),
     chain: g.chain, planned: g.planned, rawMoved: g.rawMoved, depotGoods: g.depotGoods, orders: g.orders, order: g.order, orderTimer: g.orderTimer, ordersDone: g.ordersDone, stage: g.stage,
-    shops: g.shops.map((s) => [s.id, s.type, s.x, s.y, s.goods, s.queue, s.alert]),
+    rush: g.rush, economy: g.economy, money: Math.round(g.money), ledger: g.ledger, report: g.report, bought: g.bought,
+    shops: g.shops.map((s) => [s.id, s.type, s.x, s.y, s.goods, s.queue, s.alert, s.lvl]),
   };
 }
 
@@ -56,6 +59,9 @@ export function deserialize(d) {
   // cidades salvas antes dos pedidos e da transportadora: ganham os dois
   const old = d.zones === undefined, free = d.mode !== 'scenarios';
   Object.assign(g, { chain: d.chain || 0, planned: d.planned || 0, rawMoved: d.rawMoved || 0, depotGoods: d.depotGoods || 0, orders: old ? free : Boolean(d.orders), order: d.order || null, orderTimer: d.orderTimer ?? 100, ordersDone: d.ordersDone || 0, stage: d.stage || 0 });
+  // cidades de antes do relógio e do caixa: a carreira e as fases em etapas ganham os dois
+  const long = Boolean(SCENARIO_BY_ID[d.scenarioId]?.stages) && !free;
+  Object.assign(g, { rush: d.rush ?? (free || long), economy: d.economy ?? (d.mode === 'career' || long), money: d.money ?? 300, ledger: { ...g.ledger, ...d.ledger }, report: d.report || null, bought: d.bought || {} });
   for (const z of String(d.zones || '').split(' ')) { const [x, y, k] = z.split(','); if (k === 'R' || k === 'I' || k === 'C') g.zones.set(`${Number(x)},${Number(y)}`, k); }
   g.inventory = /** @type {any} */ (Object.fromEntries(Object.entries(d.inventory).map(([k, n]) => [k, unnum(n)])));
   if (g.inventory.depot === undefined) g.inventory.depot = !old || !free ? 0 : d.mode === 'creative' ? Infinity : 1;
@@ -68,14 +74,14 @@ export function deserialize(d) {
   for (const [x, y, type, phase] of d.nodes) Object.assign(nodeAt(x, y), { type, phase });
   g.motorways = d.motorways.map((/** @type {number[]} */ m, /** @type {number} */ i) => ({ id: `VX-s${i}`, a: { x: m[0], y: m[1] }, b: { x: m[2], y: m[3] }, heat: 0 }));
   for (const [id, x, y, tier, xp] of d.homes) Object.assign(addHome(x, y, 1, tier), { id, xp });
-  for (const [id, x, y, workers, goods, progress, raw] of d.factories) {
+  for (const [id, x, y, workers, goods, progress, raw, lvl] of d.factories) {
     // os carros voltam para casa ao carregar; quem estava no turno termina a metade que faltava
     const n = Math.min(SPOTS.length, workers);
-    Object.assign(addFactory(x, y), { id, workers: n, crew: Array(n).fill(SHIFT / 2), goods, progress, raw: raw ?? 4 });
+    Object.assign(addFactory(x, y), { id, workers: n, crew: Array(n).fill(SHIFT / 2), goods, progress, raw: raw ?? 4, lvl: lvl || 0 });
   }
-  for (const [id, x, y, goods, progress] of d.farms || []) Object.assign(addFarm(x, y), { id, goods, progress });
-  for (const [id, x, y] of d.depots || []) Object.assign(addDepot(x, y), { id });
-  for (const [id, type, x, y, goods, queue, alert] of d.shops) Object.assign(addShop(type, x, y), { id, goods, queue, alert });
+  for (const [id, x, y, goods, progress, lvl] of d.farms || []) Object.assign(addFarm(x, y), { id, goods, progress, lvl: lvl || 0 });
+  for (const [id, x, y, lvl] of d.depots || []) Object.assign(addDepot(x, y), { id, lvl: lvl || 0 });
+  for (const [id, type, x, y, goods, queue, alert, lvl] of d.shops) Object.assign(addShop(type, x, y), { id, goods, queue, alert, lvl: lvl || 0 });
   roadsAroundBuildings(); // cidade salva antes da regra: a rua sai de dentro dos prédios
   /** @type {Map<string, any>} */
   const stops = new Map();
@@ -93,6 +99,7 @@ export function deserialize(d) {
     stopB.lineIds.push(id);
     g.buses.push(createBus(line, findPath(stopA, stopB) || [stopA]));
   }
+  applyTech(); // capacidades conforme a pesquisa e o tamanho de cada prédio
   restoreIncident();
   g.nextId = d.nextId; // depois de recriar os prédios, que consumiram ids
   g.graphVersion++;

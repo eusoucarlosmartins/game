@@ -122,9 +122,10 @@ export const BASE = { factoryCap: 8, supermarketCap: 6, mallCap: 12, busCap: 6, 
 
 /** Recalcula as capacidades dos prédios e ônibus já existentes. */
 export function applyTech() {
-  for (const f of game.factories) f.maxGoods = BASE.factoryCap + techMod('factoryCap');
-  for (const s of game.shops) s.maxGoods = (s.type === 'mall' ? BASE.mallCap : BASE.supermarketCap) + techMod('shopCap');
-  for (const s of game.shops) s.maxQueue = (s.type === 'mall' ? BASE.mallQueue : BASE.supermarketQueue) + techMod('queueCap');
+  for (const f of game.factories) f.maxGoods = BASE.factoryCap + techMod('factoryCap') + f.lvl * 3;
+  for (const f of game.farms) f.maxGoods = BASE.farmCap + f.lvl * 2;
+  for (const s of game.shops) s.maxGoods = (s.type === 'mall' ? BASE.mallCap : BASE.supermarketCap) + techMod('shopCap') + s.lvl * 3;
+  for (const s of game.shops) s.maxQueue = (s.type === 'mall' ? BASE.mallQueue : BASE.supermarketQueue) + techMod('queueCap') + s.lvl * 2;
   for (const b of game.buses) b.capacity = BASE.busCap + techMod('busCap');
 }
 

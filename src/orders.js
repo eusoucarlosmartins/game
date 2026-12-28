@@ -2,6 +2,7 @@
 // prazo. As caixas do pedido não ocupam a prateleira. Entregou a tempo: ganha
 // pesquisa e asfalto. Não entregou: só perde a chance.
 import { game, emit, random, infinite } from './state.js';
+import { earn, EARN } from './economy.js';
 import { addRp } from './tech.js';
 import { cachedPath } from './pathfind.js';
 
@@ -43,6 +44,7 @@ export function takeForOrder(s) {
     game.orderTimer = pause();
     game.ordersDone++;
     addRp(o.rp);
+    earn('orders', o.need * EARN.order);
     if (!infinite()) { game.inventory.road += o.road; emit('inventory'); }
     emit('orderDone', o);
   }

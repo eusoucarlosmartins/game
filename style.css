@@ -1267,3 +1267,25 @@ body.heat-on .event-banner { margin-top: 34px; }
 body.compact .order-chip { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 128px); left: 8px; font-size: 0.7rem; padding: 6px 9px; }
 @media (max-width: 480px) { .zone-bar { gap: 4px; } .zone-btn { font-size: 0.66rem; padding: 8px 6px; } }
 @media (max-height: 520px) { body.compact .order-chip { bottom: 64px; } body.compact .zone-btn { min-height: 34px; padding: 5px 9px; } }
+
+/* ===== caixa, relógio e hora do rush ===== */
+.badge-money { background: rgba(250, 204, 21, 0.2); }
+.ledger { display: grid; gap: 4px; margin: 10px 0 14px; padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 12px; font-size: 0.82rem; text-align: left; }
+.ledger.hidden { display: none; }
+.ledger > div { display: flex; justify-content: space-between; }
+.ledger .sum { border-top: 1px solid var(--ui-border); padding-top: 5px; font-weight: 700; }
+.ledger b.bad { color: #ef4444; }
+.upgrade-btn { background: #facc15; color: #1f2937; border-color: #facc15; line-height: 1.3; margin-bottom: 6px; }
+.upgrade-btn.hidden { display: none; }
+.upgrade-btn.off { opacity: 0.5; }
+#btnLight { margin-top: 6px; }
+.week-ring-box.rush .day-label { color: #f97316; }
+.week-ring-box.rush .week-ring-progress { stroke: #f97316; }
+.rush-chip { position: fixed; left: max(12px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 74px); z-index: 19; font-size: 0.74rem; font-weight: 700; padding: 6px 10px; border-radius: 999px; background: #f97316; color: #1c0f04; pointer-events: none; }
+.rush-chip.calm { display: none; }
+body.compact .rush-chip { left: 8px; top: calc(max(6px, env(safe-area-inset-top)) + 50px); font-size: 0.62rem; padding: 4px 8px; }
+body.compact.has-money #goodsItem { display: none; }
+@media (max-width: 480px) { body.compact .rush-chip.calm { display: block; background: var(--ui-bg); color: var(--ui-text); border: 1px solid var(--ui-border); } body.compact.has-money .metric-item[title^='Clientes'] { display: none; } body.compact .rush-chip { top: auto; bottom: calc(max(6px, env(safe-area-inset-bottom)) + 176px); } }
+#marketGrid b { white-space: nowrap; font-size: 0.85rem; }
+#marketGrid .rp-item-buy { font-size: 0.82rem; }
+body.compact .rp-item#rpItem { padding-right: 12px; }

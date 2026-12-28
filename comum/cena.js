@@ -74,6 +74,14 @@ export function stage(canvas, opt) {
       sun.color.set(l.sun); sun.intensity = l.sunK; hemi.intensity = l.amb; renderer.toneMappingExposure = l.expo;
       post.u.tint.value.set(...l.tint); post.u.shade.value.set(...l.shade); post.u.sat.value = l.sat;
     },
+    /** Passa aos poucos de uma luz para outra, sem refazer o céu. @param {ReturnType<typeof look>} a @param {ReturnType<typeof look>} b @param {number} k @param {number} [warm] luz rasante do fim de tarde, 0 a 1 */
+    blend(a, b, k, warm = 0) {
+      const m = (/** @type {number} */ p, /** @type {number} */ r) => p + (r - p) * k;
+      L = { ...a, sunK: m(a.sunK, b.sunK) }; den.value = fog.near = m(a.far, b.far);
+      fog.color.set(a.fog).lerp(new THREE.Color(b.fog), k); sun.color.set(a.sun).lerp(new THREE.Color(b.sun), k).lerp(new THREE.Color(0xff9a4a), warm * 0.55);
+      scene.environmentIntensity = m(a.env, b.env); hemi.intensity = m(a.amb, b.amb); renderer.toneMappingExposure = m(a.expo, b.expo);
+      post.u.tint.value.set(...a.tint).lerp(new THREE.Vector3(...b.tint), k); post.u.shade.value.set(...a.shade).lerp(new THREE.Vector3(...b.shade), k); post.u.sat.value = m(a.sat, b.sat);
+    },
     /** Escurece e enche o ar de poeira (chuva, tempestade). @param {number} v 1 = normal */
     dim(v) { dim = v; },
     /** Chão: material completo, ou simples na qualidade leve. @param {THREE.Mesh} m */

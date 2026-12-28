@@ -174,9 +174,8 @@ export function attachInput(canvas, h) {
       start = p;
       button = e.button;
       mode = 'pending';
-      if (e.pointerType === 'mouse' && (button === 1 || h.keys.has(' ') || ui.tool === 'pan')) mode = 'pan';
+      if (e.pointerType === 'mouse' && (button === 1 || h.keys.has(' '))) mode = 'pan';
       else if (e.pointerType === 'mouse' && button === 2) beginDrag();
-      else if (ui.tool === 'pan') mode = 'pan';
     } else if (pts.size === 2) {
       mode = 'gesture';
       ui.zoneFrom = null;

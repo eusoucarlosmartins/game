@@ -11,6 +11,8 @@ import { grantXp } from './zones.js';
 import { techMod, addRp, BASE } from './tech.js';
 import { SPOTS, DOCKS, SHIFT, SHOPPING, PER_CRATE, parkIn, parkOut, dockIn, dockOut, setAtDock, maneuver, freePlace, pull } from './lots.js';
 import { speedFactor, saleBonus } from './events.js';
+import { leaveNow, flowNow } from './clock.js';
+import { earn, EARN, depotBonus } from './economy.js';
 import { orderLeft, takeForOrder } from './orders.js';
 
 /** Caixas de matéria-prima por viagem. */
@@ -194,7 +196,7 @@ function drive(v, dt, goal) {
   while (diff < -Math.PI) diff += Math.PI * 2;
   v.angle += diff * Math.min(1, dt * p.turn * (v.ring ? 2 : 1));
 
-  let target = p.maxSpeed * (1 + techMod(v.kind === 'car' ? 'carSpeed' : v.kind === 'truck' ? 'truckSpeed' : 'busSpeed')) * speedFactor();
+  let target = p.maxSpeed * (1 + techMod(v.kind === 'car' ? 'carSpeed' : v.kind === 'truck' ? 'truckSpeed' : 'busSpeed')) * speedFactor() * flowNow();
   if (express) target *= 1.85;
   else if (edge && edge.isAvenue) target *= 1.5;
 
@@ -287,7 +289,7 @@ function dispatchCars(dt) {
     if (car.state !== 'IDLE') continue;
     car.cooldown -= dt;
     if (car.cooldown > 0) continue;
-    car.cooldown = 0.6 + random() * 0.8;
+    car.cooldown = (0.6 + random() * 0.8) * leaveNow();
     const home = { x: car.home.x, y: car.home.y };
     if (!onNetwork(home)) continue;
     // com ônibus perto de casa, parte dos moradores vai de ônibus
@@ -339,6 +341,7 @@ function buy(car) {
   b.queue = Math.max(0, b.queue - 1);
   const pts = (b.type === 'mall' ? 2 : 1) + (random() < techMod('doubleSale') ? 1 : 0) + saleBonus();
   game.sales += pts;
+  earn('sales', pts * EARN.sale);
   grantXp(car.home, pts);
   trip();
   emit('sale', { x: b.x, y: b.y, text: `+${pts} 🛍️`, color: '#0284c7' });
@@ -385,8 +388,8 @@ function carInLot(car, dt) {
 }
 
 // ---------- caminhões ----------
-/** Loja que mais precisa da carga desta fábrica, e quanto levar. @param {any} f */
-function neediest(f) {
+/** Loja que mais precisa da carga desta fábrica, e quanto levar. @param {any} f @param {number} [extra] carroceria ampliada */
+function neediest(f, extra = 0) {
   let best = null, bestScore = -Infinity;
   // conta o que outros caminhões já estão levando, para não irem todos à mesma loja
   /** @type {Map<any, number>} */
@@ -403,7 +406,7 @@ function neediest(f) {
     if (score > bestScore) { bestScore = score; best = s; }
   }
   if (!best) return null;
-  return { shop: best, load: Math.min(TRUCK_LOAD + techMod('truckLoad'), Math.max(3, best.maxGoods - best.goods + orderLeft(best) - (coming.get(best) || 0))) };
+  return { shop: best, load: Math.min(TRUCK_LOAD + techMod('truckLoad') + extra, Math.max(3, best.maxGoods - best.goods + orderLeft(best) - (coming.get(best) || 0))) };
 }
 
 /** Caminhão parado na doca da fábrica: há para onde levar carga? @param {any} truck */
@@ -441,7 +444,7 @@ function findJob(truck, from) {
     if (spare < 3) continue;
     const path = cachedPath(from, f.entrance);
     if (!path) continue;
-    const n = neediest(f), score = spare * 4 - pathLength(path);
+    const n = neediest(f, depotBonus(truck.factory)), score = spare * 4 - pathLength(path);
     if (n && score > bestScore) { bestScore = score; src = f; go = { shop: n.shop, load: Math.min(n.load, spare) }; }
   }
   if (!src || !go) return false;
@@ -501,6 +504,7 @@ function unload(truck, dt) {
     truck.cargo--; truck.wait = perCrate();
     if (truck.role === 'farm') { s.raw = Math.min(BASE.rawCap, s.raw + 1); game.rawMoved++; return false; }
     game.goods++;
+    earn('freight', EARN.crate);
     if (truck.role === 'depot') game.depotGoods++;
     if (!takeForOrder(s)) s.goods = Math.min(s.maxGoods, s.goods + 1);
     return false;

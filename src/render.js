@@ -23,6 +23,7 @@ export const ui = {
   /** @type {{x:number,y:number} | null} */ hover: null,
   tool: 'road',
   /** @type {{x:number,y:number} | null} */ motorwayStart: null,
+  /** Quanto é noite na imagem, 0 a 1. */ night: 0,
   zoneBrush: /** @type {import('./zoning.js').ZoneKind | null} */ ('R'),
   /** @type {{x:number,y:number} | null} início do retângulo de zona */ zoneFrom: null,
   /** @type {any} */ selected: null,
@@ -683,6 +684,12 @@ function drawOverlay(c) {
   };
   for (const f of game.factories) if (onStrike(f)) badge(f.x + 0.5, f.y - 0.6, '✊', '#ef4444');
   if (game.chain > 1 && blink) for (const f of game.factories) if (f.raw <= 0 && f.goods < f.maxGoods) badge(f.x + 0.5, f.y - 0.6, '🌾', '#f59e0b');
+  if (game.economy) for (const b of works()) { // prédio ampliado: estrelas na placa
+    if (!b.lvl || cam.z < 16) continue;
+    const s = worldToScreen(b.x + 0.04, b.y + 0.86, 0.05);
+    c.font = `700 ${Math.round(Math.max(9, cam.z * 0.26))}px system-ui, sans-serif`; c.lineWidth = 3; c.strokeStyle = 'rgba(15,23,42,.75)';
+    c.strokeText('★'.repeat(b.lvl), s.x, s.y); c.fillStyle = '#facc15'; c.fillText('★'.repeat(b.lvl), s.x, s.y);
+  }
   const wetEdge = [...game.edges.values()].find((e) => e.flooded);
   if (wetEdge && blink) badge((wetEdge.a.x + wetEdge.b.x) / 2 + 0.5, (wetEdge.a.y + wetEdge.b.y) / 2 + 0.1, '🌊', '#0ea5e9');
   const inc = incidentEdge();
@@ -846,6 +853,7 @@ export function render(c) {
   drawCursor(c);
 
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (ui.night > 0.02 && !ui.dark) { c.fillStyle = `rgba(12,22,58,${0.42 * ui.night})`; c.fillRect(0, 0, w, h); } // anoitecer na imagem clássica
   if (eventOn('chuva')) drawRain(c);
   drawOverlay(c);
 }
