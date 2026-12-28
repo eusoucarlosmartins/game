@@ -2,7 +2,7 @@
 // como transformação; textos flutuantes e avisos são desenhados em pixels de tela
 // para ficarem nítidos em qualquer zoom.
 import { highland, isSC } from './sc.js';
-import { roadHalf, ringOf, stopSpot } from './roads.js';
+import { roadHalf, ringOf, stopSpot, clearOfRoads } from './roads.js';
 import { RIG } from './lots.js';
 import { COLS, ROWS, ZONE_PALETTE } from './config.js';
 import { game, mulberry32 } from './state.js';
@@ -185,7 +185,10 @@ export function occupiedCells() {
   for (const b of [...game.factories, ...game.shops]) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s.add(cellKey(b.x + dx, b.y + dy));
   }
-  for (const m of game.motorways) { s.add(cellKey(m.a.x, m.a.y)); s.add(cellKey(m.b.x, m.b.y)); }
+  for (const m of game.motorways) { // nada de árvore debaixo da via expressa
+    const n = Math.ceil(Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y) * 3);
+    for (let i = 0; i <= n; i++) for (const o of [-0.35, 0.35]) s.add(cellKey(Math.floor(m.a.x + 0.5 + ((m.b.x - m.a.x) * i) / n + o), Math.floor(m.a.y + 0.5 + ((m.b.y - m.a.y) * i) / n + o)));
+  }
   return s;
 }
 
@@ -490,8 +493,12 @@ function drawTransit(c) {
     c.fillRect(q.x + 0.03, q.y + 0.04, 0.035, 0.035);
   }
   for (const m of game.motorways) {
-    const ax = m.a.x + 0.5, ay = m.a.y + 0.5, bx = m.b.x + 0.5, by = m.b.y + 0.5;
-    c.lineCap = 'round';
+    // começa e termina na beira da pista, sem cobrir o cruzamento
+    const full = Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y), ux = (m.b.x - m.a.x) / full, uy = (m.b.y - m.a.y) / full;
+    const trim = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ s) => { let d = 0; while (d < 1 && clearOfRoads(x + ux * d * s, y + uy * d * s) < 0) d += 0.05; return d * s; };
+    const ta = trim(m.a.x + 0.5, m.a.y + 0.5, 1), tb = trim(m.b.x + 0.5, m.b.y + 0.5, -1);
+    const ax = m.a.x + 0.5 + ux * ta, ay = m.a.y + 0.5 + uy * ta, bx = m.b.x + 0.5 + ux * tb, by = m.b.y + 0.5 + uy * tb;
+    c.lineCap = ta || tb ? 'butt' : 'round';
     c.strokeStyle = theme().shadow;
     c.lineWidth = 0.66;
     c.beginPath(); c.moveTo(ax + 0.15, ay + 0.25); c.lineTo(bx + 0.15, by + 0.25); c.stroke();

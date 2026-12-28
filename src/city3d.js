@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { stage, look, land, waterMat, many, wipe, drawn } from '../comum/cena.js';
 import { COLS, ROWS } from './config.js';
 import { game, mulberry32 } from './state.js';
-import { cellKey, isWater } from './grid.js';
+import { cellKey, isWater, underExpress } from './grid.js';
 import { cam, view, focal, pitch, freeCenter } from './camera.js';
 import { eventOn, incidentEdge } from './events.js';
 import { ui, trees, plantTrees, mapKey, occupiedCells, heatColor, smoke } from './render.js';
-import { roadHalf, ringOf, stopSpot } from './roads.js';
+import { roadHalf, ringOf, stopSpot, clearOfRoads } from './roads.js';
 import { highland, isSC } from './sc.js';
 import { RIG } from './lots.js';
 import * as M from './city-models.js';
@@ -26,7 +26,7 @@ export function wetness(x, y) {
 /** Altura do asfalto: nas pontes ele sobe por cima da água. @param {number} x @param {number} y */
 export const roadY = (x, y) => wetness(x, y) * DECK;
 /** Altura da via expressa a `d` células do começo de um trecho de tamanho `len`. @param {number} d @param {number} len */
-export const expressY = (d, len) => { const k = Math.max(0, Math.min(1, Math.min(d, len - d) / Math.min(1.8, len / 2.2))); return k * k * (3 - 2 * k) * EXPRESS; };
+export const expressY = (d, len) => { const k = Math.max(0, Math.min(1, (Math.min(d, len - d) - 0.45) / Math.min(1.8, (len - 0.9) / 2.2))); return k * k * (3 - 2 * k) * EXPRESS; };
 
 /** @type {Record<number, number[]>} */ const circles = {};
 /** Pontos do círculo de n lados, calculados uma vez. @param {number} n */
@@ -227,10 +227,10 @@ export function createCity(canvas, quality) {
         for (const s of [-1, 1]) { run(line, t0, t1, 0.026, 0.008, WHITE, s * (w - 0.025)); if (w > 0.4) dash(s * 0.21); }
       } else if (!e.isAvenue) dash();
       const bars = w > 0.4 ? 4 : 2;
-      if (!ui.heatmap) for (const [n, r, c] of /** @type {[number, number, { x: number, y: number }][]} */ ([[na, wa + 0.03, e.a], [nb, len - wb - 0.13, e.b]])) if (n > 2 && !big(c) && !isWater(c.x, c.y) && r > 0 && r < len - 0.1) for (let k = -bars; k <= bars; k++) run(line, r / len, (r + 0.1) / len, 0.027, 0.024, WHITE, (k * (w - 0.05)) / bars);
+      if (!ui.heatmap) for (const [n, r, c] of /** @type {[number, number, { x: number, y: number }][]} */ ([[na, wa + 0.03, e.a], [nb, len - wb - 0.13, e.b]])) if (n > 2 && !(c === e.b && na > 2 && len < 1.5 && !big(e.a)) && !big(c) && !isWater(c.x, c.y) && r > 0 && r < len - 0.1) for (let k = -bars; k <= bars; k++) run(line, r / len, (r + 0.1) / len, 0.027, 0.024, WHITE, (k * (w - 0.05)) / bars);
       if (e.oneWay) for (const c of [0.38, 0.66]) { const d = e.oneWay, m = at(c, 0.028), ux = ((b.x - a.x) / len) * d, uz = ((b.y - a.y) / len) * d, tip = [m[0] + ux * 0.13, m[1], m[2] + uz * 0.13], l = [m[0] - ux * 0.06 + uz * 0.11, m[1], m[2] - uz * 0.06 - ux * 0.11], r = [m[0] - ux * 0.06 - uz * 0.11, m[1], m[2] - uz * 0.06 + ux * 0.11]; line.quad(tip, l, r, r, 0xfacc15); }
       // postes de luz
-      const s = (e.a.x + e.a.y) % 3; if (!e.isBridge && s === 0 && !big(e.a) && !big(e.b)) { const nx = -(b.y - a.y) / len, nz = (b.x - a.x) / len, o = w + 0.1, x = (a.x + b.x) / 2 + nx * o, z = (a.y + b.y) / 2 + nz * o; if (![...game.factories, ...game.shops].some((q) => Math.abs(x - q.x - 0.5) < 1.6 && Math.abs(z - q.y - 0.5) < 0.62)) { lampList.push({ x, z, a: Math.atan2(nx, nz) }); pools.push({ x: x - nx * 0.15, z: z - nz * 0.15 }); } }
+      const s = (e.a.x + e.a.y) % 3; if (!e.isBridge && s === 0 && !big(e.a) && !big(e.b)) { const nx = -(b.y - a.y) / len, nz = (b.x - a.x) / len, o = w + 0.1, x = (a.x + b.x) / 2 + nx * o, z = (a.y + b.y) / 2 + nz * o; if (![...game.factories, ...game.shops].some((q) => Math.abs(x - q.x - 0.5) < 1.6 && Math.abs(z - q.y - 0.5) < 0.62) && !underExpress(x, z, 0.45)) { lampList.push({ x, z, a: Math.atan2(nx, nz) }); pools.push({ x: x - nx * 0.15, z: z - nz * 0.15 }); } }
     }
     for (const [k, n] of nodes) {
       if (gated.has(k)) continue;
@@ -250,10 +250,14 @@ export function createCity(canvas, quality) {
     for (const b of [...game.factories, ...game.shops]) { const x = b.x + 0.5, z0 = b.y + 1.04, z1 = b.entrance.y + 0.5; kerb.strip(x, 0.016, z0, x, 0.016, z1, 0.33, KERB); road.strip(x, 0.022, z0, x, 0.022, z1, 0.28, ASPH); road.disc(x, 0.022, z1, 0.28, ASPH); kerb.disc(x, 0.016, z1, 0.33, KERB); }
     // vias expressas: rampa, tabuleiro, muretas e pilares
     for (const m of game.motorways) {
-      const ax = m.a.x + 0.5, az = m.a.y + 0.5, dx = m.b.x - m.a.x, dz = m.b.y - m.a.y, len = Math.hypot(dx, dz) || 1, N = Math.max(10, Math.ceil(len * 3));
-      const at = (/** @type {number} */ d) => [ax + (dx * d) / len, expressY(d, len) + 0.03, az + (dz * d) / len];
-      for (let i = 0; i < N; i++) { const p = at((i / N) * len), q = at(((i + 1) / N) * len); xBody.beam(p, q, 0.34, 0, 0.07, 0x8b7ad8); for (const s of [-1, 1]) xBody.beam(p, q, 0.018, 0.08, 0, 0xd9d2ff, s * 0.33); xRoad.strip(p[0], p[1] + 0.006, p[2], q[0], q[1] + 0.006, q[2], 0.3, 0x565a72); if (i % 2) xLine.strip(p[0], p[1] + 0.012, p[2], q[0], q[1] + 0.012, q[2], 0.011, WHITE); }
-      for (let d = 1.4; d < len - 1; d += 1.5) { const p = at(d); xBody.beam([p[0], p[1] - 0.05, p[2] - 0.05], [p[0], p[1] - 0.05, p[2] + 0.05], 0.05, 0, p[1] + 0.3, 0x7466c0); }
+      const ax = m.a.x + 0.5, az = m.a.y + 0.5, dx = m.b.x - m.a.x, dz = m.b.y - m.a.y, len = Math.hypot(dx, dz) || 1, N = Math.ceil(len * 8);
+      // perto do chão a rampa vira rua: mesma cor, por baixo das faixas, e a mureta para na beira da pista
+      const lift = (/** @type {number} */ d) => { const e = expressY(d, len); return e + roadY(ax + (dx * d) / len, az + (dz * d) / len) * (1 - e / EXPRESS); };
+      const at = (/** @type {number} */ d) => [ax + (dx * d) / len, lift(d) + 0.03, az + (dz * d) / len];
+      const low = (/** @type {number} */ d) => expressY(d, len) < 0.3, side = (/** @type {number} */ d, /** @type {number} */ s) => clearOfRoads(ax + (dx * d) / len - (dz / len) * s, az + (dz * d) / len + (dx / len) * s);
+      for (const c of [m.a, m.b]) if (!game.adj.get(cellKey(c.x, c.y))?.size) { kerb.disc(c.x + 0.5, 0.016, c.y + 0.5, 0.35, KERB, 16); road.disc(c.x + 0.5, 0.019, c.y + 0.5, 0.3, ASPH, 16); }
+      for (let i = 0; i < N; i++) { const p = at((i / N) * len), q = at(((i + 1) / N) * len), d = ((i + 0.5) / N) * len, e = expressY(d, len), y = (/** @type {number[]} */ v, /** @type {number} */ t) => v[1] - 0.01 + Math.min(0.016, expressY(t * len, len)); if (!low(d) || [-0.34, 0, 0.34].every((s) => side(d, s) > 0)) { if (e > 0.02) xBody.beam(p, q, 0.34, 0, 0.07, 0x8b7ad8); } for (const s of [-1, 1]) if (!low(d) || side(d, s * 0.33) > 0.03) xBody.beam(p, q, 0.018, 0.08, 0, 0xd9d2ff, s * 0.33); xRoad.strip(p[0], y(p, i / N), p[2], q[0], y(q, (i + 1) / N), q[2], 0.3, e < 0.12 ? ASPH : 0x565a72); if (i % 4 < 2 && (!low(d) || side(d, 0) > 0.05)) xLine.strip(p[0], p[1] + 0.012, p[2], q[0], q[1] + 0.012, q[2], 0.011, WHITE); }
+      for (let d = 1.4; d < len - 1; d += 1.5) { const p = at(d); if (clearOfRoads(p[0], p[2]) < 0.08) continue; xBody.beam([p[0], p[1] - 0.05, p[2] - 0.05], [p[0], p[1] - 0.05, p[2] + 0.05], 0.05, 0, p[1] + 0.3, 0x7466c0); }
     }
     const add = (/** @type {ReturnType<typeof sheet>} */ s, /** @type {THREE.Material} */ m, /** @type {number} */ order, cast = false) => { const o = new THREE.Mesh(s.geometry(), m); o.receiveShadow = true; o.castShadow = cast; o.frustumCulled = false; o.renderOrder = order; /** @type {THREE.Group} */ (net).add(o); };
     add(kerb, mats.kerb, 0); add(road, mats.road, 0); add(line, mats.line, 0); add(body, mats.body, 0, true); add(flood, mats.flood, 3); if (game.motorways.length) { add(xBody, mats.body, 0, true); add(xRoad, mats.road, 0); add(xLine, mats.line, 0); }
@@ -267,7 +271,7 @@ export function createCity(canvas, quality) {
   function lift(v) {
     if (v.lot) return 0.026;
     const t = v.path?.[v.i], p = v.i > 0 ? v.path[v.i - 1] : null;
-    if (t && p && (Math.abs(t.x - p.x) > 1 || Math.abs(t.y - p.y) > 1)) { const dx = t.x - p.x, dy = t.y - p.y, len = Math.hypot(dx, dy); return expressY(((v.x - p.x - 0.5) * dx + (v.y - p.y - 0.5) * dy) / len, len) + 0.036; }
+    if (t && p && (Math.abs(t.x - p.x) > 1 || Math.abs(t.y - p.y) > 1)) { const dx = t.x - p.x, dy = t.y - p.y, len = Math.hypot(dx, dy); const e = expressY(((v.x - p.x - 0.5) * dx + (v.y - p.y - 0.5) * dy) / len, len); return e + roadY(v.x, v.y) * (1 - e / EXPRESS) + 0.036; }
     return roadY(v.x, v.y) + 0.022;
   }
   /** Altura das rodas do baú; na via expressa, a do cavalo. @param {{ x: number, y: number }} p @param {number} y */

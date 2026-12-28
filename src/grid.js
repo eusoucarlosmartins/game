@@ -124,8 +124,17 @@ export function blocksRoad(x, y) {
   return false;
 }
 
-/** Célula ocupada por qualquer prédio (para não nascer prédio em cima de prédio). @param {number} x @param {number} y */
+/** Tem via expressa passando a menos de `r` deste ponto (em coordenadas do mapa)? @param {number} x @param {number} y @param {number} r */
+export function underExpress(x, y, r) {
+  return game.motorways.some((m) => {
+    const ax = m.a.x + 0.5, ay = m.a.y + 0.5, dx = m.b.x - m.a.x, dy = m.b.y - m.a.y, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - ax - dx * t, y - ay - dy * t) < r;
+  });
+}
+
+/** Célula ocupada por qualquer prédio ou por baixo de uma via expressa (para não nascer prédio em cima de prédio). @param {number} x @param {number} y */
 export function isOccupied(x, y) {
+  if (underExpress(x + 0.5, y + 0.5, 0.85)) return true;
   for (const r of game.homes) if (r.x === x && r.y === y) return true;
   for (const b of [...game.factories, ...game.shops]) {
     if (Math.abs(b.x - x) <= 1 && Math.abs(b.y - y) <= 1) return true;

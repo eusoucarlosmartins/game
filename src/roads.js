@@ -457,6 +457,11 @@ export function buildMotorway(a, b) {
     emit('toast', 'A Via Expressa precisa ligar pontos mais distantes.');
     return false;
   }
+  if (expressHits(a, b)) {
+    emit('toast', 'A Via Expressa passaria por dentro de um prédio. Escolha outro ponto.');
+    emit('sound', 'alert');
+    return false;
+  }
   if (!useStock('motorway')) {
     emit('toast', 'Sem vias expressas no estoque!');
     return false;
@@ -596,6 +601,27 @@ export function widenRoundabout(x, y) {
   return true;
 }
 
+/** Distância de um ponto até a beira da pista mais próxima (negativo: em cima dela). Não conta as vias expressas. @param {number} x @param {number} y */
+export function clearOfRoads(x, y) {
+  let d = 9;
+  for (let cy = Math.floor(y) - 1; cy <= Math.floor(y) + 1; cy++) for (let cx = Math.floor(x) - 1; cx <= Math.floor(x) + 1; cx++) {
+    for (const k of game.adj.get(cellKey(cx, cy)) || []) { const e = /** @type {Edge} */ (game.edges.get(k)); d = Math.min(d, segDist(x, y, e.a.x + 0.5, e.a.y + 0.5, e.b.x + 0.5, e.b.y + 0.5) - roadHalf(e)); }
+    if (game.nodes.get(cellKey(cx, cy))?.type === 'roundabout') d = Math.min(d, Math.hypot(x - cx - 0.5, y - cy - 0.5) - ringOf(cx, cy).r);
+  }
+  return d;
+}
+
+/** A via expressa de `a` até `b` passaria por dentro de um prédio, casa ou pátio? @param {{x:number,y:number}} a @param {{x:number,y:number}} b */
+export function expressHits(a, b) {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 10);
+  for (let i = 0; i <= n; i++) {
+    const x = a.x + ((b.x - a.x) * i) / n, y = a.y + ((b.y - a.y) * i) / n;
+    if (game.homes.some((h) => Math.abs(h.x - x) < 0.72 && Math.abs(h.y - y) < 0.72)) return true;
+    if ([...game.factories, ...game.shops].some((q) => Math.abs(q.x - x) < 1.85 && Math.abs(q.y - y) < 0.85)) return true;
+  }
+  return false;
+}
+
 /**
  * Onde fica o abrigo do ponto de ônibus: na calçada livre mais perto da célula, de frente
  * para a rua, sem cair em pista, prédio, pátio, água nem poste.
@@ -611,6 +637,7 @@ export function stopSpot(s, posts = []) {
     let d = 9;
     for (const e of near) d = Math.min(d, segDist(x, y, e.a.x + 0.5, e.a.y + 0.5, e.b.x + 0.5, e.b.y + 0.5) - roadHalf(e));
     for (const g of rings) d = Math.min(d, Math.hypot(x - g.x, y - g.y) - g.r);
+    for (const m of game.motorways) d = Math.min(d, segDist(x, y, m.a.x + 0.5, m.a.y + 0.5, m.b.x + 0.5, m.b.y + 0.5) - 0.36);
     return d;
   };
   /** @param {number} x @param {number} y */
