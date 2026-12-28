@@ -14,6 +14,7 @@ import {
   $, toast, buildDock, selectTool, updateInventory, updateHud, updateSpeed, pick, openInspector, closeInspector,
   updateInspector, inspected, follow, updateStats, buildMenu, menu, modal, summary, showWeek, insets, bindTech, openTech,
   renderSlots, menuTab, download, showBrief, refreshMenu,
+  mmss,
 } from './ui.js';
 import { SCENARIO_BY_ID } from './config.js';
 import { endgameTarget } from './endgame.js';
@@ -21,7 +22,7 @@ import { phaseTools, nextPhase, campaignProgress, currentPhase, phaseUnlocked, p
 import { applyTech } from './tech.js';
 import { permanent, isWorld, nextCityId, cityOpen, worldProgress } from './world.js';
 import { WORLD_BY_ID } from './world-cities.js';
-import { recordWin, starText } from './stars.js';
+import { recordWin, starText, timeFor3 } from './stars.js';
 import { picture, under } from '../comum/cena.js';
 import { createCity } from './city3d.js';
 import { view } from './camera.js';
@@ -167,6 +168,7 @@ on('victory', () => {
   if (world && !r.prev && worldProgress().done) setTimeout(showWorldEnd, 400);
   if (!world && game.campaign && !next && campaignProgress().done) setTimeout(showCampaignEnd, 400);
   $('winTime').textContent = `Concluído em ${Math.floor(game.time / 60)} min ${String(Math.round(game.time % 60)).padStart(2, '0')} s${r.best ? ' — novo recorde!' : ''}`;
+  $('winNote').textContent = r.stars === 3 ? 'Sua rede logística funcionou com eficiência máxima.' : `Para ★★★, termine em até ${mmss(timeFor3(game.scenarioId))}.`;
   summary('winSummary');
   modal('winModal', true);
 });

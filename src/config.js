@@ -190,7 +190,7 @@ export const SCENARIOS = [
     avenues: Array.from({ length: 24 }, (_, i) => /** @type {[number, number, number, number, -1]} */ ([5 + i, 11, 6 + i, 11, -1])),
   },
   {
-    id: 'fix_isolated', kind: 'fix', name: '🔧 Bairro Esquecido', map: 'plain', par: 330,
+    id: 'fix_isolated', kind: 'fix', name: '🔧 Bairro Esquecido', map: 'plain', par: 360,
     desc: 'Cinco casas no nordeste nunca foram ligadas à cidade. Meta: população 380 em 7 minutos.',
     brief: 'Um loteamento inteiro ficou sem rua. Com pouco asfalto, ligue as casas esquecidas à cidade para elas crescerem.',
     goal: { goods: 0, sales: 0, pop: 380, maxCongestion: 100, minBusShare: 0, timeLimit: 420 },

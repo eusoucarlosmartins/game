@@ -10,7 +10,7 @@ import { ui } from './render.js';
 import { TECH_BY_ID, BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp, techMod } from './tech.js';
 import { MILESTONES, progress as milestoneProgress } from './milestones.js';
 import { EVENT_BY_ID } from './events.js';
-import { bestStars, starText } from './stars.js';
+import { bestStars, starText, timeFor3 } from './stars.js';
 import { tutorial, STEPS } from './tutorial.js';
 import { CAMPAIGN, SCENARIO_BY_ID } from './config.js';
 import { WORLD, WORLD_BY_ID } from './world-cities.js';
@@ -537,7 +537,7 @@ function updateTutorial() {
 
 // ---------- briefing da missão ----------
 /** @param {number} s */
-const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** Lista legível das metas de um cenário. @param {import('./config.js').Scenario['goal']} g */
 export function goalLines(g) {
@@ -559,7 +559,7 @@ export function showBrief(sc, go) {
   $('briefKind').textContent = WORLD_BY_ID[sc.id]?.tag || (sc.kind === 'fix' ? 'Missão de conserto' : 'Desafio');
   $('briefTitle').textContent = sc.name.replace(/^🔧\s*/, '');
   $('briefText').textContent = sc.brief || sc.desc;
-  $('briefGoals').innerHTML = goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('');
+  $('briefGoals').innerHTML = [...goalLines(sc.goal), `★★★ em até ${mmss(timeFor3(sc.id))}`].map((l) => `<li>${l}</li>`).join('');
   const inv = Object.entries(game.inventory).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${STOCK_LABEL[/** @type {keyof typeof STOCK_LABEL} */ (k)].toLowerCase()}`);
   $('briefStock').textContent = inv.length ? `Material: ${inv.join(' · ')}` : 'Sem material extra: use o que já está construído.';
   const btn = $('btnBriefGo');
@@ -588,7 +588,7 @@ function renderWorld(best) {
     }).join('')}`;
   const c = WORLD_BY_ID[menu.city], b = best[c.id], sc = SCENARIO_BY_ID[c.id];
   $('worldInfo').innerHTML = `<div class="world-head"><b>${c.name}</b><span>${c.tag}</span><span class="stars">${b ? starText(b.stars) : '☆☆☆'}</span></div>
-    <p>${c.desc}</p><ul>${goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('')}<li>★★★ em até ${mmss(c.par)}</li></ul>
+    <p>${c.desc}</p><ul>${goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('')}<li>★★★ em até ${mmss(timeFor3(c.id))}</li></ul>
     ${cityOpen(c.id, best) ? '' : `<p class="need">🔒 Conquiste antes ${c.need.map((n) => WORLD_BY_ID[n].name).join(' ou ')}.</p>`}`;
 }
 

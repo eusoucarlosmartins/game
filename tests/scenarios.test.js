@@ -1,3 +1,4 @@
+import { SCENARIO_BY_ID } from '../src/config.js';
 import { describe, it, expect } from 'vitest';
 import { game, on, setRandom, mulberry32 } from '../src/state.js';
 import { SCENARIOS } from '../src/config.js';
@@ -6,7 +7,7 @@ import { step } from '../src/sim.js';
 import { edgeBetween, upgradeAvenue } from '../src/roads.js';
 import { connect, route } from './helpers.js';
 import { busClick } from '../src/transit.js';
-import { starsFor, recordWin, bestStars, starText } from '../src/stars.js';
+import { starsFor, timeFor3, recordWin, bestStars, starText } from '../src/stars.js';
 
 describe('cenários', () => {
   for (const sc of SCENARIOS.filter((x) => x.kind !== 'fix' && !x.hidden)) {
@@ -54,5 +55,18 @@ describe('cenários', () => {
     expect(recordWin('supply_chain', 250).best).toBe(true);
     expect(bestStars().supply_chain).toEqual({ stars: 3, time: 250 });
     expect(starText(2)).toBe('★★☆');
+  });
+
+  it('toda fase dá para fazer 3 estrelas: a hora de aguentar nunca passa do tempo exigido, e cabe no prazo', () => {
+    for (const [id, sc] of Object.entries(SCENARIO_BY_ID)) {
+      if (sc.goal.survive) expect([id, starsFor(id, sc.goal.survive + 0.05), starsFor(id, sc.goal.survive + 60)]).toEqual([id, 3, 2]);
+      if (sc.goal.timeLimit) expect(timeFor3(id)).toBeLessThan(sc.goal.timeLimit);
+    }
+  });
+
+  it('quem fez a Ponte Única em 5:00 com a regra antiga recebe a terceira estrela', () => {
+    localStorage.setItem('traffic-architect-stars', JSON.stringify({ fix_bridge: { stars: 2, time: 300 }, fix_isolated: { stars: 2, time: 376 }, island: { stars: 3, time: 900 } }));
+    expect(bestStars()).toEqual({ fix_bridge: { stars: 3, time: 300 }, fix_isolated: { stars: 2, time: 376 }, island: { stars: 3, time: 900 } });
+    localStorage.clear();
   });
 });
