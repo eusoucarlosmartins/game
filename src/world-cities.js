@@ -7,7 +7,7 @@
  *   inventory: import('./config.js').Inventory, events?: boolean, script?: { at: number, event: string, duration?: number }[] }} WorldCity
  */
 /** @param {number} road @param {number} bridge @param {number} [avenue] @param {number} [bus] @param {number} [motorway] */
-const kit = (road, bridge, avenue = 4, bus = 1, motorway = 1) => ({ road, avenue, bridge, roundabout: 2, light: 2, bus, motorway });
+const kit = (road, bridge, avenue = 4, bus = 1, motorway = 1) => ({ road, avenue, bridge, roundabout: 2, light: 2, bus, motorway, depot: 0 });
 
 /** `need`: basta uma delas conquistada. `cx`/`cy`: centro do recorte do mapa. `pin`: lugar no mapinha do menu, afastado das vizinhas para caber o dedo. @type {WorldCity[]} */
 export const WORLD = [

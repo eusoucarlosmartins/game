@@ -1,6 +1,6 @@
 // grid.js — grade, terreno e ocupação das células.
 import { COLS, ROWS } from './config.js';
-import { game, mulberry32 } from './state.js';
+import { game, mulberry32, works } from './state.js';
 import { santaCatarina, isSC } from './sc.js';
 
 /** @param {number} x @param {number} y */
@@ -118,7 +118,7 @@ export const footprint = (b) => [{ x: b.x - 1, y: b.y }, { x: b.x, y: b.y }, { x
 
 /** Estrada não pode passar por cima de fábrica nem de comércio. @param {number} x @param {number} y */
 export function blocksRoad(x, y) {
-  for (const b of [...game.factories, ...game.shops]) {
+  for (const b of works()) {
     if (b.y === y && Math.abs(b.x - x) <= 1) return true;
   }
   return false;
@@ -136,7 +136,7 @@ export function underExpress(x, y, r) {
 export function isOccupied(x, y) {
   if (underExpress(x + 0.5, y + 0.5, 0.85)) return true;
   for (const r of game.homes) if (r.x === x && r.y === y) return true;
-  for (const b of [...game.factories, ...game.shops]) {
+  for (const b of works()) {
     if (Math.abs(b.x - x) <= 1 && Math.abs(b.y - y) <= 1) return true;
   }
   return false;

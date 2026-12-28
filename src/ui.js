@@ -7,7 +7,7 @@ import { newSeed } from './grid.js';
 import { busShare, tripsPerMinute, expansionProgress, goalStatus } from './sim.js';
 import { cancelPendingStop } from './transit.js';
 import { ui } from './render.js';
-import { TECH_BY_ID, BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp, techMod } from './tech.js';
+import { TECH_BY_ID, BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp, techMod, BASE } from './tech.js';
 import { MILESTONES, progress as milestoneProgress } from './milestones.js';
 import { EVENT_BY_ID } from './events.js';
 import { bestStars, starText, timeFor3 } from './stars.js';
@@ -19,6 +19,9 @@ import { worldProgress, cityOpen, nextCityId, permanent, permStatus, buyPermanen
 import { phaseIndex, phaseUnlocked, campaignProgress, currentPhase } from './campaign.js';
 import { endgameTarget, cityScore, hallOfFame } from './endgame.js';
 import { nextXp, population } from './zones.js';
+import { ZONE_KINDS } from './zoning.js';
+import { orderLeft } from './orders.js';
+import { FARM_LOAD } from './vehicles.js';
 
 /** @param {string} id */
 export const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -31,6 +34,8 @@ const ICONS = {
   light: '<rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="7" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="17" r="1.5"/>',
   bus: '<rect x="3" y="4" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="19" r="2"/>',
   motorway: '<path d="M3 17c4-8 14-8 18 0"/><path d="M7 17v3"/><path d="M17 17v3"/>',
+  depot: '<path d="M2 6h11v10H2z"/><path d="M13 9h4l4 4v3h-8z"/><circle cx="6.5" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  zone: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><path d="M17 13v8"/><path d="M13 17h8"/>',
   erase: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
   pan: '<path d="M18 11V6a2 2 0 0 0-4 0v1"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
 };
@@ -48,6 +53,11 @@ export function toast(text) {
 
 // ---------- ferramentas ----------
 export function buildDock() {
+  $('zoneBar').innerHTML = [...ZONE_KINDS, { id: '', name: 'Limpar', icon: '🧽', color: '#94a3b8' }].map((z) => `<button type="button" class="zone-btn" data-zone="${z.id}" style="--zc:${z.color}">${z.icon} ${z.name}</button>`).join('');
+  $('zoneBar').addEventListener('click', (e) => {
+    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-zone]'));
+    if (b) { ui.zoneBrush = /** @type {any} */ (b.dataset.zone || null); updateZoneBar(); }
+  });
   $('dock').innerHTML = TOOLS.map((t) => `
     <button type="button" class="tool-btn${t.id === 'erase' ? ' delete-tool' : ''}${t.id === 'pan' ? ' pan-tool' : ''}" data-tool="${t.id}" title="${t.name} (${t.key})">
       <span class="tool-hotkey">${t.key}</span>
@@ -67,12 +77,22 @@ export function buildDock() {
   });
 }
 
-/** @param {string} id */
+function updateZoneBar() {
+  $('zoneBar').classList.toggle('hidden', ui.tool !== 'zone');
+  $('toolHint').classList.toggle('hidden', ui.tool === 'zone');
+  for (const b of document.querySelectorAll('.zone-btn')) b.classList.toggle('on', (/** @type {HTMLElement} */ (b).dataset.zone || null) === ui.zoneBrush);
+}
+/** Ferramentas que não servem nesta partida somem da barra. @param {string} id */
+const toolUseless = (id) => {
+  const sc = game.mode === 'scenarios' ? SCENARIO_BY_ID[game.scenarioId] : null;
+  if (!sc) return false;
+  return id === 'zone' ? !sc.grow : id === 'depot' ? !sc.stages && !game.depots.length && !(game.inventory.depot > 0) : false;
+};
 /** A ferramenta está liberada nesta partida? (Demolir e Mover sempre.) @param {string} id */
 export const toolOpen = (id) => !game.tools || id === 'erase' || id === 'pan' || game.tools.includes(id);
 
 export function selectTool(id) {
-  if (!TOOL_BY_ID[id]) return;
+  if (!TOOL_BY_ID[id] || toolUseless(id)) return;
   if (!toolOpen(id)) {
     toast(`🔒 ${TOOL_BY_ID[id].name} é liberada mais adiante na campanha.`);
     return;
@@ -82,6 +102,8 @@ export function selectTool(id) {
   cancelPendingStop();
   document.querySelectorAll('.tool-btn').forEach((b) => b.classList.toggle('active', /** @type {HTMLElement} */ (b).dataset.tool === id));
   $('toolHint').textContent = TOOL_BY_ID[id].hint;
+  ui.zoneFrom = null;
+  updateZoneBar();
   const btn = document.querySelector(`.tool-btn[data-tool="${id}"]`);
   if (btn) btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
@@ -95,6 +117,7 @@ export function updateInventory() {
     el.closest('.tool-btn')?.classList.toggle('disabled', !usable);
   }
   for (const b of document.querySelectorAll('.tool-btn')) {
+    b.classList.toggle('hidden', toolUseless(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.tool)));
     b.classList.toggle('locked', !toolOpen(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.tool)));
   }
 }
@@ -126,8 +149,8 @@ export function updateHud() {
   $('weekRing').style.strokeDashoffset = String(97.4 * (1 - (scen ? 0 : prog)));
   $('scenarioBanner').classList.toggle('hidden', !scen);
   if (scen) {
-    const sc = SCENARIOS.find((s) => s.id === game.scenarioId);
-    $('scenarioTitle').textContent = sc ? sc.name : '';
+    const sc = SCENARIO_BY_ID[game.scenarioId];
+    $('scenarioTitle').textContent = sc ? sc.name + (sc.stages ? ` · etapa ${game.stage + 1}/${sc.stages.length}` : '') : '';
     $('scenarioProgress').textContent = goalStatus().text;
   }
 }
@@ -148,6 +171,8 @@ export function pick(wx, wy) {
   for (const b of game.buses) if (near(b.x, b.y, 0.55)) return { kind: 'bus', ref: b };
   for (const c of game.cars) if (c.state !== 'IDLE' && near(c.x, c.y, 0.45)) return { kind: 'car', ref: c };
   for (const f of game.factories) if (near(f.x + 0.5, f.y + 0.5, 1)) return { kind: 'factory', ref: f };
+  for (const f of game.farms) if (near(f.x + 0.5, f.y + 0.5, 1)) return { kind: 'farm', ref: f };
+  for (const d of game.depots) if (near(d.x + 0.5, d.y + 0.5, 1)) return { kind: 'depot', ref: d };
   for (const s of game.shops) if (near(s.x + 0.5, s.y + 0.5, 1.05)) return { kind: 'shop', ref: s };
   for (const h of game.homes) if (near(h.x + 0.5, h.y + 0.5, 0.55)) return { kind: 'home', ref: h };
   return null;
@@ -160,7 +185,9 @@ export function openInspector(ent) {
   follow.on = false;
   const r = ent.ref;
   const titles = {
-    truck: [`Caminhão de ${r.factory?.id}`, '#ea580c'],
+    truck: [`${r.role === 'depot' ? 'Caminhão da frota' : r.role === 'farm' ? 'Caminhão da fazenda' : 'Caminhão'} · ${r.factory?.id}`, r.role === 'depot' ? '#2563eb' : r.role === 'farm' ? '#65a30d' : '#ea580c'],
+    farm: [`Fazenda ${r.id}`, '#84cc16'],
+    depot: [`Transportadora ${r.id}`, '#2563eb'],
     bus: [`Ônibus da linha ${r.line?.id}`, r.line?.color],
     car: [`Carro de ${r.home?.id}`, r.purpose === 'WORK' ? '#f59e0b' : '#38bdf8'],
     factory: [`Fábrica ${r.id}`, ZONE_PALETTE.industrial.main],
@@ -201,12 +228,18 @@ export function updateInspector() {
       + `<div class="xp-bar-wrap"><div class="xp-head"><span>EVOLUÇÃO</span><span>${r.tier >= 4 ? 'MÁXIMO' : `${r.xp}/${goal} viagens`}</span></div><div class="xp-bar-track"><div class="xp-bar-fill" style="width:${pct}%"></div></div></div>`;
   } else if (inspected.kind === 'factory') {
     html = row('Trabalhando agora', String(r.workers)) + row('Cargas prontas', `${r.goods} / ${r.maxGoods}`)
+      + (game.chain ? row('Matéria-prima', `${Math.ceil(r.raw)} / ${BASE.rawCap}${r.raw <= 0 && game.chain > 1 ? ' <b class="bad">parada!</b>' : ''}`) : '')
       + row('Caminhão', r.truck ? r.truck.status : '—');
+  } else if (inspected.kind === 'farm') {
+    html = row('Colheita pronta', `${r.goods} / ${r.maxGoods}`) + row('Caminhão', r.truck.status);
+  } else if (inspected.kind === 'depot') {
+    html = r.trucks.map((/** @type {any} */ t, /** @type {number} */ i) => row(`Caminhão ${i + 1}`, t.status)).join('') + row('Cargas levadas pela frota', String(game.depotGoods));
   } else if (inspected.kind === 'shop') {
     html = row('Estoque na loja', `${r.goods} / ${r.maxGoods}`) + row('Clientes na fila', `${r.queue} / ${r.maxQueue}`)
+      + (orderLeft(r) && game.order ? row('Pedido', `${game.order.got} / ${game.order.need} em ${Math.ceil(game.order.left)} s`) : '')
       + (r.alert > 0 ? row('Situação', `<b class="bad">${r.goods === 0 ? 'sem mercadoria!' : 'fila crescendo!'}</b>`) : '');
   } else if (inspected.kind === 'truck') {
-    html = row('Carga', `${r.cargo} / ${TRUCK_LOAD + techMod('truckLoad')}`) + row('Situação', r.status);
+    html = row('Carga', `${r.cargo} / ${r.role === 'farm' ? FARM_LOAD : TRUCK_LOAD + techMod('truckLoad')}`) + row('Situação', r.status);
   } else if (inspected.kind === 'car') {
     html = row('Motivo', r.purpose === 'WORK' ? 'Trabalho (fábrica)' : 'Compras (comércio)') + row('Situação', r.status)
       + (r.state === 'WORKING' ? row('Fim do turno em', `${Math.ceil(r.wait)} s`) : '');
@@ -508,6 +541,7 @@ export function download(name, text) {
 
 // ---------- evento em andamento ----------
 function updateEventBanner() {
+  updateOrder();
   const ev = game.event;
   const box = $('eventBanner');
   if (!ev || !game.running) { box.classList.add('hidden'); return; }
@@ -518,6 +552,15 @@ function updateEventBanner() {
   $('evName').textContent = def.name;
   $('evDesc').textContent = def.desc;
   $('evFill').style.width = `${Math.max(0, (ev.left / ev.total) * 100)}%`;
+}
+
+function updateOrder() {
+  const o = game.order, box = $('orderChip');
+  box.classList.toggle('hidden', !o || !game.running);
+  if (!o) return;
+  $('orderText').textContent = `📦 Pedido ${o.shop}: ${o.got}/${o.need} caixas · ${Math.ceil(o.left)} s`;
+  $('orderFill').style.width = `${Math.max(0, (o.left / o.total) * 100)}%`;
+  box.classList.toggle('late', o.left < 25);
 }
 
 // ---------- tutorial ----------
@@ -543,6 +586,10 @@ export const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 export function goalLines(g) {
   const out = [];
   if (g.sales) out.push(`🛍️ ${g.sales} vendas`);
+  if (g.planned) out.push(`🗺️ ${g.planned} prédios nascidos na área certa`);
+  if (g.raw) out.push(`🌾 ${g.raw} caixas de matéria-prima nas fábricas`);
+  if (g.fleet) out.push(`🚚 ${g.fleet} cargas levadas pela transportadora`);
+  if (g.orders) out.push(`📦 ${g.orders} ${g.orders === 1 ? 'pedido entregue' : 'pedidos entregues'} no prazo`);
   if (g.goods) out.push(`🚛 ${g.goods} cargas entregues`);
   if (g.pop) out.push(`🏠 População ${g.pop}`);
   if (g.minBusShare) out.push(`🚌 ${g.minBusShare}% das viagens de ônibus`);
@@ -556,14 +603,15 @@ export function goalLines(g) {
 
 /** @param {import('./config.js').Scenario} sc @param {() => void} go */
 export function showBrief(sc, go) {
-  $('briefKind').textContent = WORLD_BY_ID[sc.id]?.tag || (sc.kind === 'fix' ? 'Missão de conserto' : 'Desafio');
-  $('briefTitle').textContent = sc.name.replace(/^🔧\s*/, '');
-  $('briefText').textContent = sc.brief || sc.desc;
-  $('briefGoals').innerHTML = [...goalLines(sc.goal), `★★★ em até ${mmss(timeFor3(sc.id))}`].map((l) => `<li>${l}</li>`).join('');
+  const stage = sc.stages?.[game.stage], n = sc.stages?.length || 0;
+  $('briefKind').textContent = stage ? `Fase longa · etapa ${game.stage + 1} de ${n}` : WORLD_BY_ID[sc.id]?.tag || (sc.kind === 'fix' ? 'Missão de conserto' : 'Desafio');
+  $('briefTitle').textContent = stage && game.stage ? stage.name : sc.name.replace(/^🔧\s*/, '');
+  $('briefText').textContent = stage ? (game.stage ? stage.text : `${sc.brief} ${stage.text}`) : sc.brief || sc.desc;
+  $('briefGoals').innerHTML = [...goalLines(stage ? game.goal : sc.goal), `★★★ ${stage ? 'fase completa ' : ''}em até ${mmss(timeFor3(sc.id))}`].map((l) => `<li>${l}</li>`).join('');
   const inv = Object.entries(game.inventory).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${STOCK_LABEL[/** @type {keyof typeof STOCK_LABEL} */ (k)].toLowerCase()}`);
   $('briefStock').textContent = inv.length ? `Material: ${inv.join(' · ')}` : 'Sem material extra: use o que já está construído.';
   const btn = $('btnBriefGo');
-  btn.textContent = game.time > 0 ? 'Voltar à missão' : 'Começar';
+  btn.textContent = game.time > 0 ? 'Continuar' : 'Começar';
   btn.onclick = () => { modal('briefModal', false); go(); };
   modal('briefModal', true);
 }

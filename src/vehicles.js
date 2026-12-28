@@ -11,6 +11,10 @@ import { grantXp } from './zones.js';
 import { techMod, addRp, BASE } from './tech.js';
 import { SPOTS, DOCKS, SHIFT, SHOPPING, PER_CRATE, parkIn, parkOut, dockIn, dockOut, setAtDock, maneuver, freePlace, pull } from './lots.js';
 import { speedFactor, saleBonus } from './events.js';
+import { orderLeft, takeForOrder } from './orders.js';
+
+/** Caixas de matéria-prima por viagem. */
+export const FARM_LOAD = 4;
 
 const perCrate = () => PER_CRATE / (1 + techMod('dockSpeed'));
 
@@ -30,17 +34,31 @@ export function createCar(home) {
 /** Com o Bitrem pesquisado, os caminhões viram carretas. */
 const hasRig = () => game.tech.includes('bitrem');
 
-/** @param {import('./state.js').Factory} factory */
-export function createTruck(factory) {
+/**
+ * `factory` é a base do caminhão: a fábrica dona dele, a fazenda ou a transportadora.
+ * @param {any} factory @param {'own' | 'farm' | 'depot'} [role] @param {number} [bay] doca na transportadora
+ */
+export function createTruck(factory, role = 'own', bay = 0) {
   const t = {
-    kind: 'truck', factory, rig: hasRig(), tow: 0, wheel: { x: 0, y: 0 }, from: null, x: 0, y: 0, angle: 0, speed: 0,
+    kind: 'truck', factory, role, bay, ready: false, src: /** @type {any} fábrica onde a transportadora carrega */ (null), rig: role === 'own' && hasRig(), tow: 0, wheel: { x: 0, y: 0 }, from: null, x: 0, y: 0, angle: 0, speed: 0,
     state: 'IDLE', cargo: 0, target: null, path: /** @type {Cell[]} */ ([]), i: 0,
     lot: /** @type {any} */ (factory), spot: 0, moves: /** @type {import('./lots.js').Move[]} */ ([]), wait: 0, load: 0,
     stuck: 0, rerouteIn: 0, status: 'No pátio de carga',
   };
-  setAtDock(t, factory, 0);
+  t.spot = homeBay(t);
+  setAtDock(t, factory, t.spot);
   return t;
 }
+/** Doca do caminhão na própria base: a carreta fica na de fora, para as visitas entrarem na outra. @param {any} t */
+const homeBay = (t) => (t.role === 'depot' ? t.bay : t.rig ? 1 : 0);
+/** Doca livre numa fábrica para um caminhão de fora, ou -1. @param {any} f */
+function guestBay(f) {
+  if (f.truck.ready || !yardStill(f, null)) return -1;
+  const bay = homeBay(f.truck) ? 0 : 1;
+  return game.trucks.some((t) => t.lot === f && t.spot === bay) ? -1 : bay;
+}
+/** Ninguém está manobrando neste pátio (e, para a carreta, ninguém mais está nele)? @param {any} b @param {any} me */
+const yardStill = (b, me) => !game.trucks.some((t) => t !== me && t.lot === b && (t.moves.length || me?.rig));
 
 /** @param {import('./state.js').BusLine} line @param {Cell[]} path */
 export function createBus(line, path) {
@@ -250,7 +268,7 @@ export function rerouteAll() {
 /** @param {any} v @returns {Cell} */
 function goalOf(v) {
   if (v.kind === 'car') return v.state === 'TO_TARGET' && v.target ? v.target.entrance : { x: v.home.x, y: v.home.y };
-  return v.state === 'TO_SHOP' && v.target ? v.target.entrance : v.factory.entrance;
+  return v.state === 'TO_SHOP' && v.target ? v.target.entrance : v.state === 'TO_SRC' ? v.src.entrance : v.factory.entrance;
 }
 
 const trip = () => {
@@ -367,55 +385,170 @@ function carInLot(car, dt) {
 }
 
 // ---------- caminhões ----------
-/** Caminhão parado na doca da fábrica: há para onde levar carga? @param {any} truck */
-function dispatchTruck(truck) {
-  const f = truck.factory;
-  if (f.goods < 3 || !game.shops.length) return;
+/** Loja que mais precisa da carga desta fábrica, e quanto levar. @param {any} f */
+function neediest(f) {
   let best = null, bestScore = -Infinity;
   // conta o que outros caminhões já estão levando, para não irem todos à mesma loja
   /** @type {Map<any, number>} */
   const coming = new Map();
   for (const t of game.trucks) if (t.target) coming.set(t.target, (coming.get(t.target) || 0) + (t.state === 'UNLOADING' ? t.cargo : t.load));
   for (const s of game.shops) {
-    const free = s.maxGoods - s.goods - (coming.get(s) || 0);
+    const wanted = orderLeft(s), free = s.maxGoods - s.goods + wanted - (coming.get(s) || 0);
     if (free < 2) continue;
     const path = cachedPath(f.entrance, s.entrance);
     if (!path) continue;
     // prateleira vazia com gente esperando passa na frente
     const urgent = s.queue > 0 && s.goods + (coming.get(s) || 0) === 0 ? 60 : 0;
-    const score = free * 15 + s.queue * 6 + urgent - pathLength(path);
+    const score = free * 15 + s.queue * 6 + urgent + (wanted ? 8 : 0) - pathLength(path);
     if (score > bestScore) { bestScore = score; best = s; }
   }
-  if (!best) return;
-  const load = Math.min(TRUCK_LOAD + techMod('truckLoad'), Math.max(3, best.maxGoods - best.goods - (coming.get(best) || 0)));
-  Object.assign(truck, { state: 'LOADING', target: best, load, wait: perCrate(), stuck: 0, status: `Carregando (${best.id})` });
+  if (!best) return null;
+  return { shop: best, load: Math.min(TRUCK_LOAD + techMod('truckLoad'), Math.max(3, best.maxGoods - best.goods + orderLeft(best) - (coming.get(best) || 0))) };
+}
+
+/** Caminhão parado na doca da fábrica: há para onde levar carga? @param {any} truck */
+function dispatchTruck(truck) {
+  const f = truck.factory;
+  if (f.goods < 3 || !game.shops.length) return;
+  const go = neediest(f);
+  if (go) Object.assign(truck, { state: 'LOADING', target: go.shop, load: go.load, wait: perCrate(), stuck: 0, status: `Carregando (${go.shop.id})` });
+}
+
+/** Caminhão da fazenda: leva para a fábrica com menos matéria-prima. @param {any} truck */
+function dispatchFarm(truck) {
+  const f = truck.factory;
+  if (f.goods < 2) return;
+  let best = null, bestScore = -Infinity, load = 0;
+  for (const g of game.factories) {
+    let free = BASE.rawCap - g.raw;
+    for (const t of game.trucks) if (t.role === 'farm' && t.target === g) free -= t.state === 'UNLOADING' ? t.cargo : t.load;
+    if (free < 2) continue;
+    const path = cachedPath(f.entrance, g.entrance);
+    if (!path) continue;
+    const score = free * 8 - pathLength(path);
+    if (score > bestScore) { bestScore = score; best = g; load = Math.min(FARM_LOAD, Math.floor(free)); }
+  }
+  if (best) Object.assign(truck, { state: 'LOADING', target: best, load, wait: perCrate(), stuck: 0, status: `Carregando (${best.id})` });
+}
+
+/** Transportadora: acha a fábrica com mais carga sobrando e a loja que precisa dela. @param {any} truck @param {{ x: number, y: number }} from @returns {boolean} */
+function findJob(truck, from) {
+  let src = null, go = null, bestScore = -Infinity;
+  for (const f of game.factories) {
+    let spare = f.goods;
+    for (const t of game.trucks) if (t !== truck && t.role === 'depot' && t.src === f && !t.cargo) spare -= t.load;
+    if (f.truck.state === 'LOADING') spare -= f.truck.load - f.truck.cargo; // o que o caminhão da casa já vai levar
+    if (spare < 3) continue;
+    const path = cachedPath(from, f.entrance);
+    if (!path) continue;
+    const n = neediest(f), score = spare * 4 - pathLength(path);
+    if (n && score > bestScore) { bestScore = score; src = f; go = { shop: n.shop, load: Math.min(n.load, spare) }; }
+  }
+  if (!src || !go) return false;
+  Object.assign(truck, { src, target: go.shop, load: go.load, stuck: 0 });
+  return true;
+}
+/** Sai do pátio atual rumo ao próximo ponto. @param {any} truck @param {any} lot @param {string} status */
+const leave = (truck, lot, status) => Object.assign(truck, { state: 'LEAVING', moves: dockOut(lot, truck.spot), ready: false, status });
+
+/** Caminhão da transportadora dentro de um pátio. @param {any} truck @param {number} dt */
+function depotInLot(truck, dt) {
+  const { lot } = truck;
+  switch (truck.state) {
+    case 'IDLE':
+      if (yardStill(lot, truck) && findJob(truck, lot.entrance)) leave(truck, lot, `Buscando carga (${truck.src.id})`);
+      return;
+    case 'DOCKING':
+      if (!maneuver(truck, dt)) return;
+      if (lot === truck.factory) { truckHome(truck); return; }
+      Object.assign(truck, lot === truck.src ? { state: 'LOADING', wait: perCrate(), stuck: 0, status: `Carregando (${lot.id})` } : { state: 'UNLOADING', wait: perCrate(), load: truck.cargo, status: `Descarregando (${lot.id})` });
+      return;
+    case 'LOADING':
+      truck.wait -= dt;
+      if (truck.wait > 0) return;
+      if (truck.cargo < truck.load) {
+        if (lot.goods > 0) { lot.goods--; truck.cargo++; truck.wait = perCrate(); return; }
+        truck.stuck += dt;
+        if (truck.stuck < (truck.cargo ? 3 : 6)) return; // espera a produção só um pouco
+      }
+      if (!yardStill(lot, truck)) return;
+      truck.src = null;
+      if (!truck.cargo) truck.target = null; // outro caminhão levou tudo
+      leave(truck, lot, 'Saindo do pátio');
+      return;
+    case 'UNLOADING':
+      if (!unload(truck, dt)) return;
+      if (!findJob(truck, lot.entrance)) truck.target = truck.src = null;
+      leave(truck, lot, 'Saindo da doca');
+      return;
+    default: { // LEAVING
+      if (!maneuver(truck, dt)) return;
+      truck.lot = null;
+      const { src, target } = truck, goal = src || target || truck.factory;
+      const path = findPath(cellAt(truck.x, truck.y), goal.entrance);
+      if (!path) { truckHome(truck); return; }
+      Object.assign(truck, { state: src ? 'TO_SRC' : target ? 'TO_SHOP' : 'RETURNING', path, i: 0, stuck: 0, status: src ? `Buscando carga (${src.id})` : target ? `Levando ${truck.cargo} cargas (${target.id})` : `Voltando para ${truck.factory.id}` });
+    }
+  }
+}
+
+/** Descarrega caixa por caixa. Devolve true quando acabou. @param {any} truck @param {number} dt */
+function unload(truck, dt) {
+  const s = truck.target;
+  truck.wait -= dt;
+  if (truck.wait > 0) return false;
+  if (truck.cargo > 0) {
+    truck.cargo--; truck.wait = perCrate();
+    if (truck.role === 'farm') { s.raw = Math.min(BASE.rawCap, s.raw + 1); game.rawMoved++; return false; }
+    game.goods++;
+    if (truck.role === 'depot') game.depotGoods++;
+    if (!takeForOrder(s)) s.goods = Math.min(s.maxGoods, s.goods + 1);
+    return false;
+  }
+  trip();
+  addRp(1);
+  emit('cargo', truck.role === 'farm' ? { x: s.x, y: s.y, text: `+${truck.load} 🌾`, color: '#65a30d' } : { x: s.x, y: s.y, text: `+${truck.load} cargas`, color: '#f59e0b' });
+  return true;
 }
 
 /** Desiste da entrega e volta a ficar parado na própria doca. @param {any} truck */
-function truckHome(truck) {
-  const f = truck.factory;
-  f.goods = Math.min(f.maxGoods, f.goods + truck.cargo);
-  Object.assign(truck, { state: 'IDLE', target: null, cargo: 0, lot: f, spot: 0, moves: [], status: 'No pátio de carga' });
-  setAtDock(truck, f, 0);
+export function truckHome(truck) {
+  const f = truck.factory, back = truck.role === 'depot' ? truck.src || game.factories[0] : f;
+  if (back) back.goods = Math.min(back.maxGoods, back.goods + truck.cargo);
+  Object.assign(truck, { state: 'IDLE', target: null, src: null, cargo: 0, load: 0, lot: f, spot: homeBay(truck), moves: [], ready: false, status: 'No pátio de carga' });
+  setAtDock(truck, f, truck.spot);
 }
 
 /** Chegou à rua do comércio ou da fábrica. @param {any} truck */
 function arriveTruck(truck) {
+  const place = truck.state === 'TO_SRC' ? truck.src : truck.state === 'TO_SHOP' ? truck.target : null;
+  if (place && 'workers' in place) { // caminhão de fora entrando numa fábrica
+    const bay = guestBay(place);
+    if (bay < 0) { truck.status = 'Esperando a doca'; truck.speed = 0; return; }
+    Object.assign(truck, { state: 'DOCKING', lot: place, spot: bay, moves: dockIn(place, bay), status: 'Dando ré na doca', stuck: 0 });
+    return;
+  }
   if (truck.state === 'TO_SHOP') {
     // a carreta precisa do pátio inteiro para manobrar
     const s = truck.target, others = game.trucks.filter((t) => t.lot === s);
     const spot = others.length && (truck.rig || others.some((t) => t.rig)) ? -1 : freePlace(game.trucks, s, DOCKS.length);
     if (spot < 0) { truck.status = 'Esperando a doca'; truck.speed = 0; return; }
     Object.assign(truck, { state: 'DOCKING', lot: s, spot, moves: dockIn(s, spot, truck.rig), status: 'Dando ré na doca', stuck: 0 });
-  } else Object.assign(truck, { state: 'DOCKING', target: null, lot: truck.factory, spot: 0, moves: dockIn(truck.factory, 0, truck.rig), status: 'Chegando ao pátio', stuck: 0 });
+  } else {
+    if (!yardStill(truck.factory, truck)) { truck.status = 'Esperando o pátio'; truck.speed = 0; return; }
+    const bay = homeBay(truck);
+    Object.assign(truck, { state: 'DOCKING', target: null, lot: truck.factory, spot: bay, moves: dockIn(truck.factory, bay, truck.rig), status: 'Chegando ao pátio', stuck: 0 });
+  }
 }
 
 /** Caminhão no pátio: carrega, descarrega, manobra. @param {any} truck @param {number} dt */
 function truckInLot(truck, dt) {
+  if (truck.role === 'depot') { depotInLot(truck, dt); return; }
   const f = truck.factory, s = truck.target;
   switch (truck.state) {
     case 'IDLE':
-      if (truck.rig !== hasRig()) { truck.rig = hasRig(); setAtDock(truck, f, 0); }
+      if (truck.role === 'farm') { dispatchFarm(truck); return; }
+      if (truck.rig !== hasRig()) { if (game.trucks.some((t) => t !== truck && t.lot === f)) return; truck.rig = hasRig(); truck.spot = homeBay(truck); setAtDock(truck, f, truck.spot); }
       dispatchTruck(truck);
       return;
     case 'LOADING':
@@ -427,7 +560,8 @@ function truckInLot(truck, dt) {
         truck.stuck += dt;
         if (truck.cargo < 3 || (truck.stuck < 5 && s.goods > 0)) return;
       }
-      Object.assign(truck, { state: 'LEAVING', moves: dockOut(f, 0), status: 'Saindo do pátio' });
+      if (!yardStill(f, truck)) { truck.ready = true; truck.wait = 0; return; } // espera a visita acabar
+      leave(truck, f, 'Saindo do pátio');
       if (random() < 0.35) emit('sound', 'horn');
       return;
     case 'DOCKING':
@@ -436,13 +570,9 @@ function truckInLot(truck, dt) {
       Object.assign(truck, { state: 'UNLOADING', wait: perCrate(), load: truck.cargo, status: `Descarregando (${s.id})` });
       return;
     case 'UNLOADING':
-      truck.wait -= dt;
-      if (truck.wait > 0) return;
-      if (truck.cargo > 0) { truck.cargo--; game.goods++; s.goods = Math.min(s.maxGoods, s.goods + 1); truck.wait = perCrate(); return; }
-      trip();
-      addRp(1);
-      emit('cargo', { x: s.x, y: s.y, text: `+${truck.load} cargas`, color: '#f59e0b' });
-      Object.assign(truck, { state: 'LEAVING', target: null, moves: dockOut(s, truck.spot), status: 'Saindo da doca' });
+      if (!unload(truck, dt)) return;
+      truck.target = null;
+      leave(truck, s, 'Saindo da doca');
       return;
     default: { // LEAVING
       if (!maneuver(truck, dt)) return;

@@ -118,7 +118,7 @@ export function addRp(n) {
 }
 
 // Valores-base que as tecnologias somam.
-export const BASE = { factoryCap: 8, supermarketCap: 6, mallCap: 12, busCap: 6, mallQueue: 10, supermarketQueue: 6 };
+export const BASE = { factoryCap: 8, supermarketCap: 6, mallCap: 12, busCap: 6, mallQueue: 10, supermarketQueue: 6, farmCap: 6, rawCap: 8 };
 
 /** Recalcula as capacidades dos prédios e ônibus já existentes. */
 export function applyTech() {
@@ -140,6 +140,7 @@ export const RP_SHOP = [
   { k: 'light', qty: 2, base: 30, icon: '🚦', name: 'Semáforos' },
   { k: 'bus', qty: 1, base: 50, icon: '🚌', name: 'Linha de ônibus' },
   { k: 'motorway', qty: 1, base: 80, icon: '🛣', name: 'Via expressa' },
+  { k: 'depot', qty: 1, base: 90, icon: '🚚', name: 'Transportadora' },
 ];
 
 /** Preço atual do item. @param {import('./config.js').StockKey} k */

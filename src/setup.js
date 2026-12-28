@@ -1,11 +1,12 @@
 // setup.js — começar uma partida (carreira, criativo ou cenário) e a verba semanal.
 import { COLS, ROWS, START_INVENTORY, SCENARIO_BY_ID, UPGRADE_POOL, SIZE_BY_ID, setMapSize } from './config.js';
-import { game, newGame, setGame, random } from './state.js';
+import { game, newGame, setGame, random, works } from './state.js';
 import { cities, isSC } from './sc.js';
 import { setTerrain } from './grid.js';
 import { layPath, refund, edgeBetween, nodeAt, roadsAroundBuildings } from './roads.js';
-import { addFactory, addHome, addShop, spawnFactory, spawnHome, spawnShop } from './zones.js';
+import { addFactory, addHome, addShop, spawnFactory, spawnHome, spawnShop, spawnFarm } from './zones.js';
 import { cancelPendingStop, addBusLine } from './transit.js';
+import { stageGoal } from './stages.js';
 import { techMod, giveGrant, TECH_BY_ID } from './tech.js';
 
 /** @typedef {{ mode: 'career'|'creative'|'scenarios', map?: string, scenarioId?: string, size?: string, seed?: number, tools?: string[] | null, campaign?: boolean, perm?: string[] }} StartOptions */
@@ -18,6 +19,9 @@ export function applySize(g, sizeId) {
   g.rows = sz.rows;
   setMapSize(sz.cols, sz.rows);
 }
+
+/** @type {import('./config.js').Inventory} */
+const EMPTY = { road: 0, avenue: 0, bridge: 0, roundabout: 0, light: 0, bus: 0, motorway: 0, depot: 0 };
 
 /** @param {StartOptions} opts */
 export function startGame(opts) {
@@ -37,15 +41,18 @@ export function startGame(opts) {
     g.map = sc.map;
     g.seed = sc.seed || 1;
     setTerrain(g, sc.map, g.seed);
-    g.inventory = { ...sc.inventory };
-    g.goal = { ...sc.goal };
+    g.inventory = { ...EMPTY, ...sc.inventory };
+    g.goal = sc.stages ? stageGoal(sc.stages[0]) : { ...sc.goal };
     g.tools = sc.tools || null;
+    g.chain = sc.chain || 0;
+    g.orders = Boolean(sc.orders);
     spawnStart(g);
+    if (g.chain) { const a = spawnFarm(); if (a) a.anim = 1; }
   } else if (sc) {
     g.scenarioId = sc.id;
     g.map = sc.map;
     setTerrain(g, sc.map, sc.seed || 1);
-    g.inventory = { ...sc.inventory };
+    g.inventory = { ...EMPTY, ...sc.inventory };
     g.goal = { ...sc.goal };
     g.tools = sc.tools || null;
     for (const [x, y] of sc.factories) {
@@ -79,6 +86,8 @@ export function startGame(opts) {
     g.inventory = opts.mode === 'creative'
       ? /** @type {any} */ (Object.fromEntries(Object.keys(START_INVENTORY).map((k) => [k, Infinity])))
       : { ...START_INVENTORY };
+    g.orders = true;
+    if (opts.mode === 'creative') g.chain = 1;
     spawnStart(g);
   }
   if (opts.tools !== undefined && opts.tools !== null) g.tools = opts.tools;
@@ -94,7 +103,7 @@ function startInCity(g) {
   const f = near(spawnFactory, [[-6, 1, -2, 5], [-9, 3, -3, 8], [-12, 12, -9, 9]]);
   const s = near((...a) => spawnShop('supermarket', ...a), [[-1, 5, -1, 6], [-9, 6, -3, 9], [-12, 12, -9, 9]]);
   for (const b of [s, s, f]) if (b) spawnHome(b.x, b.y, 5);
-  for (const b of [...g.homes, ...g.factories, ...g.shops]) b.anim = 1;
+  for (const b of [...g.homes, ...works()]) b.anim = 1;
 }
 
 /** Começo da carreira: fábrica, mercado e casas numa área central. @param {import('./state.js').Game} g */
@@ -113,12 +122,14 @@ function spawnStart(g) {
     spawnHome(s.x, s.y, 8);
   }
   if (f) spawnHome(f.x, f.y, 7);
-  for (const b of [...g.homes, ...g.factories, ...g.shops]) b.anim = 1;
+  for (const b of [...g.homes, ...works()]) b.anim = 1;
 }
 
 /** Dois pacotes sorteados para o fim da semana. */
 export function weekPackages() {
-  const pool = [...UPGRADE_POOL];
+  // a transportadora só aparece na verba da carreira e das fases longas
+  const fleet = game.mode === 'career' || Boolean(SCENARIO_BY_ID[game.scenarioId]?.stages);
+  const pool = UPGRADE_POOL.filter((p) => fleet || p.extra !== 'depot');
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];

@@ -1,6 +1,6 @@
 // main.js — liga tudo: tela, entrada, simulação, interface, som e salvamento.
-import { TOOLS } from './config.js';
-import { game, on } from './state.js';
+import { TOOLS, STOCK_LABEL } from './config.js';
+import { game, on, works } from './state.js';
 import { cam, worldToScreen, setViewport, resetCamera, zoomCenter, follow as followCam, panBy } from './camera.js';
 import { render, ui, burst, floatText, updateEffects, thumbnail } from './render.js';
 import { attachInput } from './input.js';
@@ -108,6 +108,26 @@ on('weekend', () => {
     save(false);
   });
 });
+on('order', (o) => {
+  play('week');
+  const s = game.shops.find((q) => q.id === o.shop);
+  if (s) toast(`📦 ${s.type === 'mall' ? 'O shopping' : 'O mercado'} ${s.id} quer ${o.need} caixas em ${Math.round(o.total)} s!`);
+});
+on('orderDone', (o) => { play('levelup'); toast(`📦 Pedido entregue! +${o.rp} pesquisa e +${o.road} asfalto`); updateHud(); });
+on('orderFail', () => toast('📦 O prazo do pedido acabou. Logo vem outro.'));
+on('stage', ({ done }) => {
+  play('levelup');
+  updateInventory();
+  updateHud();
+  save(false);
+  openBrief();
+  const gift = Object.entries(done.reward || {}).map(([k, n]) => `+${n} ${STOCK_LABEL[/** @type {keyof typeof STOCK_LABEL} */ (k)].toLowerCase()}`).join(', ');
+  toast(`✅ Etapa concluída!${gift ? ` ${gift}` : ''}`);
+});
+$('orderChip').addEventListener('click', () => {
+  const s = game.shops.find((q) => q.id === game.order?.shop);
+  if (s) { follow.on = false; cam.cx = s.x; cam.cy = s.y; zoomCenter(Math.max(1, (cam.fit * 1.8) / cam.z)); }
+});
 on('tech', (t) => {
   play('levelup');
   toast(`Pesquisa concluída: ${t.name}!`);
@@ -212,7 +232,7 @@ function openSlot(id) {
 // ---------- partida ----------
 /** Miolo da cidade: média dos prédios. */
 function cityCenter() {
-  const all = [...game.homes, ...game.factories, ...game.shops];
+  const all = [...game.homes, ...works()];
   if (!all.length) return undefined;
   return { x: all.reduce((s, b) => s + b.x, 0) / all.length + 0.5, y: all.reduce((s, b) => s + b.y, 0) / all.length + 0.5 };
 }
@@ -223,8 +243,8 @@ function afterStart() {
   applyTech();
   clearUndo();
   closeInspector();
-  selectTool('road');
   updateInventory();
+  selectTool('road');
   updateSpeed();
   updateHud();
   resize();

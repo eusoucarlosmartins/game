@@ -10,7 +10,7 @@ import { busClick } from '../src/transit.js';
 import { starsFor, timeFor3, recordWin, bestStars, starText } from '../src/stars.js';
 
 describe('cenários', () => {
-  for (const sc of SCENARIOS.filter((x) => x.kind !== 'fix' && !x.hidden)) {
+  for (const sc of SCENARIOS.filter((x) => x.kind !== 'fix' && !x.hidden && !x.stages)) {
     it(`${sc.name}: um jogador simples consegue vencer com o material dado`, () => {
       setRandom(mulberry32(21));
       startGame({ mode: 'scenarios', scenarioId: sc.id });

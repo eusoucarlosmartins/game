@@ -1,8 +1,9 @@
 // roads.js — grafo viário: estradas, pontes, avenidas, mão única, rotatórias,
 // semáforos e vias expressas. Mantém um índice célula → arestas para que achar
 // vizinhos não precise varrer a rede inteira.
+import { truckHome } from './vehicles.js';
 import { cellKey, edgeKey, isInside, isWater, blocksRoad, footprint } from './grid.js';
-import { game, infinite, emit, nextId } from './state.js';
+import { game, infinite, emit, nextId, works } from './state.js';
 
 /** @typedef {import('./state.js').Edge} Edge */
 /** @typedef {import('./config.js').StockKey} StockKey */
@@ -28,7 +29,7 @@ export function refund(k, n = 1) {
 // ---------- desfazer ----------
 // Cada traço/toque do jogador é uma ação: as mudanças na rede vão para um diário
 // e, ao desfazer, voltam na ordem inversa junto com a diferença de estoque.
-/** @typedef {{ t: 'add' | 'del', e: Edge } | { t: 'av', e: Edge, isAvenue: boolean, oneWay: 0 | 1 | -1 } | { t: 'node', n: import('./state.js').RoadNode, type: 'none' | 'roundabout' | 'light' } | { t: 'mwadd' | 'mwdel', m: import('./state.js').Motorway }} Op */
+/** @typedef {{ t: 'add' | 'del', e: Edge } | { t: 'av', e: Edge, isAvenue: boolean, oneWay: 0 | 1 | -1 } | { t: 'node', n: import('./state.js').RoadNode, type: 'none' | 'roundabout' | 'light' } | { t: 'mwadd' | 'mwdel', m: import('./state.js').Motorway } | { t: 'dpadd' | 'dpdel', d: import('./state.js').Depot } | { t: 'zone', z: typeof game.zones }} Op */
 /** @type {Op[] | null} */
 let journal = null;
 /** @type {Record<string, number>} */
@@ -38,7 +39,7 @@ const undoStack = [];
 const UNDO_MAX = 30;
 
 /** @param {Op} op */
-function rec(op) {
+export function rec(op) {
   if (journal) journal.push(op);
 }
 
@@ -91,6 +92,12 @@ export function undo() {
       op.n.type = op.type;
     } else if (op.t === 'mwadd') {
       game.motorways = game.motorways.filter((m) => m !== op.m);
+    } else if (op.t === 'dpadd') {
+      removeDepot(op.d);
+    } else if (op.t === 'dpdel') {
+      game.depots.push(op.d); game.trucks.push(...op.d.trucks);
+    } else if (op.t === 'zone') {
+      game.zones = op.z;
     } else if (op.t === 'mwdel') {
       game.motorways.push(op.m);
     }
@@ -363,7 +370,7 @@ export function roadsAroundBuildings() {
     }
     fixed++;
   };
-  for (const b of [...game.factories, ...game.shops]) around(footprint(b), null);
+  for (const b of works()) around(footprint(b), null);
   for (const h of game.homes) around([{ x: h.x, y: h.y }], h);
   if (fixed) changed();
   return fixed;
@@ -478,6 +485,12 @@ export function buildMotorway(a, b) {
   return true;
 }
 
+/** @param {import('./state.js').Depot} d */
+function removeDepot(d) {
+  game.depots = game.depots.filter((o) => o !== d);
+  game.trucks = game.trucks.filter((t) => t.factory !== d);
+}
+
 /**
  * Demole o que está na célula e devolve o material. Primeiro as melhorias (ponto
  * de ônibus, rotatória/semáforo, via expressa); se não houver nenhuma, as ruas.
@@ -500,6 +513,15 @@ export function eraseAt(x, y) {
       }
     }
     game.busStops = game.busStops.filter((s) => s.lineIds.length > 0 && s !== stop);
+    removed = true;
+  }
+
+  const dep = game.depots.find((d) => Math.abs(d.x - x) <= 1 && d.y === y);
+  if (dep) {
+    for (const t of dep.trucks) if (t.lot !== dep || t.state !== 'IDLE') truckHome(t);
+    removeDepot(dep);
+    rec({ t: 'dpdel', d: dep });
+    refund('depot');
     removed = true;
   }
 
@@ -586,7 +608,7 @@ export function ringOf(x, y) {
   let avenue = false;
   for (const k of game.adj.get(cellKey(x, y)) || []) if (game.edges.get(k)?.isAvenue) avenue = true;
   if (!avenue) return { r: 0.59, lanes: [0.405], island: 1 };
-  const tight = game.homes.some((h) => Math.abs(h.x - x) + Math.abs(h.y - y) === 1) || [...game.factories, ...game.shops].some((b) => Math.abs(b.x - x) <= 2 && Math.abs(b.y - y) <= 1);
+  const tight = game.homes.some((h) => Math.abs(h.x - x) + Math.abs(h.y - y) === 1) || works().some((b) => Math.abs(b.x - x) <= 2 && Math.abs(b.y - y) <= 1);
   return tight ? { r: 0.62, lanes: [0.43], island: 1.1 } : { r: 0.73, lanes: [0.375, 0.57], island: 1.15 };
 }
 
@@ -617,7 +639,7 @@ export function expressHits(a, b) {
   for (let i = 0; i <= n; i++) {
     const x = a.x + ((b.x - a.x) * i) / n, y = a.y + ((b.y - a.y) * i) / n;
     if (game.homes.some((h) => Math.abs(h.x - x) < 0.72 && Math.abs(h.y - y) < 0.72)) return true;
-    if ([...game.factories, ...game.shops].some((q) => Math.abs(q.x - x) < 1.85 && Math.abs(q.y - y) < 0.85)) return true;
+    if (works().some((q) => Math.abs(q.x - x) < 1.85 && Math.abs(q.y - y) < 0.85)) return true;
   }
   return false;
 }
@@ -643,7 +665,7 @@ export function stopSpot(s, posts = []) {
   /** @param {number} x @param {number} y */
   const taken = (x, y) => isWater(Math.floor(x), Math.floor(y)) || !isInside(Math.floor(x), Math.floor(y))
     || game.homes.some((h) => Math.abs(x - h.x - 0.5) < 0.5 && Math.abs(y - h.y - 0.5) < 0.52)
-    || [...game.factories, ...game.shops].some((b) => Math.abs(x - b.x - 0.5) < 1.66 && Math.abs(y - b.y - 0.5) < 0.68);
+    || works().some((b) => Math.abs(x - b.x - 0.5) < 1.66 && Math.abs(y - b.y - 0.5) < 0.68);
   let best = { x: cx, y: cy - 0.46, a: 0, free: -9 }, score = -Infinity;
   for (const k of game.adj.get(cellKey(s.x, s.y)) || []) {
     const e = /** @type {Edge} */ (game.edges.get(k)), o = e.a.x === s.x && e.a.y === s.y ? e.b : e.a, len = Math.hypot(o.x - s.x, o.y - s.y), ux = (o.x - s.x) / len, uy = (o.y - s.y) / len;

@@ -48,16 +48,16 @@ export function home(tier) {
 // Fábrica e comércio: prédio ao fundo, pátio na frente, vagas à esquerda e doca à direita (lots.js).
 const CX = -0.46, BW = 1.96, BD = 0.44, BZ = -0.33, FRONT = BZ + BD / 2;
 /** Pátio de asfalto com vagas, faixa amarela da doca e plataforma. @param {Kit} K @param {number} docks */
-function yard(K, docks) {
+function yard(K, docks, cars = true) {
   K.box(0xbdb9ae, 0, 0.008, 0, 3.08, 0.016, 1.14); K.box(0x59616c, 0, 0.014, 0.02, 2.98, 0.02, 1.09);
   K.box(0xc9c5ba, CX, 0.024, FRONT + 0.02, BW, 0.02, 0.05); // calçada na porta
-  for (let i = 0; i <= SPOTS.length; i++) K.box(WHITE, SPOTS[0].x + 0.14 - i * 0.28, 0.025, 0.11, 0.014, 0.004, 0.4);
+  if (cars) for (let i = 0; i <= SPOTS.length; i++) K.box(WHITE, SPOTS[0].x + 0.14 - i * 0.28, 0.025, 0.11, 0.014, 0.004, 0.4);
   for (let i = 0; i < docks; i++) { const x = DOCKS[i].x; for (const s of [-0.17, 0.17]) K.box(0xf2c230, x + s, 0.025, -0.02, 0.016, 0.004, 0.72); K.box(DARK, x, 0.07, -0.395, 0.26, 0.05, 0.02); }
   K.box(0xa9a59a, 1.04, 0.06, -0.48, 0.86, 0.12, 0.15); // plataforma na altura da carroceria
   for (const x of [0.66, 1.42]) K.bar(GRAY, [x, 0.02, -0.24], [x, 0.42, -0.24], 0.014, 0.014, 5);
 }
 export function factory() {
-  const K = kit(), G = kit(), h = 0.42; yard(K, 1);
+  const K = kit(), G = kit(), h = 0.42; yard(K, 2);
   K.box(0xd9b98a, CX, h / 2, BZ, BW, h, BD); K.box(0xf59e0b, CX, h - 0.04, BZ, BW + 0.02, 0.08, BD + 0.02); K.box(0x9a6a34, CX, 0.05, BZ, BW + 0.02, 0.07, BD + 0.02);
   K.box(0xf59e0b, 1.04, 0.43, -0.38, 0.88, 0.03, 0.34);
   for (let i = 0; i < 5; i++) { // telhado em dente de serra, com vidro no lado de pé
@@ -68,6 +68,31 @@ export function factory() {
   for (const [x, t] of [[-1.3, 0.96], [-1.04, 0.82]]) { K.bar(0xb5583a, [x, 0.3, BZ - 0.12], [x, t, BZ - 0.12], 0.075, 0.055, 10); K.bar(0xf2efe8, [x, t - 0.12, BZ - 0.12], [x, t - 0.05, BZ - 0.12], 0.064, 0.062, 10); }
   K.box(DARK, 0.26, 0.13, FRONT, 0.3, 0.24, 0.02); K.box(DOOR, -0.28, 0.1, FRONT, 0.12, 0.18, 0.02);
   for (let i = 0; i < 4; i++) G.box(WHITE, -1.3 + i * 0.26, 0.24, FRONT, 0.16, 0.1, 0.02);
+  return { body: K.geometry(), glass: G.geometry() };
+}
+/** Fazenda: celeiro vermelho, silo e lavoura na frente. */
+export function farm() {
+  const K = kit(), G = kit(), h = 0.32; yard(K, 1, false);
+  K.box(0x8a5a34, -0.86, 0.03, 0.1, 1.3, 0.03, 0.52);
+  for (let i = 0; i < 6; i++) { K.box(0x6fae3a, -1.44 + i * 0.23, 0.075, 0.1, 0.1, 0.07, 0.48); K.box(0xf2c230, -1.44 + i * 0.23, 0.118, 0.1, 0.06, 0.02, 0.46); }
+  K.box(0xb8382e, -0.1, h / 2, BZ, 1.0, h, BD);
+  const roof = new THREE.Shape(); roof.moveTo(-BD / 2 - 0.05, 0); roof.lineTo(-BD / 4, 0.17); roof.lineTo(0, 0.24); roof.lineTo(BD / 4, 0.17); roof.lineTo(BD / 2 + 0.05, 0); roof.closePath();
+  K.add(new THREE.ExtrudeGeometry(roof, { depth: 1.08, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-0.64, h, BZ), 0x6b4a3a);
+  K.box(WHITE, -0.1, 0.13, FRONT + 0.004, 0.34, 0.26, 0.012); K.box(0xb8382e, -0.1, 0.13, FRONT + 0.012, 0.28, 0.21, 0.01);
+  K.bar(0xd7dde2, [-0.88, 0, BZ], [-0.88, 0.56, BZ], 0.17, 0.17, 16); K.bar(0xaab4bc, [-0.88, 0.56, BZ], [-0.88, 0.68, BZ], 0.18, 0.03, 16);
+  G.box(WHITE, 0.22, 0.2, FRONT, 0.12, 0.1, 0.02);
+  return { body: K.geometry(), glass: G.geometry() };
+}
+/** Transportadora: galpão azul com dois portões de carga. */
+export function depot() {
+  const K = kit(), G = kit(), h = 0.4; yard(K, 2, false);
+  K.box(0xe9eef4, CX, h / 2, BZ, BW, h, BD); K.box(0x2563eb, CX, h - 0.05, BZ, BW + 0.02, 0.1, BD + 0.02); K.box(0x1e3a8a, CX, h + 0.02, BZ, BW + 0.05, 0.04, BD + 0.05);
+  K.box(0x2563eb, 1.04, 0.43, -0.38, 0.88, 0.03, 0.34);
+  for (const x of [-1.05, -0.4]) { K.box(0x9aa6b4, x, 0.13, FRONT + 0.006, 0.42, 0.25, 0.014); for (let i = 0; i < 4; i++) K.box(0x7b8794, x, 0.05 + i * 0.055, FRONT + 0.016, 0.42, 0.008, 0.006); }
+  G.box(WHITE, 0.24, 0.15, FRONT, 0.36, 0.16, 0.02);
+  K.box(0xffc53d, CX, h + 0.13, BZ + 0.12, 0.42, 0.12, 0.05); K.box(0x2563eb, CX + 0.27, h + 0.11, BZ + 0.12, 0.1, 0.09, 0.05); // caminhãozinho no letreiro
+  for (const x of [-0.12, 0.12, 0.27]) K.ball(DARK, CX + x, h + 0.06, BZ + 0.12, 0.03);
+  K.box(0xe5383b, -1.3, 0.09, 0.14, 0.09, 0.14, 0.09); K.box(DARK, -1.3, 0.17, 0.14, 0.1, 0.02, 0.1); // bomba de combustível
   return { body: K.geometry(), glass: G.geometry() };
 }
 
@@ -101,9 +126,10 @@ export function car() {
   return K.geometry().scale(1.06, 1, 0.83);
 }
 /** Caminhão de carroceria aberta: as caixas em cima são a carga de verdade. */
-export function truck() {
+/** @param {number} [cab] cor da cabine */
+export function truck(cab = 0xea580c) {
   const K = kit();
-  K.box(0xea580c, 0.24, 0.13, 0, 0.17, 0.18, 0.22); K.box(0x18222e, 0.322, 0.165, 0, 0.012, 0.075, 0.18); K.box(0x3a4048, -0.04, 0.05, 0, 0.62, 0.03, 0.16);
+  K.box(cab, 0.24, 0.13, 0, 0.17, 0.18, 0.22); K.box(0x18222e, 0.322, 0.165, 0, 0.012, 0.075, 0.18); K.box(0x3a4048, -0.04, 0.05, 0, 0.62, 0.03, 0.16);
   K.box(0xb9854e, -0.1, 0.085, 0, 0.46, 0.035, 0.235); for (const z of [-0.114, 0.114]) K.box(0xf4f6f8, -0.1, 0.125, z, 0.46, 0.05, 0.012); K.box(0xf4f6f8, 0.13, 0.16, 0, 0.012, 0.13, 0.235);
   for (const x of [-0.24, -0.13, 0.22]) for (const z of [-0.1, 0.1]) wheel(K, x, z, 0.045);
   for (const z of [-0.08, 0.08]) K.box(0xfff4c8, 0.327, 0.085, z, 0.006, 0.025, 0.04);

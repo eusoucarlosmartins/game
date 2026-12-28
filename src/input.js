@@ -12,7 +12,9 @@ import { ui } from './render.js';
 import { isInside, isWater } from './grid.js';
 import { emit } from './state.js';
 import { incidentEdge, repairIncident } from './events.js';
-import { segDist } from './roads.js';
+import { segDist, rec } from './roads.js';
+import { buildDepot } from './zones.js';
+import { paintZone } from './zoning.js';
 
 /** @typedef {{ x: number, y: number }} Pt */
 
@@ -23,7 +25,7 @@ import { segDist } from './roads.js';
 export function attachInput(canvas, h) {
   /** @type {Map<number, Pt>} */
   const pts = new Map();
-  /** @type {'none'|'pending'|'build'|'avenue'|'erase'|'pan'|'gesture'} */
+  /** @type {'none'|'pending'|'build'|'avenue'|'erase'|'zone'|'pan'|'gesture'} */
   let mode = 'none';
   let start = { x: 0, y: 0 };
   /** @type {Pt | null} */
@@ -60,8 +62,15 @@ export function attachInput(canvas, h) {
       case 'bridge': mode = 'build'; last = c; break;
       case 'avenue': mode = 'avenue'; last = c; avenueAt(start, null); break;
       case 'erase': mode = 'erase'; eraseAt(c.x, c.y); last = c; break;
+      case 'zone': mode = 'zone'; ui.zoneFrom = c; break;
       default: mode = 'pan';
     }
+  }
+
+  /** Pinta um retângulo de zona (dá para desfazer). @param {Pt} a @param {Pt} b */
+  function zone(a, b) {
+    const before = new Map(game.zones);
+    if (paintZone(a, b, ui.zoneBrush)) { rec({ t: 'zone', z: before }); emit('sound', 'click'); }
   }
 
   /** @param {Pt} p @param {Pt | null} dir */
@@ -121,6 +130,8 @@ export function attachInput(canvas, h) {
     if (button === 2) { eraseAt(c.x, c.y); return; }
     switch (ui.tool) {
       case 'erase': eraseAt(c.x, c.y); return;
+      case 'zone': zone({ x: c.x - 1, y: c.y - 1 }, { x: c.x + 1, y: c.y + 1 }); return;
+      case 'depot': if (!h.inspect(w.x, w.y)) buildDepot(c.x, c.y); return;
       case 'roundabout':
       case 'light':
         if (!placeJunction(c.x, c.y, ui.tool)) h.inspect(w.x, w.y);
@@ -168,6 +179,7 @@ export function attachInput(canvas, h) {
       else if (ui.tool === 'pan') mode = 'pan';
     } else if (pts.size === 2) {
       mode = 'gesture';
+      ui.zoneFrom = null;
       const t = two();
       pinch = t.d;
       mid = t.m;
@@ -210,6 +222,8 @@ export function attachInput(canvas, h) {
       return;
     }
     if (mode === 'pending' && e.type === 'pointerup') tap(p);
+    if (mode === 'zone' && ui.zoneFrom && e.type === 'pointerup') zone(ui.zoneFrom, cellOf(p));
+    ui.zoneFrom = null;
     h.end();
     mode = 'none';
     last = null;
@@ -233,7 +247,7 @@ export function attachInput(canvas, h) {
     const gesture = (ev) => {
       ev.preventDefault();
       const g = /** @type {any} */ (ev);
-      if (ev.type === 'gesturestart') { gesturing = true; mode = 'gesture'; lastScale = 1; return; }
+      if (ev.type === 'gesturestart') { gesturing = true; mode = 'gesture'; ui.zoneFrom = null; lastScale = 1; return; }
       if (ev.type === 'gestureend') { gesturing = false; return; }
       const p = local(g);
       if (g.scale > 0) zoomAt(p.x, p.y, g.scale / lastScale);

@@ -2,9 +2,10 @@
 // fábricas (operários → cargas) e comércios (cargas + clientes → vendas).
 import { SHIFT } from './lots.js';
 import { COLS, ROWS, RESIDENTIAL_TIERS, ZONE_PALETTE } from './config.js';
-import { game, emit, nextId, random } from './state.js';
-import { isInside, isOccupied, isWater } from './grid.js';
-import { hasRoadAt } from './roads.js';
+import { game, emit, nextId, random, works } from './state.js';
+import { isInside, isOccupied, isWater, cellKey, underExpress } from './grid.js';
+import { inZone, zonedForOther, zonedSpot } from './zoning.js';
+import { hasRoadAt, hasStock, useStock, rec } from './roads.js';
 import { createCar, createTruck } from './vehicles.js';
 import { techMod, addRp, BASE } from './tech.js';
 
@@ -15,12 +16,55 @@ import { techMod, addRp, BASE } from './tech.js';
 /** @param {number} x @param {number} y */
 export function addFactory(x, y, anim = 1) {
   /** @type {Factory} */
-  const f = { id: nextId('IND'), x, y, entrance: { x, y: y + 1 }, workers: 1, crew: [SHIFT], goods: 1, maxGoods: BASE.factoryCap + techMod('factoryCap'), progress: 0, anim, truck: null, bornAt: game.time };
+  const f = { id: nextId('IND'), x, y, entrance: { x, y: y + 1 }, workers: 1, crew: [SHIFT], goods: 1, maxGoods: BASE.factoryCap + techMod('factoryCap'), progress: 0, anim, truck: null, bornAt: game.time, raw: 4 };
   f.truck = createTruck(f);
   game.trucks.push(f.truck);
   game.factories.push(f);
   return f;
 }
+
+/** Fazenda: produz matéria-prima sozinha e tem o próprio caminhão. @param {number} x @param {number} y */
+export function addFarm(x, y, anim = 1) {
+  /** @type {import('./state.js').Farm} */
+  const f = { id: nextId('FAZ'), x, y, entrance: { x, y: y + 1 }, goods: 2, maxGoods: BASE.farmCap, progress: 0, anim, truck: null, bornAt: game.time };
+  f.truck = createTruck(f, 'farm');
+  game.trucks.push(f.truck);
+  game.farms.push(f);
+  return f;
+}
+
+/** Transportadora: dois caminhões que servem qualquer fábrica. @param {number} x @param {number} y */
+export function addDepot(x, y, anim = 1) {
+  /** @type {import('./state.js').Depot} */
+  const d = { id: nextId('FROTA'), x, y, entrance: { x, y: y + 1 }, anim, trucks: [], bornAt: game.time };
+  for (const bay of [0, 1]) { const t = createTruck(d, 'depot', bay); d.trucks.push(t); game.trucks.push(t); }
+  game.depots.push(d);
+  return d;
+}
+
+/** Cabe um prédio com pátio aqui, sem encostar em outro nem cair em rua ou água? @param {number} x @param {number} y */
+export function fitsYard(x, y) {
+  for (const [cx, cy] of [[x - 1, y], [x, y], [x + 1, y], [x, y + 1]]) if (!isInside(cx, cy) || isWater(cx, cy) || game.homes.some((h) => h.x === cx && h.y === cy)) return false;
+  for (const cx of [x - 1, x, x + 1]) if (game.adj.get(cellKey(cx, y))?.size || underExpress(cx + 0.5, y + 0.5, 0.95)) return false;
+  return !works().some((b) => Math.abs(b.x - x) < 4 && Math.abs(b.y - y) < 2) && !works().some((b) => b.x === x && b.y === y + 2);
+}
+/** O jogador abre uma transportadora com o centro nesta célula. @param {number} x @param {number} y */
+export function buildDepot(x, y) {
+  if (!hasStock('depot')) { emit('toast', 'Sem transportadora no estoque: ganhe na verba da semana ou compre com pesquisa.'); return false; }
+  if (!fitsYard(x, y)) { emit('toast', 'Aqui não cabe: são 3 quadrados de largura, sem rua, água nem prédio por perto.'); emit('sound', 'alert'); return false; }
+  useStock('depot');
+  const d = addDepot(x, y, 0);
+  rec({ t: 'dpadd', d });
+  emit('fx', { x, y, color: '#2563eb', n: 14 });
+  emit('sound', 'spawn');
+  emit('toast', 'Transportadora aberta: ligue a entrada à rede!');
+  return true;
+}
+
+/** O terreno inteiro está na área certa e livre? @param {'I' | 'C'} kind */
+const yardIn = (kind) => (/** @type {number} */ x, /** @type {number} */ y) => inZone(x - 1, y, kind) && inZone(x + 1, y, kind) && fitsYard(x, y);
+/** @param {number} x @param {number} y */
+const lotIn = (x, y) => !isOccupied(x, y) && !hasRoadAt(x, y) && !game.homes.some((r) => Math.hypot(r.x - x, r.y - y) < 1.9);
 
 /** @param {'supermarket'|'mall'} type @param {number} x @param {number} y */
 export function addShop(type, x, y, anim = 1) {
@@ -58,10 +102,12 @@ function clearArea(x, y) {
 
 /** @param {number} [minX] @param {number} [maxX] @param {number} [minY] @param {number} [maxY] */
 export function spawnFactory(minX = 3, maxX = COLS - 4, minY = 3, maxY = ROWS - 3) {
+  const z = zonedSpot('I', yardIn('I'));
+  if (z) return born(addFactory(z.x, z.y, 0), ZONE_PALETTE.industrial.main);
   for (let i = 0; i < 90; i++) {
     const x = Math.floor(minX + random() * (maxX - minX));
     const y = Math.floor(minY + random() * (maxY - minY));
-    if (!clearArea(x, y)) continue;
+    if (zonedForOther(x, y, 'I') || !clearArea(x, y)) continue;
     const f = addFactory(x, y, 0);
     emit('fx', { x, y, color: ZONE_PALETTE.industrial.main, n: 12 });
     emit('sound', 'spawn');
@@ -71,12 +117,38 @@ export function spawnFactory(minX = 3, maxX = COLS - 4, minY = 3, maxY = ROWS - 
   return null;
 }
 
+/** Prédio que nasceu na área planejada. @template {Home | Factory | Shop} B @param {B} b @param {string} color @returns {B} */
+function born(b, color) {
+  game.planned++;
+  emit('fx', { x: b.x, y: b.y, color, n: 12 });
+  emit('sound', 'spawn');
+  emit('spawned', b);
+  return b;
+}
+
+/** Fazenda perto de uma fábrica que ainda não tem a sua (nas áreas livres). */
+export function spawnFarm() {
+  const f = game.factories[game.farms.length % Math.max(1, game.factories.length)];
+  for (let i = 0; i < 140; i++) {
+    const near = f && i < 90, x = Math.floor(near ? f.x + (random() * 2 - 1) * 11 : 3 + random() * (COLS - 7)), y = Math.floor(near ? f.y + (random() * 2 - 1) * 9 : 3 + random() * (ROWS - 6));
+    if (game.zones.has(cellKey(x, y)) || !clearArea(x, y)) continue;
+    const a = addFarm(x, y, 0);
+    emit('fx', { x, y, color: '#84cc16', n: 12 });
+    emit('sound', 'spawn');
+    emit('spawned', a);
+    return a;
+  }
+  return null;
+}
+
 /** @param {'supermarket'|'mall'} type @param {number} [minX] @param {number} [maxX] @param {number} [minY] @param {number} [maxY] */
 export function spawnShop(type, minX = 3, maxX = COLS - 4, minY = 3, maxY = ROWS - 3) {
+  const z = zonedSpot('C', yardIn('C'));
+  if (z) return born(addShop(type, z.x, z.y, 0), ZONE_PALETTE[type].main);
   for (let i = 0; i < 90; i++) {
     const x = Math.floor(minX + random() * (maxX - minX));
     const y = Math.floor(minY + random() * (maxY - minY));
-    if (!clearArea(x, y)) continue;
+    if (zonedForOther(x, y, 'C') || !clearArea(x, y)) continue;
     const s = addShop(type, x, y, 0);
     emit('fx', { x, y, color: ZONE_PALETTE[type].main, n: 12 });
     emit('sound', 'spawn');
@@ -88,6 +160,8 @@ export function spawnShop(type, minX = 3, maxX = COLS - 4, minY = 3, maxY = ROWS
 
 /** @param {number | null} [nearX] @param {number | null} [nearY] @param {number} [radius] */
 export function spawnHome(nearX = null, nearY = null, radius = 8) {
+  const z = zonedSpot('R', lotIn);
+  if (z) return born(addHome(z.x, z.y, 0), ZONE_PALETTE.residential.light);
   for (let i = 0; i < 100; i++) {
     let x, y;
     if (nearX !== null && nearY !== null && i < 60) {
@@ -97,7 +171,7 @@ export function spawnHome(nearX = null, nearY = null, radius = 8) {
       x = Math.floor(2 + random() * (COLS - 4));
       y = Math.floor(3 + random() * (ROWS - 6));
     }
-    if (!isInside(x, y) || isOccupied(x, y) || hasRoadAt(x, y) || isWater(x, y)) continue;
+    if (!isInside(x, y) || isOccupied(x, y) || hasRoadAt(x, y) || isWater(x, y) || zonedForOther(x, y, 'R')) continue;
     if (game.homes.some((r) => Math.hypot(r.x - x, r.y - y) < 2.1)) continue;
     const h = addHome(x, y, 0);
     emit('fx', { x, y, color: ZONE_PALETTE.residential.light, n: 9 });
@@ -134,10 +208,10 @@ export const nextXp = (tier) => Math.ceil(RESIDENTIAL_TIERS[tier - 1].nextXp * (
 
 export const population = () => Math.floor(game.homes.reduce((s, h) => s + RESIDENTIAL_TIERS[h.tier - 1].pop, 0) * (1 + techMod('popBonus')));
 
-/** Célula onde o prédio se liga à rua. @param {Home | Factory | Shop} b */
+/** Célula onde o prédio se liga à rua. @param {Home | Factory | Shop | import('./state.js').Farm | import('./state.js').Depot} b */
 export const accessCell = (b) => ('entrance' in b ? b.entrance : { x: b.x, y: b.y });
 
-/** O prédio está ligado a alguma estrada? @param {Home | Factory | Shop} b */
+/** O prédio está ligado a alguma estrada? @param {Home | Factory | Shop | import('./state.js').Farm | import('./state.js').Depot} b */
 export function isConnected(b) {
   const c = accessCell(b);
   return hasRoadAt(c.x, c.y);

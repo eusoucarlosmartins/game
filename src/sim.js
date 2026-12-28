@@ -2,17 +2,23 @@
 // comércio, crescimento urbano, semanas, derrota e metas de cenário.
 import { WEEK_DURATION, COLS, ROWS, SCENARIO_BY_ID } from './config.js';
 import { game, emit, random } from './state.js';
-import { spawnFactory, spawnHome, spawnShop, population, isConnected } from './zones.js';
+import { spawnFactory, spawnHome, spawnShop, spawnFarm, population, isConnected } from './zones.js';
 import { updateVehicles } from './vehicles.js';
 import { SPOTS, WORK_RATE } from './lots.js';
 import { cities } from './sc.js';
 import { techMod } from './tech.js';
+import { updateOrders } from './orders.js';
+import { stagesOf, stageGoal, giveReward } from './stages.js';
 import { checkMilestones } from './milestones.js';
 import { checkEndgame } from './endgame.js';
 import { updateEvents, onStrike, shopperFactor, calmShoppers } from './events.js';
 
 /** Velocidade com que a loja lotada caminha para o colapso (~30 s até estourar). */
 export const ALERT_RATE = 0.033;
+/** Segundos para a fazenda colher uma caixa. */
+export const FARM_TIME = 3.2;
+/** Semana em que as fazendas aparecem na carreira. */
+const FARM_WEEK = 4;
 
 /** Fração das viagens feitas de ônibus (0–100). */
 export function busShare() {
@@ -53,15 +59,26 @@ function updateCity(dt) {
 
   for (const f of game.factories) {
     if (f.anim < 1) f.anim = Math.min(1, f.anim + dt * 3);
-    if (f.workers > 0 && f.goods < f.maxGoods && !onStrike(f)) {
-      f.progress += dt * Math.min(SPOTS.length, f.workers) * WORK_RATE * (1 + techMod('factoryRate'));
+    const fed = game.chain > 0 && f.raw > 0;
+    if (f.workers > 0 && f.goods < f.maxGoods && !onStrike(f) && (fed || game.chain < 2)) {
+      // com matéria-prima da fazenda a produção anda mais depressa; cada unidade rende 2 cargas
+      f.progress += dt * Math.min(SPOTS.length, f.workers) * WORK_RATE * (1 + techMod('factoryRate') + (fed ? 0.5 : 0));
       if (f.progress >= 1) {
         f.progress = 0;
+        if (fed) f.raw = Math.max(0, f.raw - 0.5);
         f.goods++;
         emit('fx', { x: f.x, y: f.y, color: '#fbbf24', n: 5 });
       }
     }
   }
+
+  for (const f of game.farms) {
+    if (f.anim < 1) f.anim = Math.min(1, f.anim + dt * 3);
+    if (f.goods >= f.maxGoods) continue;
+    f.progress += dt / FARM_TIME;
+    if (f.progress >= 1) { f.progress = 0; f.goods++; }
+  }
+  for (const d of game.depots) if (d.anim < 1) d.anim = Math.min(1, d.anim + dt * 3);
 
   for (const s of game.shops) {
     if (s.anim < 1) s.anim = Math.min(1, s.anim + dt * 3);
@@ -91,6 +108,7 @@ function updateCity(dt) {
   for (const h of game.homes) if (h.anim < 1) h.anim = Math.min(1, h.anim + dt * 3);
 
   updateEvents(dt);
+  updateOrders(dt);
   game.milestoneTimer += dt;
   if (game.milestoneTimer >= 1) {
     game.milestoneTimer = 0;
@@ -131,6 +149,8 @@ function grow(dt) {
   const work = [...game.factories, ...game.shops];
   // mapa maior comporta mais indústria e comércio (o médio, 34×22, é a base)
   const area = (COLS * ROWS) / (34 * 22);
+  if (game.mode === 'career' && !game.chain && game.week >= FARM_WEEK) game.chain = 1;
+  if (game.chain && game.farms.length < (game.chain > 1 ? game.factories.length : Math.floor(game.factories.length / 2)) && spawnFarm()) return;
   if (game.homes.length < work.length * 2.5) {
     const ref = work[Math.floor(random() * work.length)];
     spawnHome(ref ? ref.x : null, ref ? ref.y : null, 9);
@@ -162,11 +182,16 @@ export function goalStatus() {
   if (g.pop) parts.push(`População ${pop}/${g.pop}`);
   if (g.goods) parts.push(`Cargas ${game.goods}/${g.goods}`);
   if (g.sales) parts.push(`Vendas ${game.sales}/${g.sales}`);
+  if (g.planned) parts.push(`Prédios na área certa ${game.planned}/${g.planned}`);
+  if (g.raw) parts.push(`Matéria-prima ${game.rawMoved}/${g.raw}`);
+  if (g.fleet) parts.push(`Cargas da frota ${game.depotGoods}/${g.fleet}`);
+  if (g.orders) parts.push(`Pedidos ${game.ordersDone}/${g.orders}`);
   if (g.minBusShare) parts.push(`Ônibus ${bus}%/${g.minBusShare}%`);
   if (g.maxCongestion < 100) parts.push(`Trânsito ${game.congestion}% (máx ${g.maxCongestion}%)`);
   if (g.survive) parts.push(`Aguente até ${clock(g.survive)} (${clock(game.time)})`);
   if (g.timeLimit) parts.push(`Prazo ${clock(Math.max(0, g.timeLimit - game.time))}`);
   const met = game.goods >= g.goods && game.sales >= g.sales && pop >= g.pop && game.congestion < g.maxCongestion
+    && game.planned >= (g.planned || 0) && game.rawMoved >= (g.raw || 0) && game.depotGoods >= (g.fleet || 0) && game.ordersDone >= (g.orders || 0)
     && bus >= g.minBusShare && game.time >= (g.survive || 0);
   if (g.hold) parts.push(`Segure ${Math.floor(game.goalHeld)}/${g.hold}s`);
   return { done: met && game.goalHeld >= (g.hold || 0), met, text: parts.join(' • ') };
@@ -179,6 +204,16 @@ function checkGoal(dt) {
   const st = goalStatus();
   game.goalHeld = st.met ? game.goalHeld + dt : 0;
   if (goalStatus().done) {
+    const list = stagesOf(game.scenarioId);
+    if (game.stage < list.length - 1) { // fase longa: entrega o material e segue para a próxima etapa
+      const done = list[game.stage++], next = list[game.stage];
+      giveReward(done.reward);
+      game.goal = stageGoal(next);
+      game.goalHeld = 0;
+      if (next.chain) game.chain = next.chain;
+      emit('stage', { done, next });
+      return;
+    }
     game.running = false;
     game.over = true;
     emit('victory');

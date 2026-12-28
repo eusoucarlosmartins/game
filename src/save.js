@@ -3,7 +3,7 @@
 import { game, newGame, setGame } from './state.js';
 import { setTerrain } from './grid.js';
 import { insertEdge, nodeAt, roadsAroundBuildings } from './roads.js';
-import { addFactory, addHome, addShop } from './zones.js';
+import { addFactory, addHome, addShop, addFarm, addDepot } from './zones.js';
 import { createBus } from './vehicles.js';
 import { findPath } from './pathfind.js';
 import { applySize } from './setup.js';
@@ -33,7 +33,11 @@ export function serialize() {
     stops: g.busStops.map((s) => [s.id, s.x, s.y]),
     lines: g.busLines.map((l) => [l.id, l.color, l.stopA.id, l.stopB.id]),
     homes: g.homes.map((h) => [h.id, h.x, h.y, h.tier, h.xp]),
-    factories: g.factories.map((f) => [f.id, f.x, f.y, f.workers, f.goods + (f.truck ? f.truck.cargo : 0), f.progress]),
+    factories: g.factories.map((f) => [f.id, f.x, f.y, f.workers, f.goods + (f.truck ? f.truck.cargo : 0) + g.trucks.reduce((n, t) => n + (t.role === 'depot' && t.cargo && (t.src || g.factories[0]) === f ? t.cargo : 0), 0), f.progress, f.raw]),
+    farms: g.farms.map((f) => [f.id, f.x, f.y, f.goods + f.truck.cargo, f.progress]),
+    depots: g.depots.map((d) => [d.id, d.x, d.y]),
+    zones: [...g.zones].map(([k, z]) => `${k},${z}`).join(' '),
+    chain: g.chain, planned: g.planned, rawMoved: g.rawMoved, depotGoods: g.depotGoods, orders: g.orders, order: g.order, orderTimer: g.orderTimer, ordersDone: g.ordersDone, stage: g.stage,
     shops: g.shops.map((s) => [s.id, s.type, s.x, s.y, s.goods, s.queue, s.alert]),
   };
 }
@@ -49,7 +53,12 @@ export function deserialize(d) {
     goods: d.goods, sales: d.sales, busTrips: d.busTrips, carTrips: d.carTrips || 0, goal: d.goal || null, tools: d.tools || null, campaign: Boolean(d.campaign), endgameDone: Boolean(d.endgameDone), goalHeld: d.goalHeld || 0, scriptIdx: d.scriptIdx || 0,
     tech: d.tech || [], rp: d.rp || 0, milestones: d.milestones || [], rpBuys: d.rpBuys || {}, event: d.event || null, eventTimer: d.eventTimer ?? 200, eventCount: d.eventCount ?? 0,
   });
+  // cidades salvas antes dos pedidos e da transportadora: ganham os dois
+  const old = d.zones === undefined, free = d.mode !== 'scenarios';
+  Object.assign(g, { chain: d.chain || 0, planned: d.planned || 0, rawMoved: d.rawMoved || 0, depotGoods: d.depotGoods || 0, orders: old ? free : Boolean(d.orders), order: d.order || null, orderTimer: d.orderTimer ?? 100, ordersDone: d.ordersDone || 0, stage: d.stage || 0 });
+  for (const z of String(d.zones || '').split(' ')) { const [x, y, k] = z.split(','); if (k === 'R' || k === 'I' || k === 'C') g.zones.set(`${Number(x)},${Number(y)}`, k); }
   g.inventory = /** @type {any} */ (Object.fromEntries(Object.entries(d.inventory).map(([k, n]) => [k, unnum(n)])));
+  if (g.inventory.depot === undefined) g.inventory.depot = !old || !free ? 0 : d.mode === 'creative' ? Infinity : 1;
   g.seed = d.seed || 1;
   applySize(g, d.size || 'medium');
   setTerrain(g, g.map, g.seed);
@@ -59,11 +68,13 @@ export function deserialize(d) {
   for (const [x, y, type, phase] of d.nodes) Object.assign(nodeAt(x, y), { type, phase });
   g.motorways = d.motorways.map((/** @type {number[]} */ m, /** @type {number} */ i) => ({ id: `VX-s${i}`, a: { x: m[0], y: m[1] }, b: { x: m[2], y: m[3] }, heat: 0 }));
   for (const [id, x, y, tier, xp] of d.homes) Object.assign(addHome(x, y, 1, tier), { id, xp });
-  for (const [id, x, y, workers, goods, progress] of d.factories) {
+  for (const [id, x, y, workers, goods, progress, raw] of d.factories) {
     // os carros voltam para casa ao carregar; quem estava no turno termina a metade que faltava
     const n = Math.min(SPOTS.length, workers);
-    Object.assign(addFactory(x, y), { id, workers: n, crew: Array(n).fill(SHIFT / 2), goods, progress });
+    Object.assign(addFactory(x, y), { id, workers: n, crew: Array(n).fill(SHIFT / 2), goods, progress, raw: raw ?? 4 });
   }
+  for (const [id, x, y, goods, progress] of d.farms || []) Object.assign(addFarm(x, y), { id, goods, progress });
+  for (const [id, x, y] of d.depots || []) Object.assign(addDepot(x, y), { id });
   for (const [id, type, x, y, goods, queue, alert] of d.shops) Object.assign(addShop(type, x, y), { id, goods, queue, alert });
   roadsAroundBuildings(); // cidade salva antes da regra: a rua sai de dentro dos prédios
   /** @type {Map<string, any>} */

@@ -11,7 +11,9 @@ import { START_INVENTORY } from './config.js';
  * @typedef {{ id: string, x: number, y: number, lineIds: string[] }} BusStop
  * @typedef {{ id: string, color: string, stopA: BusStop, stopB: BusStop }} BusLine
  * @typedef {{ id: string, x: number, y: number, tier: number, xp: number, anim: number, cars: any[], bornAt: number }} Home
- * @typedef {{ id: string, x: number, y: number, entrance: Cell, workers: number, crew: number[], goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number }} Factory
+ * @typedef {{ id: string, x: number, y: number, entrance: Cell, workers: number, crew: number[], goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number, raw: number }} Factory
+ * @typedef {{ id: string, x: number, y: number, entrance: Cell, goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number }} Farm
+ * @typedef {{ id: string, x: number, y: number, entrance: Cell, anim: number, trucks: any[], bornAt: number }} Depot
  * @typedef {{ id: string, type: 'supermarket' | 'mall', x: number, y: number, entrance: Cell, goods: number, maxGoods: number, queue: number, maxQueue: number, shopperTimer: number, alert: number, anim: number, bornAt: number }} Shop
  */
 
@@ -50,6 +52,21 @@ export function newGame() {
     factories: [],
     /** @type {Shop[]} */
     shops: [],
+    /** @type {Farm[]} matéria-prima para as fábricas */
+    farms: [],
+    /** @type {Depot[]} transportadoras construídas pelo jogador */
+    depots: [],
+    /** @type {Map<string, import('./zoning.js').ZoneKind>} plano da cidade: célula → área */
+    zones: new Map(),
+    chain: /** @type {0 | 1 | 2} matéria-prima: não existe, acelera a fábrica, ou é obrigatória */ (0),
+    planned: 0, // prédios que nasceram na área certa
+    rawMoved: 0, // matéria-prima entregue às fábricas
+    depotGoods: 0, // cargas levadas pelas transportadoras
+    orders: false, // há pedidos nesta partida?
+    order: /** @type {import('./orders.js').Order | null} */ (null),
+    orderTimer: 150,
+    ordersDone: 0,
+    stage: 0, // etapa da fase longa
     /** @type {any[]} */
     cars: [],
     /** @type {any[]} */
@@ -100,6 +117,9 @@ export function newGame() {
 export let game = newGame();
 /** @param {Game} g */
 export function setGame(g) { game = g; }
+
+/** Todos os prédios com pátio e entrada. @returns {(Factory | Shop | Farm | Depot)[]} */
+export const works = () => [...game.factories, ...game.shops, ...game.farms, ...game.depots];
 
 export const infinite = () => game.mode === 'creative';
 

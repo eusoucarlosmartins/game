@@ -6,6 +6,9 @@ import { cam, worldToScreen } from './camera.js';
 import { pendingStop } from './transit.js';
 import { tutorialTargets } from './tutorial.js';
 import { ui } from './render.js';
+import { BASE } from './tech.js';
+import { fitsYard } from './zones.js';
+import { ZONE_KINDS } from './zoning.js';
 
 /** @param {CanvasRenderingContext2D} c @param {[number, number][]} pts @param {boolean} [close] */
 function path(c, pts, close = false) {
@@ -25,6 +28,29 @@ function bar(c, x, y, up, w, k, color) {
   c.fillStyle = color; c.beginPath(); c.roundRect(s.x - W / 2, s.y - H / 2, Math.max(H, W * Math.min(1, k)), H, H / 2); c.fill();
 }
 
+/** Áreas pintadas e o retângulo do arrasto: só com a ferramenta Zonear na mão. @param {CanvasRenderingContext2D} c */
+export function drawZones(c) {
+  if (ui.tool !== 'zone') return;
+  for (const z of ZONE_KINDS) {
+    c.beginPath();
+    for (const [k, v] of game.zones) {
+      if (v !== z.id) continue;
+      const [x, y] = k.split(',').map(Number);
+      for (const [i, [px, py]] of [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]].entries()) { const s = worldToScreen(px, py); if (i) c.lineTo(s.x, s.y); else c.moveTo(s.x, s.y); }
+      c.closePath();
+    }
+    c.fillStyle = z.color; c.globalAlpha = 0.42; c.fill(); c.globalAlpha = 0.5; c.strokeStyle = z.color; c.lineWidth = 1; c.stroke();
+  }
+  c.globalAlpha = 1;
+  const a = ui.zoneFrom, b = ui.hover;
+  if (!a || !b) return;
+  const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y), x1 = Math.max(a.x, b.x) + 1, y1 = Math.max(a.y, b.y) + 1, col = ZONE_KINDS.find((z) => z.id === ui.zoneBrush)?.color || '#ef4444';
+  path(c, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], true);
+  c.fillStyle = col; c.globalAlpha = 0.4; c.fill(); c.globalAlpha = 1; c.strokeStyle = '#ffffff'; c.lineWidth = 2.5; c.stroke();
+}
+/** Onde a transportadora vai ficar. @param {{ x: number, y: number }} hv @returns {[number, number][]} */
+const lotAt = (hv) => [[hv.x - 1, hv.y], [hv.x + 2, hv.y], [hv.x + 2, hv.y + 1], [hv.x - 1, hv.y + 1]];
+
 /** Nomes das cidades no mapa de Santa Catarina: de longe, todos; de perto, só as marcas discretas. @param {CanvasRenderingContext2D} c */
 export function drawCityNames(c) {
   if (!isSC(game.map)) return;
@@ -43,6 +69,7 @@ export function drawCityNames(c) {
 export function drawAbove(c, particles) {
   const z = cam.z;
   drawCityNames(c);
+  drawZones(c);
   c.lineCap = 'round'; c.lineJoin = 'round';
   // linhas de ônibus
   for (const line of game.busLines) {
@@ -71,8 +98,8 @@ export function drawAbove(c, particles) {
   // célula sob o dedo ou o mouse
   const hv = ui.hover;
   if (hv && game.running && ui.tool !== 'pan') {
-    const erase = ui.tool === 'erase', a = 0.06, e = 0.94;
-    path(c, [[hv.x + a, hv.y + a], [hv.x + e, hv.y + a], [hv.x + e, hv.y + e], [hv.x + a, hv.y + e]], true);
+    const erase = ui.tool === 'erase' || (ui.tool === 'depot' && !fitsYard(hv.x, hv.y)), a = 0.06, e = 0.94;
+    path(c, ui.tool === 'depot' ? lotAt(hv) : [[hv.x + a, hv.y + a], [hv.x + e, hv.y + a], [hv.x + e, hv.y + e], [hv.x + a, hv.y + e]], true);
     c.fillStyle = erase ? 'rgba(239,68,68,0.25)' : 'rgba(96,165,250,0.28)'; c.fill();
     c.strokeStyle = erase ? '#ef4444' : '#ffffff'; c.lineWidth = Math.max(1.5, z * 0.05); c.stroke();
     const from = ui.tool === 'motorway' ? ui.motorwayStart : ui.tool === 'bus' ? pendingStop : null;
@@ -83,6 +110,7 @@ export function drawAbove(c, particles) {
   }
   // produção e estoque
   for (const f of game.factories) if (f.progress > 0 && f.anim > 0.9) bar(c, f.x + 0.04, f.y + 0.2, 0.78, 1.2, f.progress, '#ffffff');
+  if (game.chain) for (const f of game.factories) if (f.anim > 0.9) bar(c, f.x + 0.04, f.y + 0.2, 1, 1.2, f.raw / BASE.rawCap, '#84cc16');
   for (const s of game.shops) {
     if (s.anim < 0.9) continue;
     const k = s.goods / s.maxGoods; bar(c, s.x + 0.04, s.y + 0.2, 0.78, 1.3, k, k > 0.25 ? '#facc15' : '#ef4444');

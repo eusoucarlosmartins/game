@@ -1,4 +1,5 @@
 // config.js — números e tabelas do jogo (nada aqui muda durante a partida).
+import { LONG_SCENARIOS } from './long-phases.js';
 import { WORLD_SCENARIOS } from './world-cities.js';
 
 
@@ -46,8 +47,8 @@ export const DAYS_PT = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'];
 export const BUS_REACH = 4.5;
 
 /**
- * @typedef {'road'|'avenue'|'bridge'|'roundabout'|'light'|'bus'|'motorway'} StockKey
- * @typedef {StockKey | 'erase' | 'pan'} ToolId
+ * @typedef {'road'|'avenue'|'bridge'|'roundabout'|'light'|'bus'|'motorway'|'depot'} StockKey
+ * @typedef {StockKey | 'zone' | 'erase' | 'pan'} ToolId
  * @typedef {{ id: ToolId, name: string, key: string, stock?: StockKey, hint: string, touchHint?: string }} ToolDef
  */
 /** @type {ToolDef[]} */
@@ -59,6 +60,8 @@ export const TOOLS = [
   { id: 'light', name: 'Semáforo', key: '5', stock: 'light', hint: 'Toque num cruzamento para instalar semáforo (toque de novo alterna a fase)' },
   { id: 'bus', name: 'Ônibus', key: '6', stock: 'bus', hint: 'Toque no Ponto A (bairro) e depois no Ponto B (fábrica/comércio) — ambos sobre estrada' },
   { id: 'motorway', name: 'Expressa', key: '7', stock: 'motorway', hint: 'Toque no início e no fim da Via Expressa elevada' },
+  { id: 'depot', name: 'Frota', key: 'f', stock: 'depot', hint: 'Toque num terreno livre para abrir uma transportadora: 2 caminhões que levam carga das fábricas para as lojas' },
+  { id: 'zone', name: 'Zonear', key: 'g', hint: 'Escolha a área e arraste no mapa: os prédios novos nascem no lugar que você planejou' },
   { id: 'erase', name: 'Demolir', key: '8', hint: 'Toque ou arraste sobre vias e melhorias para demolir e recuperar o material' },
   { id: 'pan', name: 'Mover', key: '9', hint: 'Arraste para mover o mapa • pinça com dois dedos para zoom' },
 ];
@@ -66,11 +69,11 @@ export const TOOL_BY_ID = Object.fromEntries(TOOLS.map((t) => [t.id, t]));
 
 /** @typedef {Record<StockKey, number>} Inventory */
 /** @type {Inventory} */
-export const START_INVENTORY = { road: 40, avenue: 6, bridge: 2, roundabout: 1, light: 2, bus: 2, motorway: 1 };
+export const START_INVENTORY = { road: 40, avenue: 6, bridge: 2, roundabout: 1, light: 2, bus: 2, motorway: 1, depot: 1 };
 
 export const STOCK_LABEL = {
   road: 'Asfaltos', avenue: 'Avenidas', bridge: 'Ponte', roundabout: 'Rotatória',
-  light: 'Semáforos', bus: 'Linha de Ônibus', motorway: 'Via Expressa',
+  light: 'Semáforos', bus: 'Linha de Ônibus', motorway: 'Via Expressa', depot: 'Transportadora',
 };
 
 /** Pacotes do fim de semana: sempre asfalto + um extra. */
@@ -81,6 +84,7 @@ export const UPGRADE_POOL = [
   { road: 20, extra: 'roundabout', qty: 1 },
   { road: 18, extra: 'light', qty: 2 },
   { road: 16, extra: 'motorway', qty: 1 },
+  { road: 14, extra: 'depot', qty: 1 }, // só onde há transportadora (setup.js)
 ];
 
 export const MAPS = [
@@ -93,7 +97,7 @@ export const MAPS = [
 
 export const MODES = [
   { id: 'world', name: 'Mundo', desc: 'Conquiste Santa Catarina cidade por cidade e abra a árvore permanente.' },
-  { id: 'campaign', name: 'Campanha', desc: '15 fases em 3 atos, liberando ferramentas aos poucos. O jeito de zerar!' },
+  { id: 'campaign', name: 'Campanha', desc: '20 fases em 4 atos, do primeiro asfalto às fases longas em etapas. O jeito de zerar!' },
   { id: 'career', name: 'Carreira', desc: 'Ritmo calmo, verba toda semana. Não deixe o comércio colapsar!' },
   { id: 'creative', name: 'Criativo', desc: 'Estoque infinito (∞) para projetar sem pressa nem derrota.' },
   { id: 'scenarios', name: 'Cenários', desc: 'Puzzles logísticos com metas específicas.' },
@@ -104,13 +108,14 @@ export const MODES = [
  * @typedef {{
  *   id: string, name: string, desc: string, map: string, par: number,
  *   goal: { goods: number, sales: number, pop: number, maxCongestion: number, minBusShare: number,
- *     hold?: number, survive?: number, timeLimit?: number, collapse?: boolean, demand?: number },
+ *     orders?: number, raw?: number, fleet?: number, planned?: number, hold?: number, survive?: number, timeLimit?: number, collapse?: boolean, demand?: number },
  *   kind?: 'build' | 'fix', brief?: string, size?: string, seed?: number, hidden?: boolean,
  *   tools?: string[], grow?: boolean, events?: boolean, weekly?: boolean, startLike?: 'career',
  *   avenues?: [number, number, number, number, (0 | 1 | -1)?][], lights?: [number, number][], roundabouts?: [number, number][],
  *   busLines?: [number, number, number, number][], motorways?: [number, number, number, number][],
  *   script?: { at: number, event: string, duration?: number, edge?: [number, number, number, number] }[],
- *   inventory: Inventory,
+ *   chain?: 1 | 2, orders?: boolean, stages?: { name: string, text: string, goal: Partial<Scenario['goal']>, reward?: Partial<Inventory>, chain?: 1 | 2 }[],
+ *   inventory: Partial<Inventory>,
  *   factories: [number, number][], supermarkets: [number, number][], malls: [number, number][],
  *   homes: [number, number, number?][], paths: [number, number][][],
  *   factoryStock?: number, mallQueue?: number,
@@ -227,6 +232,8 @@ export const SCENARIOS = [
     ],
     script: [{ at: 80, event: 'ponte', duration: 900, edge: [15, 9, 16, 9] }],
   },
+  // ---- fases longas (campanha, ato IV) ----
+  ...LONG_SCENARIOS,
   // ---- fases só da campanha ----
   {
     id: 'c_first', hidden: true, name: 'Primeira Rua', map: 'plain', size: 'small', par: 150,
@@ -291,7 +298,7 @@ export const VEHICLE = {
 };
 export const TRUCK_LOAD = 6;
 
-// ---------- campanha: 3 atos, 15 fases ----------
+// ---------- campanha: 4 atos, 20 fases ----------
 /** @type {{ id: string, name: string, desc: string, phases: { id: string, tools?: string[] }[] }[]} */
 export const CAMPAIGN = [
   {
@@ -323,6 +330,10 @@ export const CAMPAIGN = [
       { id: 'c_storm' },
       { id: 'c_final' },
     ],
+  },
+  {
+    id: 'IV', name: 'Ato IV · Região', desc: 'Fases longas, em etapas: zoneamento, frota, fazendas e pedidos.',
+    phases: LONG_SCENARIOS.map((s) => ({ id: s.id })),
   },
 ];
 /** Fases em ordem, com o ato de cada uma. */

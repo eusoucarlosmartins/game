@@ -5,10 +5,11 @@ import { highland, isSC } from './sc.js';
 import { roadHalf, ringOf, stopSpot, clearOfRoads } from './roads.js';
 import { RIG } from './lots.js';
 import { COLS, ROWS, ZONE_PALETTE } from './config.js';
-import { game, mulberry32 } from './state.js';
+import { game, mulberry32, works } from './state.js';
 import { cellKey, isWater } from './grid.js';
 import { cam, view, worldToScreen } from './camera.js';
-import { drawAbove, drawCityNames } from './over.js';
+import { drawAbove, drawCityNames, drawZones } from './over.js';
+import { orderLeft } from './orders.js';
 import { isConnected } from './zones.js';
 import { pendingStop } from './transit.js';
 import { eventOn, onStrike, incidentEdge } from './events.js';
@@ -22,6 +23,8 @@ export const ui = {
   /** @type {{x:number,y:number} | null} */ hover: null,
   tool: 'road',
   /** @type {{x:number,y:number} | null} */ motorwayStart: null,
+  zoneBrush: /** @type {import('./zoning.js').ZoneKind | null} */ ('R'),
+  /** @type {{x:number,y:number} | null} início do retângulo de zona */ zoneFrom: null,
   /** @type {any} */ selected: null,
 };
 
@@ -182,7 +185,7 @@ export function plantTrees() {
 export function occupiedCells() {
   const s = new Set(game.adj.keys());
   for (const h of game.homes) s.add(cellKey(h.x, h.y));
-  for (const b of [...game.factories, ...game.shops]) {
+  for (const b of works()) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s.add(cellKey(b.x + dx, b.y + dy));
   }
   for (const m of game.motorways) { // nada de árvore debaixo da via expressa
@@ -365,6 +368,29 @@ function drawFactories(c) {
       c.fillRect(x + 0.12, y + 0.08, w - 0.24, 0.08);
       c.fillStyle = '#ffffff';
       c.fillRect(x + 0.12, y + 0.08, (w - 0.24) * f.progress, 0.08);
+    }
+    c.restore();
+  }
+}
+
+/** Fazendas e transportadoras na imagem clássica. @param {Ctx} c */
+function drawFarmsAndDepots(c) {
+  for (const b of [...game.farms, ...game.depots]) {
+    const farm = 'goods' in b;
+    c.save();
+    c.translate(b.x + 0.5, b.y + 0.5); c.scale(b.anim, b.anim); c.translate(-(b.x + 0.5), -(b.y + 0.5));
+    driveway(c, b, farm ? '#4d7c0f' : '#1e3a8a');
+    const w = 1.8, h = 1.1, x = b.x + 0.5 - w / 2, y = b.y + 0.5 - h / 2 - 0.08;
+    block(c, x, y, w, h, 0.14, farm ? '#84cc16' : '#3b82f6', farm ? '#4d7c0f' : '#1e3a8a');
+    if (farm) {
+      for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#a16207' : '#facc15'; c.fillRect(x + 0.1, y + 0.14 + i * 0.2, 0.75, 0.12); }
+      c.fillStyle = '#b91c1c'; rr(c, x + 1, y + 0.16, 0.66, 0.6, 0.08); c.fill();
+      c.fillStyle = '#ffffff'; c.fillRect(x + 1.25, y + 0.5, 0.16, 0.26);
+      for (let i = 0; i < Math.min(6, 'goods' in b ? b.goods : 0); i++) { c.fillStyle = '#fef3c7'; c.fillRect(x + 0.98 + i * 0.12, y + 0.88, 0.09, 0.1); }
+    } else {
+      c.fillStyle = '#e2e8f0';
+      for (const o of [0.16, 0.98]) { rr(c, x + o, y + 0.3, 0.66, 0.62, 0.06); c.fill(); }
+      c.fillStyle = '#ffc53d'; c.fillRect(x + 0.5, y + 0.1, 0.8, 0.12);
     }
     c.restore();
   }
@@ -572,7 +598,7 @@ function drawVehicles(c) {
     c.strokeStyle = '#d97706';
     c.lineWidth = 0.03;
     c.stroke();
-    c.fillStyle = '#ea580c';
+    c.fillStyle = tr.role === 'farm' ? '#4d7c0f' : tr.role === 'depot' ? '#2563eb' : '#ea580c';
     rr(c, w * 0.2, -h * 0.44, w * 0.28, h * 0.88, 0.06); c.fill();
     c.fillStyle = 'rgba(15,23,42,0.5)';
     c.fillRect(w * 0.36, -h * 0.32, w * 0.07, h * 0.64);
@@ -607,7 +633,7 @@ function drawCursor(c) {
   c.strokeStyle = erase ? '#ef4444' : '#2563eb';
   c.fillStyle = erase ? 'rgba(239,68,68,0.12)' : 'rgba(37,99,235,0.1)';
   c.lineWidth = 0.05;
-  rr(c, hv.x + 0.06, hv.y + 0.06, 0.88, 0.88, 0.18);
+  if (ui.tool === 'depot') rr(c, hv.x - 0.94, hv.y + 0.06, 2.88, 0.88, 0.18); else rr(c, hv.x + 0.06, hv.y + 0.06, 0.88, 0.88, 0.18);
   c.fill();
   c.stroke();
   const from = ui.tool === 'motorway' ? ui.motorwayStart : ui.tool === 'bus' ? pendingStop : null;
@@ -625,7 +651,7 @@ function drawOverlay(c) {
   const t = theme();
   const blink = Math.floor(performance.now() / 500) % 2 === 0;
   const px = Math.max(16, Math.min(26, cam.z * 0.6));
-  for (const b of [...game.homes, ...game.factories, ...game.shops]) {
+  for (const b of [...game.homes, ...works()]) {
     if (isConnected(b) || game.time - b.bornAt < 4 || !blink) continue;
     const s = view.tilt ? worldToScreen(b.x + 0.5, b.y + 0.4, 'entrance' in b ? 1.3 : 1.05) : worldToScreen(b.x + 0.5, b.y - ('entrance' in b ? 0.55 : 0.15));
     c.fillStyle = '#ef4444';
@@ -656,12 +682,23 @@ function drawOverlay(c) {
     c.fillText(icon, s.x, s.y + 1);
   };
   for (const f of game.factories) if (onStrike(f)) badge(f.x + 0.5, f.y - 0.6, '✊', '#ef4444');
+  if (game.chain > 1 && blink) for (const f of game.factories) if (f.raw <= 0 && f.goods < f.maxGoods) badge(f.x + 0.5, f.y - 0.6, '🌾', '#f59e0b');
   const wetEdge = [...game.edges.values()].find((e) => e.flooded);
   if (wetEdge && blink) badge((wetEdge.a.x + wetEdge.b.x) / 2 + 0.5, (wetEdge.a.y + wetEdge.b.y) / 2 + 0.1, '🌊', '#0ea5e9');
   const inc = incidentEdge();
   if (inc && blink) badge((inc.a.x + inc.b.x) / 2 + 0.5, (inc.a.y + inc.b.y) / 2 + 0.1, inc.blocked === 'ponte' ? '🚧' : '💥', '#ef4444');
 
-  if (!view.tilt) { drawCityNames(c); c.textAlign = 'center'; c.textBaseline = 'middle'; }
+  for (const s of game.shops) { // pedido em andamento, em cima da loja
+    const left = orderLeft(s), o = game.order;
+    if (!left || !o) continue;
+    const p = worldToScreen(s.x + 0.5, s.y - 0.1, 1.15), text = `📦 ${o.got}/${o.need} · ${Math.ceil(o.left)}s`;
+    c.font = '700 13px Inter, system-ui, sans-serif';
+    const w = c.measureText(text).width + 16, y = p.y - 20;
+    c.fillStyle = t.panel; c.strokeStyle = o.left < 25 ? '#ef4444' : '#f59e0b'; c.lineWidth = 2;
+    rr(c, p.x - w / 2, y - 12, w, 24, 12); c.fill(); c.stroke();
+    c.fillStyle = ui.dark ? '#f8fafc' : '#0f172a'; c.fillText(text, p.x, y + 1);
+  }
+  if (!view.tilt) { drawZones(c); drawCityNames(c); c.textAlign = 'center'; c.textBaseline = 'middle'; }
   c.font = `700 ${Math.round(Math.max(11, Math.min(16, cam.z * 0.4)))}px Inter, system-ui, sans-serif`;
   for (const ft of texts) {
     const s = worldToScreen(ft.x, ft.y, 0.7);
@@ -742,6 +779,7 @@ export function render(c) {
   drawTransit(c);
   drawHomes(c);
   drawFactories(c);
+  drawFarmsAndDepots(c);
   drawShops(c);
   drawVehicles(c);
 
@@ -842,6 +880,10 @@ export function thumbnail() {
   }
   g.fillStyle = ZONE_PALETTE.industrial.main;
   for (const f of game.factories) g.fillRect(f.x - 0.4, f.y - 0.1, 1.8, 1.2);
+  g.fillStyle = '#84cc16';
+  for (const f of game.farms) g.fillRect(f.x - 0.4, f.y - 0.1, 1.8, 1.2);
+  g.fillStyle = '#3b82f6';
+  for (const d of game.depots) g.fillRect(d.x - 0.4, d.y - 0.1, 1.8, 1.2);
   for (const s of game.shops) {
     g.fillStyle = ZONE_PALETTE[s.type].main;
     g.fillRect(s.x - 0.4, s.y - 0.1, 1.8, 1.2);
