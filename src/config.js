@@ -194,7 +194,7 @@ export const SCENARIOS = [
     desc: 'Cinco casas no nordeste nunca foram ligadas à cidade. Meta: população 380 em 7 minutos.',
     brief: 'Um loteamento inteiro ficou sem rua. Com pouco asfalto, ligue as casas esquecidas à cidade para elas crescerem.',
     goal: { goods: 0, sales: 0, pop: 380, maxCongestion: 100, minBusShare: 0, timeLimit: 420 },
-    inventory: { road: 26, avenue: 2, bridge: 0, roundabout: 0, light: 0, bus: 0, motorway: 0 },
+    inventory: { road: 30, avenue: 2, bridge: 0, roundabout: 0, light: 0, bus: 0, motorway: 0 },
     factories: [[6, 14]], supermarkets: [[14, 17]], malls: [],
     homes: [[4, 8, 4], [8, 8, 4], [11, 12, 4], [4, 18, 4], [24, 4], [27, 6], [30, 4], [25, 9], [29, 9]],
     paths: [[[6, 15], [14, 15], [14, 18]], [[4, 8], [4, 15], [6, 15]], [[8, 8], [8, 15]], [[11, 12], [11, 15]], [[4, 18], [4, 15]]],

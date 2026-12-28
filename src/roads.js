@@ -1,7 +1,7 @@
 // roads.js — grafo viário: estradas, pontes, avenidas, mão única, rotatórias,
 // semáforos e vias expressas. Mantém um índice célula → arestas para que achar
 // vizinhos não precise varrer a rede inteira.
-import { cellKey, edgeKey, isInside, isWater, blocksRoad } from './grid.js';
+import { cellKey, edgeKey, isInside, isWater, blocksRoad, footprint } from './grid.js';
 import { game, infinite, emit, nextId } from './state.js';
 
 /** @typedef {import('./state.js').Edge} Edge */
@@ -201,6 +201,11 @@ export function neighbors(x, y, respectOneWay = true) {
   return out;
 }
 
+/** @param {number} x @param {number} y */
+export const homeAt = (x, y) => game.homes.some((h) => h.x === x && h.y === y);
+/** Quantas ruas chegam na célula. @param {number} x @param {number} y */
+export const ways = (x, y) => (game.adj.get(cellKey(x, y)) || { size: 0 }).size;
+
 /**
  * @param {number} x1 @param {number} y1 @param {number} x2 @param {number} y2
  * @returns {{ ok: boolean, isBridge?: boolean, reason?: string }}
@@ -211,6 +216,9 @@ export function canBuildEdge(x1, y1, x2, y2) {
   if (dx > 1 || dy > 1 || (dx === 0 && dy === 0)) return { ok: false, reason: 'longe' };
   if (game.edges.has(edgeKey(x1, y1, x2, y2))) return { ok: false, reason: 'existe' };
   if (blocksRoad(x1, y1) || blocksRoad(x2, y2)) return { ok: false, reason: 'predio' };
+  // a rua termina na casa: cada uma tem uma entrada só, e ninguém passa por dentro dela
+  const h1 = homeAt(x1, y1), h2 = homeAt(x2, y2);
+  if ((h1 && h2) || (h1 && ways(x1, y1)) || (h2 && ways(x2, y2))) return { ok: false, reason: 'casa' };
   // diagonal não corta a quina de um prédio
   if (dx && dy && (blocksRoad(x1, y2) || blocksRoad(x2, y1))) return { ok: false, reason: 'predio' };
   const isBridge = isWater(x1, y1) || isWater(x2, y2);
@@ -278,6 +286,87 @@ export function stepCells(from, to) {
     cells.push({ x, y });
   }
   return cells;
+}
+
+/**
+ * Menor caminho por fora de prédios e casas; aproveita rua que já existe e evita água.
+ * @param {{x:number,y:number}} from @param {{x:number,y:number}} to @param {boolean} [bridges] pode passar por água
+ * @returns {{x:number,y:number}[] | null} células depois de `from`, até `to`
+ */
+export function detour(from, to, bridges = false) {
+  const x0 = Math.min(from.x, to.x) - 6, x1 = Math.max(from.x, to.x) + 6, y0 = Math.min(from.y, to.y) - 6, y1 = Math.max(from.y, to.y) + 6;
+  const dist = new Map([[cellKey(from.x, from.y), 0]]), prev = new Map(), open = [{ ...from, d: 0 }];
+  while (open.length) {
+    let m = 0;
+    for (let i = 1; i < open.length; i++) if (open[i].d < open[m].d) m = i;
+    const c = open.splice(m, 1)[0];
+    if (c.x === to.x && c.y === to.y) {
+      const out = [];
+      for (let q = c; q && (q.x !== from.x || q.y !== from.y); q = prev.get(cellKey(q.x, q.y))) out.unshift({ x: q.x, y: q.y });
+      return out;
+    }
+    if (c.d > (dist.get(cellKey(c.x, c.y)) ?? Infinity)) continue;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = c.x + dx, y = c.y + dy, end = x === to.x && y === to.y;
+      if ((!dx && !dy) || x < x0 || x > x1 || y < y0 || y > y1 || !isInside(x, y) || blocksRoad(x, y) || (!end && homeAt(x, y))) continue;
+      if (dx && dy && [[c.x, y], [x, c.y]].some(([qx, qy]) => blocksRoad(qx, qy) || homeAt(qx, qy))) continue;
+      const wet = isWater(x, y);
+      if (wet && !bridges) continue;
+      const has = game.edges.has(edgeKey(c.x, c.y, x, y));
+      if (!has && end && homeAt(x, y) && ways(x, y)) continue;
+      const d = c.d + (dx && dy ? 1.42 : 1) * (has ? 0.3 : 1) + (wet && !has ? 6 : 0), k = cellKey(x, y);
+      if (d < (dist.get(k) ?? Infinity)) { dist.set(k, d); prev.set(k, c); open.push({ x, y, d }); }
+    }
+  }
+  return null;
+}
+
+/** Por dentro de um prédio, ou cortando a quina dele? @param {Edge} e @param {{x:number,y:number}[]} cells */
+const crosses = (e, cells) => cells.some((c) => (c.x === e.a.x && c.y === e.a.y) || (c.x === e.b.x && c.y === e.b.y)
+  || (e.a.x !== e.b.x && e.a.y !== e.b.y && ((c.x === e.a.x && c.y === e.b.y) || (c.x === e.b.x && c.y === e.a.y))));
+
+/**
+ * Refaz por fora toda rua que atravessa um prédio ou uma casa (traçado das fases e cidades
+ * salvas antes desta regra). Não cobra nada; se não houver por onde contornar, deixa como está.
+ * @returns {number} quantos trechos foram refeitos
+ */
+export function roadsAroundBuildings() {
+  let fixed = 0;
+  /** @param {{x:number,y:number}[]} cells @param {{x:number,y:number} | null} home */
+  const around = (cells, home) => {
+    const old = [...game.edges.values()].filter((e) => (home ? (e.a.x === home.x && e.a.y === home.y) || (e.b.x === home.x && e.b.y === home.y) : crosses(e, cells)));
+    if (home ? old.length < 2 : !old.length) return;
+    const ends = [], seen = new Set(), added = /** @type {string[]} */ ([]);
+    for (const e of old) for (const p of [e.a, e.b]) { const k = cellKey(p.x, p.y); if (!seen.has(k) && !cells.some((c) => c.x === p.x && c.y === p.y)) { seen.add(k); ends.push(p); } }
+    ends.sort((p, q) => Number(homeAt(p.x, p.y)) - Number(homeAt(q.x, q.y))); // começa por uma rua, não por uma casa
+    for (const e of old) deleteEdge(edgeKey(e.a.x, e.a.y, e.b.x, e.b.y));
+    const isAvenue = old.some((e) => e.isAvenue);
+    /** @param {{x:number,y:number}} a @param {{x:number,y:number}} b */
+    const lay = (a, b) => {
+      const k = edgeKey(a.x, a.y, b.x, b.y);
+      if (game.edges.has(k)) return;
+      insertEdge({ a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, isBridge: isWater(a.x, a.y) || isWater(b.x, b.y), isAvenue, oneWay: 0, heat: 0, paid: null });
+      added.push(k);
+    };
+    let ok = true;
+    for (const p of ends.slice(1)) {
+      const way = detour(ends[0], p, true);
+      if (!way) { ok = false; break; }
+      let q = ends[0];
+      for (const c of way) { lay(q, c); q = c; }
+    }
+    if (ok && home && ends.length) lay(ends[0], home);
+    if (!ok) { for (const k of added) deleteEdge(k); for (const e of old) insertEdge(e); return; }
+    for (const c of cells) { // semáforo ou rotatória que ficou sem cruzamento volta para o estoque
+      const n = game.nodes.get(cellKey(c.x, c.y));
+      if (n && n.type !== 'none') { game.inventory[n.type] = (game.inventory[n.type] || 0) + 1; n.type = 'none'; }
+    }
+    fixed++;
+  };
+  for (const b of [...game.factories, ...game.shops]) around(footprint(b), null);
+  for (const h of game.homes) around([{ x: h.x, y: h.y }], h);
+  if (fixed) changed();
+  return fixed;
 }
 
 /** Estrada ao longo de pontos (cenários), sem cobrar. @param {[number, number][]} points */

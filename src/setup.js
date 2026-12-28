@@ -3,7 +3,7 @@ import { COLS, ROWS, START_INVENTORY, SCENARIO_BY_ID, UPGRADE_POOL, SIZE_BY_ID, 
 import { game, newGame, setGame, random } from './state.js';
 import { cities, isSC } from './sc.js';
 import { setTerrain } from './grid.js';
-import { layPath, refund, edgeBetween, nodeAt } from './roads.js';
+import { layPath, refund, edgeBetween, nodeAt, roadsAroundBuildings } from './roads.js';
 import { addFactory, addHome, addShop, spawnFactory, spawnHome, spawnShop } from './zones.js';
 import { cancelPendingStop, addBusLine } from './transit.js';
 import { techMod, giveGrant, TECH_BY_ID } from './tech.js';
@@ -62,6 +62,7 @@ export function startGame(opts) {
       if (xp) h.xp = xp;
     }
     for (const p of sc.paths) layPath(/** @type {[number, number][]} */ (p));
+    roadsAroundBuildings();
     // cidade já construída (missões de consertar)
     for (const [x1, y1, x2, y2, ow] of sc.avenues || []) {
       const e = edgeBetween(x1, y1, x2, y2);

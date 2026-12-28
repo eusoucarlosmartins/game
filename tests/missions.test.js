@@ -31,9 +31,7 @@ const SOLUTIONS = {
     }
   },
   fix_isolated: () => {
-    road([[24, 4], [27, 6], [30, 4]]);
-    road([[27, 6], [25, 9], [29, 9]]);
-    connect({ x: 25, y: 9 }, { x: 14, y: 15 });
+    for (const [x, y] of [[25, 9], [27, 6], [24, 4], [29, 9], [30, 4]]) connect({ x, y }, { x: 14, y: 15 });
   },
   fix_bus: () => {
     eraseAt(16, 11);

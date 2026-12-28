@@ -4,9 +4,9 @@
 // o mapa. Dois dedos = mover + pinça. Mouse: botão direito demole, botão do meio
 // ou espaço + arrastar move, roda dá zoom.
 import { game } from './state.js';
-import { cellAt } from './grid.js';
+import { cellAt, blocksRoad } from './grid.js';
 import { screenToWorld, zoomAt, panBy } from './camera.js';
-import { buildEdge, edgeBetween, eraseAt, nearestEdge, placeJunction, setOneWay, stepCells, upgradeAvenue, widenRoundabout, buildMotorway, hasStock } from './roads.js';
+import { buildEdge, edgeBetween, eraseAt, nearestEdge, placeJunction, setOneWay, stepCells, upgradeAvenue, widenRoundabout, buildMotorway, hasStock, canBuildEdge, detour, homeAt, ways, neighbors } from './roads.js';
 import { busClick } from './transit.js';
 import { ui } from './render.js';
 import { isInside, isWater } from './grid.js';
@@ -73,6 +73,21 @@ export function attachInput(canvas, h) {
     else if (!e.isAvenue && hasStock('avenue')) upgradeAvenue(e, false);
   }
 
+  /** Tem prédio ou casa no caminho do dedo: quando ele sai do outro lado, a rua contorna. @param {Pt} n @param {Pt} c */
+  function goAround(n, c) {
+    if (!last) return;
+    const why = canBuildEdge(last.x, last.y, n.x, n.y).reason;
+    if ((why !== 'predio' && why !== 'casa') || blocksRoad(c.x, c.y) || (homeAt(c.x, c.y) && ways(c.x, c.y))) return;
+    let from = last;
+    if (homeAt(last.x, last.y) && ways(last.x, last.y)) from = neighbors(last.x, last.y, false)[0] || last; // a rua segue da esquina da casa
+    const way = detour(from, c);
+    if (!way || way.length > Math.max(Math.abs(c.x - from.x), Math.abs(c.y - from.y)) + 6) return;
+    for (const q of way) {
+      if (!buildEdge(from.x, from.y, q.x, q.y) && !edgeBetween(from.x, from.y, q.x, q.y)) break;
+      last = from = q;
+    }
+  }
+
   /** @param {Pt} p */
   function dragTo(p) {
     const c = cellOf(p);
@@ -80,7 +95,7 @@ export function attachInput(canvas, h) {
     if (mode === 'build') {
       for (const n of stepCells(last, c)) {
         if (buildEdge(last.x, last.y, n.x, n.y) || edgeBetween(last.x, last.y, n.x, n.y)) last = n;
-        else break;
+        else { goAround(n, c); break; }
       }
     } else if (mode === 'erase') {
       for (const n of stepCells(last, c)) eraseAt(n.x, n.y);

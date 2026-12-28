@@ -188,7 +188,7 @@ export function createCity(canvas, quality) {
     let max = 3; if (ui.heatmap) for (const e of edges) max = Math.max(max, e.flow || 0);
     const ASPH = 0x4a525e, KERB = 0xc9c6bb, WHITE = 0xe9ecef, half = roadHalf;
     /** @type {Map<string, { x: number, y: number, w: number, n: number, e?: import('./state.js').Edge }>} */ const nodes = new Map();
-    const lampList = [], pools = [];
+    const lampList = [], pools = [], gated = new Set(game.homes.map((h) => cellKey(h.x, h.y)).filter((k) => (game.adj.get(k)?.size || 0) === 1 && !game.motorways.some((m) => cellKey(m.a.x, m.a.y) === k || cellKey(m.b.x, m.b.y) === k)));
     for (const e of edges) for (const p of [e.a, e.b]) { const k = cellKey(p.x, p.y), n = nodes.get(k) || { x: p.x + 0.5, y: p.y + 0.5, w: 0, n: 0 }; n.w = Math.max(n.w, half(e)); n.n++; if (!n.e || e.heat * 99 + (e.flow || 0) > n.e.heat * 99 + (n.e.flow || 0)) n.e = e; nodes.set(k, n); }
     /** Ruas que chegam em cada nó. @type {Map<string, import('./state.js').Edge[]>} */ const meet = new Map();
     for (const e of edges) for (const p of [e.a, e.b]) { const k = cellKey(p.x, p.y), l = meet.get(k); if (l) l.push(e); else meet.set(k, [e]); }
@@ -209,8 +209,10 @@ export function createCity(canvas, quality) {
       kerb.wet = road.wet = line.wet = near || e.isBridge;
       const at = (/** @type {number} */ t, /** @type {number} */ up) => { const x = a.x + (b.x - a.x) * t, z = a.y + (b.y - a.y) * t; return [x, up, z]; };
       const run = (/** @type {ReturnType<typeof sheet>} */ s, /** @type {number} */ t0, /** @type {number} */ t1, /** @type {number} */ up, /** @type {number} */ hw, /** @type {string | number} */ c, off = 0) => { const p = at(t0, up), q = at(t1, up); s.strip(p[0], p[1], p[2], q[0], q[1], q[2], hw, c, off); };
+      // a rua para no portão da casa, sem entrar por baixo dela
+      const gate = (/** @type {{ x: number, y: number }} */ c) => (gated.has(cellKey(c.x, c.y)) ? 0.4 / len : 0), g0 = gate(e.a), g1 = 1 - gate(e.b), cut = (/** @type {number} */ t) => Math.min(g1, Math.max(g0, t));
       for (let i = 0; i < N; i++) {
-        run(kerb, i / N, (i + 1) / N, 0.016, w + 0.05, e.isBridge ? 0xd8d4c8 : KERB); run(road, i / N, (i + 1) / N, 0.022, w, ui.heatmap ? heatColor(e, max) : ASPH);
+        run(kerb, cut(i / N), cut((i + 1) / N), 0.016, w + 0.05, e.isBridge ? 0xd8d4c8 : KERB); run(road, cut(i / N), cut((i + 1) / N), 0.022, w, ui.heatmap ? heatColor(e, max) : ASPH);
         if (e.isBridge) { const p = at(i / N, 0.012), q = at((i + 1) / N, 0.012); body.beam(p, q, w + 0.09, 0, 0.075, 0xb9b4a6); for (let j = 0; j < 4; j++) for (const s of [-1, 1]) rail(at((i + j / 4) / N, 0.012), at((i + (j + 1) / 4) / N, 0.012), s * (w + 0.05), e); }
         if (e.flooded) run(flood, i / N, (i + 1) / N, 0.05, w + 0.1, 0x4aa8dc);
       }
@@ -219,7 +221,7 @@ export function createCity(canvas, quality) {
       const na = /** @type {{ n: number }} */ (nodes.get(cellKey(e.a.x, e.a.y))).n, nb = /** @type {{ n: number }} */ (nodes.get(cellKey(e.b.x, e.b.y))).n, big = (/** @type {{ x: number, y: number }} */ c) => game.nodes.get(cellKey(c.x, c.y))?.type === 'roundabout';
       const rim = (/** @type {{ x: number, y: number }} */ c) => ringOf(c.x, c.y).r + 0.03;
       const wa = /** @type {{ w: number }} */ (nodes.get(cellKey(e.a.x, e.a.y))).w, wb = /** @type {{ w: number }} */ (nodes.get(cellKey(e.b.x, e.b.y))).w;
-      const t0 = (big(e.a) ? rim(e.a) : na > 2 ? wa + 0.17 : 0) / len, t1 = 1 - (big(e.b) ? rim(e.b) : nb > 2 ? wb + 0.17 : 0) / len, dash = (off = 0) => { for (let t = 0.0625; t < 1; t += 0.25) if (t >= t0 && t + 0.125 <= t1) run(line, t, t + 0.125, 0.026, 0.012, WHITE, off); };
+      const t0 = Math.max(g0, (big(e.a) ? rim(e.a) : na > 2 ? wa + 0.17 : 0) / len), t1 = Math.min(g1, 1 - (big(e.b) ? rim(e.b) : nb > 2 ? wb + 0.17 : 0) / len), dash = (off = 0) => { for (let t = 0.0625; t < 1; t += 0.25) if (t >= t0 && t + 0.125 <= t1) run(line, t, t + 0.125, 0.026, 0.012, WHITE, off); };
       if (e.isAvenue && t1 > t0) {
         if (e.oneWay) dash(); else for (const s of [-0.018, 0.018]) run(line, t0, t1, 0.026, 0.008, 0xf2c230, s);
         for (const s of [-1, 1]) { run(line, t0, t1, 0.026, 0.008, WHITE, s * (w - 0.025)); if (w > 0.4) dash(s * 0.21); }
@@ -231,6 +233,7 @@ export function createCity(canvas, quality) {
       const s = (e.a.x + e.a.y) % 3; if (!e.isBridge && s === 0 && !big(e.a) && !big(e.b)) { const nx = -(b.y - a.y) / len, nz = (b.x - a.x) / len, o = w + 0.1, x = (a.x + b.x) / 2 + nx * o, z = (a.y + b.y) / 2 + nz * o; if (![...game.factories, ...game.shops].some((q) => Math.abs(x - q.x - 0.5) < 1.6 && Math.abs(z - q.y - 0.5) < 0.62)) { lampList.push({ x, z, a: Math.atan2(nx, nz) }); pools.push({ x: x - nx * 0.15, z: z - nz * 0.15 }); } }
     }
     for (const [k, n] of nodes) {
+      if (gated.has(k)) continue;
       kerb.wet = road.wet = line.wet = wetness(n.x, n.y) + wetness(n.x + 0.5, n.y) + wetness(n.x - 0.5, n.y) + wetness(n.x, n.y + 0.5) + wetness(n.x, n.y - 0.5) > 0;
       const rb = game.nodes.get(k)?.type === 'roundabout', y = roadY(n.x, n.y), g = rb ? ringOf(Math.floor(n.x), Math.floor(n.y)) : null;
       kerb.disc(n.x, 0.016, n.y, g ? g.r + 0.05 : n.w + 0.05, y > 0.05 ? 0xd8d4c8 : KERB, rb ? 28 : 16); road.disc(n.x, 0.019, n.y, g ? g.r : n.w, ui.heatmap && n.e ? heatColor(n.e, max) : ASPH, rb ? 28 : 16);

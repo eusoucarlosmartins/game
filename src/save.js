@@ -2,7 +2,7 @@
 // voltam para a garagem (a carga em trânsito volta para a fábrica).
 import { game, newGame, setGame } from './state.js';
 import { setTerrain } from './grid.js';
-import { insertEdge, nodeAt } from './roads.js';
+import { insertEdge, nodeAt, roadsAroundBuildings } from './roads.js';
 import { addFactory, addHome, addShop } from './zones.js';
 import { createBus } from './vehicles.js';
 import { findPath } from './pathfind.js';
@@ -65,6 +65,7 @@ export function deserialize(d) {
     Object.assign(addFactory(x, y), { id, workers: n, crew: Array(n).fill(SHIFT / 2), goods, progress });
   }
   for (const [id, type, x, y, goods, queue, alert] of d.shops) Object.assign(addShop(type, x, y), { id, goods, queue, alert });
+  roadsAroundBuildings(); // cidade salva antes da regra: a rua sai de dentro dos prédios
   /** @type {Map<string, any>} */
   const stops = new Map();
   for (const [id, x, y] of d.stops) {
