@@ -1289,3 +1289,11 @@ body.compact.has-money #goodsItem { display: none; }
 #marketGrid b { white-space: nowrap; font-size: 0.85rem; }
 #marketGrid .rp-item-buy { font-size: 0.82rem; }
 body.compact .rp-item#rpItem { padding-right: 12px; }
+
+/* toque: a área que responde é maior do que o desenho */
+.exit-link { padding: 10px 14px; margin: -14px 0 0; }
+body.compact .speed-btn, body.compact .icon-action-btn, body.compact .rp-item { position: relative; }
+body.compact .speed-btn::after, body.compact .icon-action-btn::after, body.compact .rp-item::after { content: ''; position: absolute; inset: -11px -2px; }
+@media (max-width: 480px) { body.compact .speed-btn { min-width: 29px; } }
+#btnStart { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.25); }
+body.compact .toast-msg { white-space: normal; text-overflow: clip; overflow: visible; text-align: center; line-height: 1.3; border-radius: 16px; }

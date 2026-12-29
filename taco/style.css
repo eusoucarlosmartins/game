@@ -6,7 +6,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .hidden { display: none !important; }
 .screen { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)); overflow-y: auto; touch-action: pan-y; background: radial-gradient(circle at 50% 0%, rgba(250,204,21,0.25), transparent 55%), #14532d; }
 .card { width: min(500px, 100%); background: var(--card); border-radius: 24px; padding: 22px 18px; box-shadow: 0 16px 40px rgba(0,0,0,0.35); text-align: center; position: relative; margin: auto; overflow: hidden; }
-.back { position: absolute; left: 14px; top: 12px; color: var(--muted); font: inherit; font-weight: 700; text-decoration: none; background: none; border: 0; cursor: pointer; }
+.back { position: absolute; left: 4px; top: 2px; padding: 10px 14px 12px 10px; color: var(--muted); font: inherit; font-weight: 700; text-decoration: none; background: none; border: 0; cursor: pointer; }
 .logo-art { font-size: 2.6rem; margin-top: 16px; }
 .logo { font-size: 2.6rem; line-height: 1; color: #b45309; }
 .logo span { color: var(--green); }
