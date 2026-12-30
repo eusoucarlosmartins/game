@@ -66,3 +66,4 @@ details { max-width: 440px; } summary { padding: 12px 0; font-weight: 600; curso
 @media (max-height: 480px) { #sheet h2 { font-size: 28px; } #sheet header { padding-bottom: 4px; } .lead { display: none; } .alt { padding: 8px 16px; } }
 @media (orientation: portrait) and (max-width: 480px) { #menu .row .big { width: 100%; } #menu .row .alt { flex: 1; } }
 #menu > *, #panel > * { flex-shrink: 0; } .chips.wrap { flex-wrap: wrap; } #levels button { min-height: 44px; }
+h2:focus { outline: none; }

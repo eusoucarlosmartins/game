@@ -90,7 +90,8 @@ function input() {
 function toast(text, t = 1.8) { $('toast').textContent = text; $('toast').classList.add('on'); toastT = t; }
 function show() {
   $('menu').hidden = mode !== 'menu'; $('hud').hidden = mode !== 'jogo'; $('panel').hidden = !['pausa', 'fim', 'resumo'].includes(mode); $('sheet').hidden = mode !== 'fases' && mode !== 'garagem';
-  if (mode !== 'jogo') $(mode === 'menu' ? 'play' : mode === 'fases' || mode === 'garagem' ? 'back' : 'go').focus({ preventScroll: true });
+  // o foco vai para o título, não para o botão: soltar o Espaço (freio) não pode apertar nada
+  if (mode !== 'jogo' && mode !== 'menu') $(mode === 'fases' || mode === 'garagem' ? 'sheetTitle' : 'panelTitle').focus({ preventScroll: true });
   $('sheet').classList.toggle('half', mode === 'garagem'); if (mode !== 'jogo') { letGo(); sound.quiet(); }
 }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
