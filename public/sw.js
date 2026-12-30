@@ -6,12 +6,20 @@
 const CACHE = 'jogos-v72';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './trafego/', './futebol/', './fabrica/', './tampinha/', './taco/', './freada/', './chupao/', './tempestade/'];
 
+/** Arquivos que não mudaram passam da versão anterior para esta, sem baixar de novo. @param {Cache} c @param {string} u */
+async function reuse(c, u) {
+  const page = await c.match(u);
+  if (!page || !(page.headers.get('content-type') || '').includes('html')) return;
+  const base = new URL(u, self.location.href), refs = [...(await page.text()).matchAll(/(?:src|href)="([^"]*assets\/[^"]+)"/g)];
+  await Promise.all(refs.map(async ([, r]) => { const url = new URL(r, base).href, old = await caches.match(url); if (old) await c.put(url, old); }));
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE).then((c) =>
       // Pre-cacheia somente o shell; assets com hash entram on-demand
       // 'reload': sem isso o navegador podia entregar (e a gente guardar) a página antiga
-      Promise.all(APP_SHELL.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))
+      Promise.all(APP_SHELL.map((u) => c.add(new Request(u, { cache: 'reload' })).then(() => reuse(c, u)).catch(() => {})))
     )
   );
   self.skipWaiting();
@@ -41,6 +49,14 @@ async function fresh(req, key) {
   return resp;
 }
 
+/** Arquivo do jogo: se a rede falhar ou o site responder erro, tenta mais duas vezes. @param {Request} req */
+async function sure(req) {
+  for (let n = 0; ; n++) {
+    try { const r = await fresh(req); if (r.ok || n === 2) return r; } catch (err) { if (n === 2) throw err; }
+    await new Promise((r) => setTimeout(r, 500 * (n + 1)));
+  }
+}
+
 /** Página: internet primeiro; se falhar ou passar de 4 s, a guardada. @param {Request} req @param {URL} url */
 async function page(req, url) {
   const key = url.origin + url.pathname; // ignora ?limpar e afins
@@ -60,8 +76,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const kept = await caches.match(req);
     if (kept && url.pathname.includes('/assets/')) return kept;
+    if (!kept) return url.pathname.includes('/assets/') ? sure(req) : fresh(req);
     const net = fresh(req);
-    if (!kept) return net;
     net.catch(() => {});
     return kept;
   })());

@@ -54,7 +54,7 @@ const PREFS = 'traffic-architect-prefs';
 const LIGHTS = { auto: '🌗 Luz: acompanha a hora', day: '☀️ Luz: sempre dia', night: '🌙 Luz: sempre noite' };
 let light = /** @type {keyof typeof LIGHTS} */ ('auto');
 function loadPrefs() {
-  try { return JSON.parse(localStorage.getItem(PREFS) || '{}'); } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) || '{}') || {}; } catch { return {}; }
 }
 const prefsState = { tutorialDone: false };
 function savePrefs() {
