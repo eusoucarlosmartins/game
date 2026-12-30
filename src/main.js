@@ -22,6 +22,8 @@ import { phaseTools, nextPhase, campaignProgress, currentPhase, phaseUnlocked, p
 import { applyTech } from './tech.js';
 import { EARN } from './economy.js';
 import { hour, nightAt } from './clock.js';
+import { native } from './native.js';
+import { dailyId, ensureDaily, isDaily, streak } from './daily.js';
 import { permanent, isWorld, nextCityId, cityOpen, worldProgress } from './world.js';
 import { WORLD_BY_ID } from './world-cities.js';
 import { recordWin, starText, timeFor3 } from './stars.js';
@@ -171,6 +173,7 @@ on('endgame', (r) => {
 });
 on('undo', () => { /** @type {HTMLButtonElement} */ ($('btnUndo')).disabled = !canUndo(); });
 on('gameover', (reason) => {
+  native.buzz?.('warn');
   play('alert');
   session.active = false;
   $('btnLoadLast').classList.toggle('hidden', !current.id);
@@ -179,6 +182,7 @@ on('gameover', (reason) => {
   modal('loseModal', true);
 });
 on('victory', () => {
+  native.buzz?.('win');
   play('week');
   session.active = false;
   const r = recordWin(game.scenarioId, game.time);
@@ -187,9 +191,9 @@ on('victory', () => {
   const next = world ? nextCityId(game.scenarioId) : game.campaign ? nextPhase(game.scenarioId) : null;
   $('btnNextPhase').textContent = world && next ? `Próxima: ${WORLD_BY_ID[next].name} ▶` : 'Próxima fase ▶';
   const gain = r.best ? r.stars - (r.prev?.stars || 0) : 0;
-  $('winTree').textContent = gain > 0 && game.campaign ? `+${gain} ★ para a árvore permanente (${worldProgress().free} para gastar)` : '';
+  $('winTree').textContent = gain > 0 && game.campaign ? `+${gain} ★ para a árvore permanente (${worldProgress().free} para gastar)` : isDaily(game.scenarioId) ? `🔥 Sequência: ${streak()} ${streak() === 1 ? 'dia' : 'dias seguidos'}. Amanhã tem outro!` : '';
   $('btnNextPhase').classList.toggle('hidden', !next);
-  $('btnWinMenu').textContent = world ? 'Mapa e árvore permanente' : game.campaign ? 'Voltar à campanha' : 'Escolher outro desafio';
+  $('btnWinMenu').textContent = world ? 'Mapa e árvore permanente' : game.campaign ? 'Voltar à campanha' : isDaily(game.scenarioId) ? 'Voltar ao menu' : 'Escolher outro desafio';
   if (world && !r.prev && worldProgress().done) setTimeout(showWorldEnd, 400);
   if (!world && game.campaign && !next && campaignProgress().done) setTimeout(showCampaignEnd, 400);
   $('winTime').textContent = `Concluído em ${Math.floor(game.time / 60)} min ${String(Math.round(game.time % 60)).padStart(2, '0')} s${r.best ? ' — novo recorde!' : ''}`;
@@ -261,6 +265,10 @@ function newCity() {
   if (menu.mode === 'world') {
     if (!cityOpen(menu.city)) { toast('Conquiste uma cidade vizinha para chegar nesta.'); return; }
     startGame({ mode: 'scenarios', scenarioId: menu.city, campaign: true, perm: permanent() });
+  } else if (menu.mode === 'daily') {
+    const id = dailyId();
+    ensureDaily(id);
+    startGame({ mode: 'scenarios', scenarioId: id, perm: permanent() });
   } else if (menu.mode === 'campaign') {
     if (!phaseUnlocked(phaseIndex(menu.phase))) { toast('Vença a fase anterior para liberar esta.'); return; }
     startGame({ mode: 'scenarios', scenarioId: menu.phase, tools: phaseTools(menu.phase), campaign: true, perm: permanent() });
@@ -311,8 +319,8 @@ $('btnResume').addEventListener('click', () => { modal('startModal', false); gam
 $('btnRetry').addEventListener('click', () => {
   // a mesma missão, mesmo que ela tenha vindo de uma cidade salva
   if (game.mode === 'scenarios') {
-    menu.mode = isWorld(game.scenarioId) ? 'world' : game.campaign ? 'campaign' : 'scenarios';
-    if (isWorld(game.scenarioId)) menu.city = game.scenarioId; else if (game.campaign) menu.phase = game.scenarioId; else menu.scenario = game.scenarioId;
+    menu.mode = isWorld(game.scenarioId) ? 'world' : isDaily(game.scenarioId) ? 'daily' : game.campaign ? 'campaign' : 'scenarios';
+    if (isWorld(game.scenarioId)) menu.city = game.scenarioId; else if (game.campaign) menu.phase = game.scenarioId; else if (!isDaily(game.scenarioId)) menu.scenario = game.scenarioId;
   }
   newCity();
 });
@@ -327,7 +335,7 @@ document.querySelectorAll('.menu-tab').forEach((b) => b.addEventListener('click'
   menuTab(tab);
 }));
 $('btnSaveAsNew').addEventListener('click', () => { if (save(true, { asNew: true })) refreshSlots(); });
-$('btnExportProgress').addEventListener('click', () => { if (worldProgress().total) download('traffic-architect-progresso.json', exportOnlyProgress()); else toast('Ainda não há estrelas para copiar: vença uma cidade ou uma fase.'); });
+$('btnExportProgress').addEventListener('click', () => { if (worldProgress().total) download('engarrafou-progresso.json', exportOnlyProgress()); else toast('Ainda não há estrelas para copiar: vença uma cidade ou uma fase.'); });
 $('btnImport').addEventListener('click', () => $('importFile').click());
 $('importFile').addEventListener('change', async () => {
   const input = /** @type {HTMLInputElement} */ ($('importFile'));
@@ -341,7 +349,7 @@ $('importFile').addEventListener('change', async () => {
     toast(r.id ? `Cidade importada!${got ? ` ${got}` : ''}` : got ? `Progresso importado: ${got}` : 'Este aparelho já tem todo esse progresso.');
     refreshSlots();
   } else {
-    toast(r.reason === 'full' ? `${got ? `${got}. Mas a cidade não coube: ` : ''}limite de ${MAX_SLOTS} cidades, exclua uma antes.` : r.reason === 'invalid' ? 'Esse arquivo não é uma cópia do Traffic Architect.' : 'Armazenamento cheio.');
+    toast(r.reason === 'full' ? `${got ? `${got}. Mas a cidade não coube: ` : ''}limite de ${MAX_SLOTS} cidades, exclua uma antes.` : r.reason === 'invalid' ? 'Esse arquivo não é uma cópia do Engarrafou.' : 'Armazenamento cheio.');
   }
 });
 $('slotList').addEventListener('click', (e) => {
@@ -409,7 +417,7 @@ function showWorldEnd() {
 }
 function showCampaignEnd() {
   $('campaignEndTitle').textContent = 'Campanha concluída!';
-  $('campaignEndText').textContent = 'Da primeira rua à capital: a cidade é sua. Volte às fases para buscar as 3 estrelas.';
+  $('campaignEndText').textContent = 'Da primeira rua até São Paulo: o Brasil inteiro anda por sua causa. Volte às fases para buscar as 3 estrelas.';
   const pr = campaignProgress();
   $('campaignEndStars').textContent = `${pr.stars} / ${pr.total * 3} ★`;
   $('campaignEndInfo').textContent = `${pr.total} fases vencidas · soma dos recordes: ${Math.floor(pr.time / 60)} min ${pr.time % 60} s`;
@@ -591,11 +599,22 @@ resize();
 openMenu();
 requestAnimationFrame(frame);
 
+/** Botão voltar do Android: fecha o que estiver aberto. @returns {boolean} falso quando não há mais nada a fechar */
+export function goBack() {
+  const open = (/** @type {string} */ id) => !$(id).classList.contains('hidden');
+  for (const [m, b] of [['techModal', 'btnTechClose'], ['moneyModal', 'btnMoneyClose'], ['campaignEndModal', 'btnCampaignEnd'], ['endgameModal', 'btnEndContinue'], ['winModal', 'btnWinMenu'], ['loseModal', 'btnLoseMenu'], ['briefModal', 'btnBriefGo']]) if (open(m)) { $(b).click(); return true; }
+  if (open('weekModal')) return true; // é preciso escolher a verba
+  if (open('startModal')) { if (!open('btnResume')) return false; $('btnResume').click(); return true; }
+  if (open('inspectorCard')) { closeInspector(); return true; }
+  openMenu();
+  return true;
+}
+
 // gancho para testes automáticos (?teste)
 if (location.search.includes('teste')) Object.defineProperty(window, '__ta', { get: () => ({ game, ui, city, cam, step, startGame, afterStart, worldToScreen, buildEdge, buildMotorway, session }) });
 
 // PWA
 const env = /** @type {any} */ (import.meta).env || {};
-if ('serviceWorker' in navigator && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {
+if ('serviceWorker' in navigator && !document.body.classList.contains('app') && !env.DEV && !['localhost', '127.0.0.1'].includes(location.hostname)) {
   window.addEventListener('load', () => navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {}));
 }

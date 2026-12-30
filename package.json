@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Traffic Architect: Economia Urbana — ligue bairros, fábricas e comércios com estradas.",
+  "description": "Engarrafou: Cidade e Trânsito — ligue bairros, fábricas e comércios com estradas.",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20"

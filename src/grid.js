@@ -54,6 +54,41 @@ export function generateTerrain(mapType, seed = 1) {
         if (((x + 0.5 - COLS / 2) / 7) ** 2 + ((y + 0.5 - ROWS / 2) / 6.5) ** 2 < 1) water[y][x] = true;
       }
     }
+  } else if (mapType === 'coast') {
+    // litoral: o mar entra pela direita, com um rio desaguando nele
+    const s = seed * 1.7, mouth = Math.floor(ROWS * (0.3 + 0.4 * Math.abs(Math.sin(s))));
+    for (let y = 0; y < ROWS; y++) {
+      const shore = Math.floor(COLS * 0.8 + Math.sin(y * 0.35 + s) * 1.8 + Math.sin(y * 0.13 + s * 2) * 1.4);
+      for (let x = shore; x < COLS; x++) water[y][x] = true;
+    }
+    for (let x = Math.floor(COLS * 0.42); x < COLS; x++) {
+      const y = mouth + Math.round(Math.sin(x * 0.3 + s) * 1.4);
+      for (let d = 0; d <= 1; d++) if (y + d >= 0 && y + d < ROWS) water[y + d][x] = true;
+    }
+  } else if (mapType === 'meet') {
+    // dois rios que se encontram e seguem juntos, mais largos
+    const mx = COLS * 0.55, my = ROWS * 0.5;
+    for (let x = 0; x < COLS; x++) {
+      const k = x / mx, up = my * k + 1, low = ROWS - 1 - (ROWS - my) * k;
+      const rows = x < mx ? [Math.round(up + Math.sin(x * 0.4)), Math.round(low + Math.cos(x * 0.4))] : [Math.round(my + Math.sin(x * 0.4)), Math.round(my + Math.sin(x * 0.4)) + 1];
+      for (const y of rows) for (let d = 0; d <= 1; d++) if (y + d >= 0 && y + d < ROWS) water[y + d][x] = true;
+    }
+  } else if (mapType === 'island') {
+    // uma ilha no meio, com um canal de 2 células em volta e continente dos lados
+    const rx = COLS * 0.27, ry = ROWS * 0.36;
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const dx = x + 0.5 - COLS / 2, dy = y + 0.5 - ROWS / 2, d = Math.hypot(dx / rx, dy / ry), edge = Math.hypot(dx / (rx + 2.2), dy / (ry + 2.2));
+        if (d > 1 && edge < 1) water[y][x] = true;
+      }
+    }
+  } else if (mapType === 'lakes') {
+    // várias lagoas espalhadas
+    const rnd = mulberry32(seed * 911 + 5), n = Math.round((COLS * ROWS) / 120);
+    for (let l = 0; l < n; l++) {
+      const cx = COLS * ((l + 0.5) / n) + (rnd() - 0.5) * 3, cy = 4 + rnd() * (ROWS - 8), rx = 1.6 + rnd() * 1.6, ry = 1.4 + rnd() * 1.4;
+      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 < 1) water[y][x] = true;
+    }
   } else if (mapType === 'integrated') {
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {

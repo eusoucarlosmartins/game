@@ -11,6 +11,7 @@ import { SHIFT, SPOTS } from './lots.js';
 import { restoreIncident } from './events.js';
 import { SCENARIO_BY_ID } from './config.js';
 import { applyTech } from './tech.js';
+import { ensureDaily } from './daily.js';
 
 export const SAVE_KEY = 'traffic-architect-save-v1';
 const VERSION = 1;
@@ -47,6 +48,7 @@ export function serialize() {
 
 /** @param {any} d */
 export function deserialize(d) {
+  if (d) ensureDaily(d.scenarioId);
   if (!d || d.v !== VERSION) return false;
   const g = newGame();
   setGame(g);

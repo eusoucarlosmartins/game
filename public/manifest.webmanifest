@@ -1,7 +1,7 @@
 {
-  "name": "Jogos — Heitor, Monstrinhos FC e Traffic Architect",
+  "name": "Jogos — Heitor, Monstrinhos FC e Engarrafou",
   "short_name": "Jogos",
-  "description": "Heitor e a Fábrica Misteriosa, Monstrinhos FC e Traffic Architect: escolha o jogo.",
+  "description": "Heitor e a Fábrica Misteriosa, Monstrinhos FC e Engarrafou: escolha o jogo.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",

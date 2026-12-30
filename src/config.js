@@ -1,5 +1,6 @@
 // config.js — números e tabelas do jogo (nada aqui muda durante a partida).
 import { LONG_SCENARIOS } from './long-phases.js';
+import { BRASIL_SCENARIOS, BRASIL_ACTS } from './brasil.js';
 import { WORLD_SCENARIOS } from './world-cities.js';
 
 
@@ -71,6 +72,8 @@ export const TOOL_BY_ID = Object.fromEntries(TOOLS.map((t) => [t.id, t]));
 /** @type {Inventory} */
 export const START_INVENTORY = { road: 40, avenue: 6, bridge: 2, roundabout: 1, light: 2, bus: 2, motorway: 1, depot: 1 };
 
+/** Nome no plural certo: "1 ponte", "3 pontes". @param {number} n @param {keyof typeof STOCK_LABEL} k */
+export const countLabel = (n, k) => `${n} ${{ road: ['asfalto', 'asfaltos'], avenue: ['avenida', 'avenidas'], bridge: ['ponte', 'pontes'], roundabout: ['rotatória', 'rotatórias'], light: ['semáforo', 'semáforos'], bus: ['linha de ônibus', 'linhas de ônibus'], motorway: ['via expressa', 'vias expressas'], depot: ['transportadora', 'transportadoras'] }[k][n === 1 ? 0 : 1]}`;
 export const STOCK_LABEL = {
   road: 'Asfaltos', avenue: 'Avenidas', bridge: 'Ponte', roundabout: 'Rotatória',
   light: 'Semáforos', bus: 'Linha de Ônibus', motorway: 'Via Expressa', depot: 'Transportadora',
@@ -97,7 +100,8 @@ export const MAPS = [
 
 export const MODES = [
   { id: 'world', name: 'Mundo', desc: 'Conquiste Santa Catarina cidade por cidade e abra a árvore permanente.' },
-  { id: 'campaign', name: 'Campanha', desc: '20 fases em 4 atos, do primeiro asfalto às fases longas em etapas. O jeito de zerar!' },
+  { id: 'campaign', name: 'Campanha', desc: '40 fases em 9 atos: da primeira rua à volta pelo Brasil, até São Paulo. O jeito de zerar!' },
+  { id: 'daily', name: 'Desafio do dia', desc: 'Um mapa novo por dia, igual para todo mundo. Vença em dias seguidos e aumente a sequência!' },
   { id: 'career', name: 'Carreira', desc: 'Ritmo calmo, verba toda semana. Não deixe o comércio colapsar!' },
   { id: 'creative', name: 'Criativo', desc: 'Estoque infinito (∞) para projetar sem pressa nem derrota.' },
   { id: 'scenarios', name: 'Cenários', desc: 'Puzzles logísticos com metas específicas.' },
@@ -234,6 +238,7 @@ export const SCENARIOS = [
   },
   // ---- fases longas (campanha, ato IV) ----
   ...LONG_SCENARIOS,
+  ...BRASIL_SCENARIOS,
   // ---- fases só da campanha ----
   {
     id: 'c_first', hidden: true, name: 'Primeira Rua', map: 'plain', size: 'small', par: 150,
@@ -298,7 +303,7 @@ export const VEHICLE = {
 };
 export const TRUCK_LOAD = 6;
 
-// ---------- campanha: 4 atos, 20 fases ----------
+// ---------- campanha: 9 atos, 40 fases ----------
 /** @type {{ id: string, name: string, desc: string, phases: { id: string, tools?: string[] }[] }[]} */
 export const CAMPAIGN = [
   {
@@ -335,6 +340,7 @@ export const CAMPAIGN = [
     id: 'IV', name: 'Ato IV · Região', desc: 'Fases longas, em etapas: zoneamento, frota, fazendas e pedidos.',
     phases: LONG_SCENARIOS.map((s) => ({ id: s.id })),
   },
+  ...BRASIL_ACTS,
 ];
 /** Fases em ordem, com o ato de cada uma. */
 export const CAMPAIGN_PHASES = CAMPAIGN.flatMap((act) => act.phases.map((p) => ({ ...p, act: act.id })));

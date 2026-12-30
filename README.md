@@ -6,7 +6,7 @@ Site com uma tela inicial para escolher o jogo: https://eusoucarlosmartins.githu
 - **Corrida de Tampinhas** (`tampinha/`): o clássico jogo de rua, com peteleco e pista de giz.
 - **Heitor e a Fábrica Misteriosa** (`fabrica/`): aventura de fuga com monstros e enigmas fáceis para crianças, e pega-pega online para 2.
 - **Monstrinhos FC** (`futebol/`): futebol 1×1 com monstrinhos, online, cada jogador no seu aparelho.
-- **Traffic Architect** (`trafego/`): estratégia de estradas e economia urbana.
+- **Engarrafou** (`trafego/`): estratégia de estradas e economia urbana.
 
 Para limpar a versão antiga guardada no aparelho (sem perder progresso): https://eusoucarlosmartins.github.io/game/?limpar=1
 
@@ -125,7 +125,7 @@ O poder recarrega em 7 segundos. Em 48 partidas do computador contra ele mesmo, 
 
 Três níveis: fácil, médio e difícil.
 
-# Traffic Architect: Economia Urbana
+# Engarrafou: Cidade e Trânsito
 
 Jogo de construir estradas para a economia de uma cidade funcionar. Os moradores dos bairros vão trabalhar nas fábricas. Os caminhões levam a produção às lojas. Os clientes vão às compras. Cada viagem bem-sucedida faz o bairro crescer, de casa térrea até torre urbana.
 

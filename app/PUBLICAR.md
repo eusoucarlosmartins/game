@@ -1,0 +1,25 @@
+# Como publicar o Engarrafou na Google Play
+
+## O que só você pode fazer
+1. **Criar a conta de desenvolvedor** em https://play.google.com/console (taxa única, paga com cartão; o Google pede documento).
+2. **Guardar a chave.** `engarrafou-upload.jks` e `keystore.properties` assinam o aplicativo. Guarde os dois em lugar seguro, fora do GitHub, e não mande para ninguém.
+3. **Consultar a marca "Engarrafou"** em https://busca.inpi.gov.br antes de gastar com divulgação.
+
+## Passo a passo
+1. No Play Console, toque em **Criar app**: nome "Engarrafou: Cidade e Trânsito", português (Brasil), jogo, gratuito ou pago. **Um app gratuito não pode virar pago depois.**
+2. Em **Teste fechado**, crie uma versão e envie `engarrafou-1.0.0.aab`. Aceite a assinatura pelo Google Play.
+3. Preencha a página da loja com `store/textos.md`, o ícone, o banner e as fotos da pasta `store/`.
+4. Responda aos formulários com a parte final de `store/textos.md`.
+5. Conta pessoal nova: convide **12 pessoas** por e-mail. Elas precisam ficar no teste por **14 dias seguidos**.
+6. Depois disso, peça o acesso à produção e publique.
+
+O identificador `br.com.engarrafou` não pode mais mudar depois do primeiro envio.
+
+## Gerar uma versão nova
+Precisa de Node 24, Java 21 e Android SDK 37.
+
+1. Aumente `versionCode` e `versionName` em `android/app/build.gradle` e `version` em `package.json`.
+2. Copie `keystore.properties` para `android/` e ajuste o caminho em `storeFile`.
+3. Rode `npm install` nesta pasta e na de cima, depois `npm run aab`.
+
+O pacote sai em `android/app/build/outputs/bundle/release/`.

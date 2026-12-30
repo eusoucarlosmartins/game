@@ -68,10 +68,10 @@ function playPhase(id, seed = 8) {
 }
 
 describe('campanha', () => {
-  it('20 fases em 4 atos, todas existentes e sem repetir', () => {
-    expect(CAMPAIGN.length).toBe(4);
-    expect(CAMPAIGN_PHASES.length).toBe(20);
-    expect(new Set(CAMPAIGN_PHASES.map((p) => p.id)).size).toBe(20);
+  it('40 fases em 9 atos, todas existentes e sem repetir', () => {
+    expect(CAMPAIGN.length).toBe(9);
+    expect(CAMPAIGN_PHASES.length).toBe(40);
+    expect(new Set(CAMPAIGN_PHASES.map((p) => p.id)).size).toBe(40);
     for (const p of CAMPAIGN_PHASES) expect(SCENARIO_BY_ID[p.id]).toBeTruthy();
   });
 
@@ -100,7 +100,8 @@ describe('progresso da campanha', () => {
     expect(currentPhase()).toBe('c_river');
     expect(nextPhase('c_first')).toBe('c_river');
     expect(nextPhase('c_final')).toBe('l_plan');
-    expect(nextPhase('l_region')).toBeNull();
+    expect(nextPhase('l_region')).toBe('b_londrina');
+    expect(nextPhase('b_saopaulo')).toBeNull();
     expect(campaignProgress()).toMatchObject({ won: 1, stars: 3, done: false });
     expect(phaseTools('c_first')).toEqual(['road']);
     expect(phaseTools('island')).toBeNull();

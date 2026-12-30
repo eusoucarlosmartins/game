@@ -12,7 +12,9 @@ import { MILESTONES, progress as milestoneProgress } from './milestones.js';
 import { EVENT_BY_ID } from './events.js';
 import { bestStars, starText, timeFor3 } from './stars.js';
 import { tutorial, STEPS } from './tutorial.js';
-import { CAMPAIGN, SCENARIO_BY_ID } from './config.js';
+import { CAMPAIGN, SCENARIO_BY_ID, countLabel } from './config.js';
+import { native } from './native.js';
+import { dailyId, ensureDaily, streak } from './daily.js';
 import { WORLD, WORLD_BY_ID } from './world-cities.js';
 import { outline } from './sc.js';
 import { worldProgress, cityOpen, nextCityId, permanent, permStatus, buyPermanent, resetPermanent, STAR_COST, CITIES_FOR } from './world.js';
@@ -400,11 +402,14 @@ export function refreshMenu() {
   const camp = menu.mode === 'campaign';
   $('campaignSection').classList.toggle('hidden', !camp);
   if (camp) renderCampaign(best);
+  const daily = menu.mode === 'daily';
+  $('dailySection').classList.toggle('hidden', !daily);
+  if (daily) renderDaily(best);
   const world = menu.mode === 'world';
   $('worldSection').classList.toggle('hidden', !world);
   if (world) renderWorld(best);
-  $('btnStart').textContent = world ? `${best[menu.city] ? 'Jogar de novo:' : 'Conquistar'} ${WORLD_BY_ID[menu.city].name}` : camp ? `Jogar fase ${phaseIndex(menu.phase) + 1}` : scen ? 'Jogar desafio' : 'Nova cidade';
-  $('mapSection').classList.toggle('hidden', scen || camp || world);
+  $('btnStart').textContent = world ? `${best[menu.city] ? 'Jogar de novo:' : 'Conquistar'} ${WORLD_BY_ID[menu.city].name}` : camp ? `Jogar fase ${phaseIndex(menu.phase) + 1}` : daily ? 'Jogar o desafio de hoje' : scen ? 'Jogar desafio' : 'Nova cidade';
+  $('mapSection').classList.toggle('hidden', scen || camp || world || daily);
   $('btnStart').classList.toggle('disabled', world && !cityOpen(menu.city, best));
   $('seedRow').classList.toggle('hidden', menu.map !== 'random');
   for (const id of ['sizeGrid', 'sizeLabel']) $(id).classList.toggle('hidden', menu.map === 'sc'); // Santa Catarina tem tamanho próprio
@@ -586,6 +591,7 @@ export function menuTab(tab) {
 
 /** Baixa um texto como arquivo. @param {string} name @param {string} text */
 export function download(name, text) {
+  if (native.shareFile) { native.shareFile(name, text).catch(() => toast('Não deu para enviar o arquivo.')); return; }
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
@@ -665,7 +671,7 @@ export function showBrief(sc, go) {
   $('briefTitle').textContent = stage && game.stage ? stage.name : sc.name.replace(/^🔧\s*/, '');
   $('briefText').textContent = stage ? (game.stage ? stage.text : `${sc.brief} ${stage.text}`) : sc.brief || sc.desc;
   $('briefGoals').innerHTML = [...goalLines(stage ? game.goal : sc.goal), `★★★ ${stage ? 'fase completa ' : ''}em até ${mmss(timeFor3(sc.id))}`].map((l) => `<li>${l}</li>`).join('');
-  const inv = Object.entries(game.inventory).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${STOCK_LABEL[/** @type {keyof typeof STOCK_LABEL} */ (k)].toLowerCase()}`);
+  const inv = Object.entries(game.inventory).filter(([, n]) => n > 0).map(([k, n]) => countLabel(n, /** @type {keyof typeof STOCK_LABEL} */ (k)));
   $('briefStock').textContent = inv.length ? `Material: ${inv.join(' · ')}` : 'Sem material extra: use o que já está construído.';
   const btn = $('btnBriefGo');
   btn.textContent = game.time > 0 ? 'Continuar' : 'Começar';
@@ -697,6 +703,17 @@ function renderWorld(best) {
     ${cityOpen(c.id, best) ? '' : `<p class="need">🔒 Conquiste antes ${c.need.map((n) => WORLD_BY_ID[n].name).join(' ou ')}.</p>`}`;
 }
 
+// ---------- desafio do dia ----------
+/** @param {Record<string, { stars: number, time: number }>} best */
+function renderDaily(best) {
+  const id = dailyId(), sc = ensureDaily(id), n = streak(), b = best[id];
+  if (!sc) return;
+  const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return `<i class="${best[dailyId(d)] ? 'on' : ''}${i === 6 ? ' today' : ''}">${'DSTQQSS'[d.getDay()]}</i>`; }).join('');
+  $('dailyInfo').innerHTML = `<div class="world-head"><b>${sc.name}</b><span class="stars">${b ? starText(b.stars) : '☆☆☆'}</span></div>
+    <p>${sc.desc}</p><ul>${goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('')}<li>★★★ em até ${mmss(timeFor3(id))}</li></ul>
+    <div class="daily-week">${week}</div><p class="daily-streak">${n ? `🔥 ${n} ${n === 1 ? 'dia' : 'dias seguidos'}${b ? '' : ': vença hoje para não perder!'}` : 'Vença hoje para começar uma sequência.'}</p>`;
+}
+
 // ---------- campanha ----------
 /** @param {Record<string, { stars: number, time: number }>} best */
 function renderCampaign(best) {
@@ -705,7 +722,7 @@ function renderCampaign(best) {
   let n = 0;
   $('campaignActs').innerHTML = CAMPAIGN.map((act) => `
     <div class="act"><div class="act-head"><b>${act.name}</b><span>${act.desc}</span></div>
-      <div class="phase-grid">${act.phases.map((p) => {
+      <div class="phase-grid${act.phases.length === 4 ? ' four' : ''}">${act.phases.map((p) => {
         const i = n++;
         const sc = SCENARIO_BY_ID[p.id];
         const open = phaseUnlocked(i, best);

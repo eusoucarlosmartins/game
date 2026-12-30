@@ -1,0 +1,7 @@
+{
+  "appId": "br.com.engarrafou",
+  "appName": "Engarrafou",
+  "webDir": "www",
+  "backgroundColor": "#efe9db",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false }
+}
