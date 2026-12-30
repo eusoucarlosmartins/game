@@ -8,10 +8,11 @@ import { COLS, ROWS, ZONE_PALETTE } from './config.js';
 import { game, mulberry32, works } from './state.js';
 import { cellKey, isWater } from './grid.js';
 import { cam, view, worldToScreen } from './camera.js';
-import { drawAbove, drawCityNames, drawZones } from './over.js';
+import { drawAbove, drawBends, drawCityNames, drawZones } from './over.js';
+import { curveOf, along } from './express.js';
 import { orderLeft } from './orders.js';
 import { isConnected } from './zones.js';
-import { pendingStop } from './transit.js';
+import { pendingStop, lineRuns } from './transit.js';
 import { eventOn, onStrike, incidentEdge } from './events.js';
 import { tutorialTargets } from './tutorial.js';
 
@@ -23,6 +24,7 @@ export const ui = {
   /** @type {{x:number,y:number} | null} */ hover: null,
   tool: 'road',
   /** @type {{x:number,y:number} | null} */ motorwayStart: null,
+  /** Curva da via expressa sendo arrastada. @type {{ m: import('./state.js').Motorway, h: { k: number, ghost: boolean }, dx: number, dy: number, via: {x:number,y:number}[], bad: string } | null} */ bend: null,
   /** Quanto é noite na imagem, 0 a 1. */ night: 0,
   zoneBrush: /** @type {import('./zoning.js').ZoneKind | null} */ ('R'),
   /** @type {{x:number,y:number} | null} início do retângulo de zona */ zoneFrom: null,
@@ -190,8 +192,8 @@ export function occupiedCells() {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s.add(cellKey(b.x + dx, b.y + dy));
   }
   for (const m of game.motorways) { // nada de árvore debaixo da via expressa
-    const n = Math.ceil(Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y) * 3);
-    for (let i = 0; i <= n; i++) for (const o of [-0.35, 0.35]) s.add(cellKey(Math.floor(m.a.x + 0.5 + ((m.b.x - m.a.x) * i) / n + o), Math.floor(m.a.y + 0.5 + ((m.b.y - m.a.y) * i) / n + o)));
+    const v = curveOf(m);
+    for (let d = 0; d <= v.len; d += 0.33) for (const o of [-0.35, 0.35]) { const p = along(v, d); s.add(cellKey(Math.floor(p.x + o), Math.floor(p.y + o))); }
   }
   return s;
 }
@@ -501,10 +503,11 @@ function drawTransit(c) {
     c.globalAlpha = 0.35;
     c.lineWidth = 0.1;
     c.setLineDash([0.2, 0.2]);
-    c.beginPath();
-    c.moveTo(line.stopA.x + 0.5, line.stopA.y + 0.5);
-    c.lineTo(line.stopB.x + 0.5, line.stopB.y + 0.5);
-    c.stroke();
+    for (const run of lineRuns(line)) {
+      c.beginPath();
+      run.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.stroke();
+    }
     c.setLineDash([]);
     c.globalAlpha = 1;
   }
@@ -521,28 +524,23 @@ function drawTransit(c) {
   }
   for (const m of game.motorways) {
     // começa e termina na beira da pista, sem cobrir o cruzamento
-    const full = Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y), ux = (m.b.x - m.a.x) / full, uy = (m.b.y - m.a.y) / full;
-    const trim = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ s) => { let d = 0; while (d < 1 && clearOfRoads(x + ux * d * s, y + uy * d * s) < 0) d += 0.05; return d * s; };
-    const ta = trim(m.a.x + 0.5, m.a.y + 0.5, 1), tb = trim(m.b.x + 0.5, m.b.y + 0.5, -1);
-    const ax = m.a.x + 0.5 + ux * ta, ay = m.a.y + 0.5 + uy * ta, bx = m.b.x + 0.5 + ux * tb, by = m.b.y + 0.5 + uy * tb;
-    c.lineCap = ta || tb ? 'butt' : 'round';
+    const v = curveOf(m), trim = (/** @type {boolean} */ back) => { let d = 0; while (d < 1) { const p = along(v, back ? v.len - d : d); if (clearOfRoads(p.x, p.y) >= 0) break; d += 0.05; } return d; };
+    const ta = trim(false), tb = v.len - trim(true), n = Math.max(1, Math.ceil((tb - ta) * 4)), P = Array.from({ length: n + 1 }, (_, i) => along(v, ta + ((tb - ta) * i) / n));
+    const line = (/** @type {number} */ ox, /** @type {number} */ oy) => { c.beginPath(); P.forEach((p, i) => (i ? c.lineTo(p.x + ox, p.y + oy) : c.moveTo(p.x + ox, p.y + oy))); c.stroke(); };
+    c.lineCap = ta || tb < v.len ? 'butt' : 'round';
     c.strokeStyle = theme().shadow;
     c.lineWidth = 0.66;
-    c.beginPath(); c.moveTo(ax + 0.15, ay + 0.25); c.lineTo(bx + 0.15, by + 0.25); c.stroke();
+    line(0.15, 0.25);
     // pilares
-    const len = Math.hypot(bx - ax, by - ay);
     c.fillStyle = '#6d28d9';
-    for (let d = 1; d < len; d += 1.5) {
-      const k = d / len;
-      c.fillRect(ax + (bx - ax) * k - 0.05, ay + (by - ay) * k, 0.1, 0.2);
-    }
+    for (let d = ta + 1; d < tb; d += 1.5) { const p = along(v, d); c.fillRect(p.x - 0.05, p.y, 0.1, 0.2); }
     c.strokeStyle = '#7c3aed';
     c.lineWidth = 0.6;
-    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    line(0, 0);
     c.strokeStyle = 'rgba(255,255,255,0.55)';
     c.lineWidth = 0.035;
     c.setLineDash([0.2, 0.16]);
-    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    line(0, 0);
     c.setLineDash([]);
   }
 }
@@ -705,7 +703,7 @@ function drawOverlay(c) {
     rr(c, p.x - w / 2, y - 12, w, 24, 12); c.fill(); c.stroke();
     c.fillStyle = ui.dark ? '#f8fafc' : '#0f172a'; c.fillText(text, p.x, y + 1);
   }
-  if (!view.tilt) { drawZones(c); drawCityNames(c); c.textAlign = 'center'; c.textBaseline = 'middle'; }
+  if (!view.tilt) { drawZones(c); drawBends(c); drawCityNames(c); c.textAlign = 'center'; c.textBaseline = 'middle'; }
   c.font = `700 ${Math.round(Math.max(11, Math.min(16, cam.z * 0.4)))}px Inter, system-ui, sans-serif`;
   for (const ft of texts) {
     const s = worldToScreen(ft.x, ft.y, 0.7);
@@ -880,7 +878,7 @@ export function thumbnail() {
   g.strokeStyle = '#7c3aed';
   for (const m of game.motorways) {
     g.lineWidth = 0.5;
-    g.beginPath(); g.moveTo(m.a.x + 0.5, m.a.y + 0.5); g.lineTo(m.b.x + 0.5, m.b.y + 0.5); g.stroke();
+    g.beginPath(); for (const p of curveOf(m).pts) g.lineTo(p.x, p.y); g.stroke();
   }
   for (const h of game.homes) {
     g.fillStyle = h.tier >= 3 ? ZONE_PALETTE.residential.dark : ZONE_PALETTE.residential.main;

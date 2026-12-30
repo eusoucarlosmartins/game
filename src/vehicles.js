@@ -2,6 +2,7 @@
 // (fábrica → comércio) e ônibus. Quem trabalha estaciona na fábrica e cumpre o
 // turno; quem compra para na loja; o caminhão carrega e descarrega na doca. Todos andam pela faixa da direita, respeitam
 // semáforo, freiam atrás de quem está na frente e recalculam a rota se travarem.
+import { curveOf, along, nearest } from './express.js';
 import { VEHICLE, TRUCK_LOAD, BUS_REACH, ZONE_PALETTE } from './config.js';
 import { game, emit, random } from './state.js';
 import { center, cellAt, cellKey } from './grid.js';
@@ -142,6 +143,16 @@ function ringBusy(v, t, start) {
   return false;
 }
 
+/** Traçado da via expressa com curvas entre dois pontos da rota (as retas não precisam). @param {Cell} p @param {Cell} t */
+function bentRoute(p, t) {
+  for (const m of game.motorways) {
+    if (!m.via) continue;
+    if (m.a.x === p.x && m.a.y === p.y && m.b.x === t.x && m.b.y === t.y) return { c: curveOf(m), back: false };
+    if (m.b.x === p.x && m.b.y === p.y && m.a.x === t.x && m.a.y === t.y) return { c: curveOf(m), back: true };
+  }
+  return null;
+}
+
 /**
  * Avança o veículo pela rota. Devolve true quando chegou ao fim dela.
  * @param {any} v @param {number} dt @param {() => Cell} goal destino, para recalcular se travar
@@ -161,13 +172,15 @@ function drive(v, dt, goal) {
   // senão o alvo gira junto e o carro fica orbitando o ponto)
   const prev = v.i > 0 ? v.path[v.i - 1] : null;
   const after = v.path[v.i + 1], from = prev && (prev.x !== t.x || prev.y !== t.y) ? prev : null;
-  const raw = from ? Math.atan2(t.y - from.y, t.x - from.x) : after ? Math.atan2(after.y - t.y, after.x - t.x) : Math.atan2(tc.y - v.y, tc.x - v.x);
+  const bent = express && prev ? bentRoute(prev, t) : null, tip = bent ? along(bent.c, bent.back ? 0 : bent.c.len) : null, turnTo = after && (Math.abs(after.x - t.x) > 1 || Math.abs(after.y - t.y) > 1) ? bentRoute(t, after) : null;
+  const raw = tip && bent ? Math.atan2(bent.back ? -tip.uy : tip.uy, bent.back ? -tip.ux : tip.ux) : from ? Math.atan2(t.y - from.y, t.x - from.x) : after ? Math.atan2(after.y - t.y, after.x - t.x) : Math.atan2(tc.y - v.y, tc.x - v.x);
   const shift = from || after ? laneShift(edge || (after && !express ? edgeBetween(t.x, t.y, after.x, after.y) : null) || null, v) : 0;
   let next = shift, cut = 0;
   if (after && from) {
     if (edge) next = laneShift(edgeBetween(t.x, t.y, after.x, after.y) || null, v);
     // na esquina, mira onde a faixa desta rua encontra a faixa da próxima
-    const bend = Math.atan2(after.y - t.y, after.x - t.x) - raw, sin = Math.sin(bend);
+    const lead = turnTo ? along(turnTo.c, turnTo.back ? turnTo.c.len : 0) : null, side = turnTo?.back ? -1 : 1;
+    const bend = (lead ? Math.atan2(lead.uy * side, lead.ux * side) : Math.atan2(after.y - t.y, after.x - t.x)) - raw, sin = Math.sin(bend);
     if (Math.abs(sin) > 0.3) cut = Math.max(-0.4, Math.min(0.4, (shift * Math.cos(bend) - next) / sin));
   }
   let tx = tc.x - Math.sin(raw) * shift + Math.cos(raw) * cut;
@@ -190,7 +203,13 @@ function drive(v, dt, goal) {
     v.i++;
     return v.i >= v.path.length;
   }
-  const want = v.ring ? v.ring.at - Math.PI / 2 : Math.atan2(dy, dx);
+  let aimX = dx, aimY = dy;
+  if (bent && prev) { // na curva, mira um pouco à frente na própria pista
+    const { c, back } = bent, was = v.ex && v.ex.c === c && v.ex.t === t ? v.ex.d : null, at = nearest(c, v.x, v.y, was === null ? 0 : was - (back ? 0.8 : 0.4), was === null ? c.len : was + (back ? 0.4 : 0.8)).d, ahead = back ? at - 0.4 : at + 0.4;
+    v.ex = { c, t, d: at };
+    if (ahead > 0 && ahead < c.len) { const q = along(c, ahead), s = back ? -shift : shift; aimX = q.x - q.uy * s - v.x; aimY = q.y + q.ux * s - v.y; }
+  }
+  const want = v.ring ? v.ring.at - Math.PI / 2 : Math.atan2(aimY, aimX);
   let diff = want - v.angle;
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;

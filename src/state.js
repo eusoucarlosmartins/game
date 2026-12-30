@@ -7,7 +7,7 @@ import { START_INVENTORY } from './config.js';
  * @typedef {{ x: number, y: number }} Cell
  * @typedef {{ a: Cell, b: Cell, isBridge: boolean, isAvenue: boolean, oneWay: 0 | 1 | -1, heat: number, paid?: 'road' | 'bridge' | null, blocked?: 'acidente' | 'ponte' | null, flow?: number, flooded?: boolean }} Edge
  * @typedef {{ x: number, y: number, type: 'none' | 'roundabout' | 'light', phase: 'NS' | 'EW', timer: number }} RoadNode
- * @typedef {{ id: string, a: Cell, b: Cell, heat: number }} Motorway
+ * @typedef {{ id: string, a: Cell, b: Cell, heat: number, via?: { x: number, y: number }[] }} Motorway
  * @typedef {{ id: string, x: number, y: number, lineIds: string[] }} BusStop
  * @typedef {{ id: string, color: string, stopA: BusStop, stopB: BusStop }} BusLine
  * @typedef {{ id: string, x: number, y: number, tier: number, xp: number, anim: number, cars: any[], bornAt: number }} Home

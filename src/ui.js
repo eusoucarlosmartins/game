@@ -117,7 +117,7 @@ export function updateInventory() {
     const k = /** @type {import('./config.js').StockKey} */ (/** @type {HTMLElement} */ (el).dataset.badge);
     el.textContent = infinite() ? '∞' : String(game.inventory[k] ?? 0);
     // Avenida sem estoque ainda serve para mudar o sentido das avenidas que já existem
-    const usable = hasStock(k) || (k === 'avenue' && [...game.edges.values()].some((e) => e.isAvenue));
+    const usable = hasStock(k) || (k === 'avenue' && [...game.edges.values()].some((e) => e.isAvenue)) || (k === 'motorway' && game.motorways.length > 0);
     el.closest('.tool-btn')?.classList.toggle('disabled', !usable);
   }
   for (const b of document.querySelectorAll('.tool-btn')) {

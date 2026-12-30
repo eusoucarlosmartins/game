@@ -7,7 +7,7 @@
 
 ## Passo a passo
 1. No Play Console, toque em **Criar app**: nome "Engarrafou: Cidade e Trânsito", português (Brasil), jogo, gratuito ou pago. **Um app gratuito não pode virar pago depois.**
-2. Em **Teste fechado**, crie uma versão e envie `engarrafou-1.0.0.aab`. Aceite a assinatura pelo Google Play.
+2. Em **Teste fechado**, crie uma versão e envie `engarrafou-1.0.1.aab`. Aceite a assinatura pelo Google Play.
 3. Preencha a página da loja com `store/textos.md`, o ícone, o banner e as fotos da pasta `store/`.
 4. Responda aos formulários com a parte final de `store/textos.md`.
 5. Conta pessoal nova: convide **12 pessoas** por e-mail. Elas precisam ficar no teste por **14 dias seguidos**.

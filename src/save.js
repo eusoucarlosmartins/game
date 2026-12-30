@@ -9,8 +9,9 @@ import { findPath } from './pathfind.js';
 import { applySize } from './setup.js';
 import { SHIFT, SPOTS } from './lots.js';
 import { restoreIncident } from './events.js';
-import { SCENARIO_BY_ID } from './config.js';
+import { COLS, ROWS, SCENARIO_BY_ID } from './config.js';
 import { applyTech } from './tech.js';
+import { MAX_BENDS } from './express.js';
 import { ensureDaily } from './daily.js';
 
 export const SAVE_KEY = 'traffic-architect-save-v1';
@@ -32,7 +33,7 @@ export function serialize() {
     inventory: Object.fromEntries(Object.entries(g.inventory).map(([k, n]) => [k, num(n)])),
     edges: [...g.edges.values()].map((e) => [e.a.x, e.a.y, e.b.x, e.b.y, e.isBridge ? 1 : 0, e.isAvenue ? 1 : 0, e.oneWay, e.paid || 0, e.flooded ? 1 : 0]),
     nodes: [...g.nodes.values()].filter((n) => n.type !== 'none').map((n) => [n.x, n.y, n.type, n.phase]),
-    motorways: g.motorways.map((m) => [m.a.x, m.a.y, m.b.x, m.b.y]),
+    motorways: g.motorways.map((m) => [m.a.x, m.a.y, m.b.x, m.b.y, ...(m.via || []).flatMap((p) => [p.x, p.y])]),
     stops: g.busStops.map((s) => [s.id, s.x, s.y]),
     lines: g.busLines.map((l) => [l.id, l.color, l.stopA.id, l.stopB.id]),
     homes: g.homes.map((h) => [h.id, h.x, h.y, h.tier, h.xp]),
@@ -44,6 +45,13 @@ export function serialize() {
     rush: g.rush, economy: g.economy, money: Math.round(g.money), ledger: g.ledger, report: g.report, bought: g.bought,
     shops: g.shops.map((s) => [s.id, s.type, s.x, s.y, s.goods, s.queue, s.alert, s.lvl]),
   };
+}
+
+/** Curvas da via expressa guardadas depois das duas pontas; valores estranhos são ignorados. @param {number[]} m */
+function viaOf(m) {
+  const via = [];
+  for (let i = 4; i + 1 < m.length && via.length < MAX_BENDS; i += 2) if (m[i] >= 0 && m[i] <= COLS && m[i + 1] >= 0 && m[i + 1] <= ROWS) via.push({ x: m[i], y: m[i + 1] });
+  return via.length ? { via } : {};
 }
 
 /** @param {any} d */
@@ -74,7 +82,7 @@ export function deserialize(d) {
     insertEdge({ a: { x: ax, y: ay }, b: { x: bx, y: by }, isBridge: !!br, isAvenue: !!av, oneWay: ow, heat: 0, paid: paid || null, flooded: Boolean(fl) });
   }
   for (const [x, y, type, phase] of d.nodes) Object.assign(nodeAt(x, y), { type, phase });
-  g.motorways = d.motorways.map((/** @type {number[]} */ m, /** @type {number} */ i) => ({ id: `VX-s${i}`, a: { x: m[0], y: m[1] }, b: { x: m[2], y: m[3] }, heat: 0 }));
+  g.motorways = d.motorways.map((/** @type {number[]} */ m, /** @type {number} */ i) => ({ id: `VX-s${i}`, a: { x: m[0], y: m[1] }, b: { x: m[2], y: m[3] }, heat: 0, ...viaOf(m) }));
   for (const [id, x, y, tier, xp] of d.homes) Object.assign(addHome(x, y, 1, tier), { id, xp });
   for (const [id, x, y, workers, goods, progress, raw, lvl] of d.factories) {
     // os carros voltam para casa ao carregar; quem estava no turno termina a metade que faltava

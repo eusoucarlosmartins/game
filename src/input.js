@@ -6,7 +6,9 @@
 import { game } from './state.js';
 import { cellAt, blocksRoad } from './grid.js';
 import { screenToWorld, zoomAt, panBy } from './camera.js';
-import { buildEdge, edgeBetween, eraseAt, nearestEdge, placeJunction, setOneWay, stepCells, upgradeAvenue, widenRoundabout, buildMotorway, hasStock, canBuildEdge, detour, homeAt, ways, neighbors } from './roads.js';
+import { buildEdge, edgeBetween, eraseAt, nearestEdge, placeJunction, setOneWay, stepCells, upgradeAvenue, widenRoundabout, buildMotorway, bendMotorway, bendProblem, hasStock, canBuildEdge, detour, homeAt, ways, neighbors } from './roads.js';
+import { pickBend } from './over.js';
+import { bendTo } from './express.js';
 import { busClick } from './transit.js';
 import { ui } from './render.js';
 import { isInside, isWater } from './grid.js';
@@ -25,7 +27,7 @@ import { paintZone } from './zoning.js';
 export function attachInput(canvas, h) {
   /** @type {Map<number, Pt>} */
   const pts = new Map();
-  /** @type {'none'|'pending'|'build'|'avenue'|'erase'|'zone'|'pan'|'gesture'} */
+  /** @type {'none'|'pending'|'build'|'avenue'|'erase'|'zone'|'bend'|'pan'|'gesture'} */
   let mode = 'none';
   let start = { x: 0, y: 0 };
   /** @type {Pt | null} */
@@ -63,6 +65,13 @@ export function attachInput(canvas, h) {
       case 'avenue': mode = 'avenue'; last = c; avenueAt(start, null); break;
       case 'erase': mode = 'erase'; eraseAt(c.x, c.y); last = c; break;
       case 'zone': mode = 'zone'; ui.zoneFrom = c; break;
+      case 'motorway': {
+        const g = ui.motorwayStart ? null : pickBend(start.x, start.y, pointerType === 'mouse' ? 16 : 28);
+        if (!g) { mode = 'pan'; break; }
+        const w = screenToWorld(start.x, start.y);
+        mode = 'bend'; ui.bend = { m: g.m, h: g, dx: g.x - w.x, dy: g.y - w.y, via: g.m.via || [], bad: '' };
+        break;
+      }
       default: mode = 'pan';
     }
   }
@@ -99,6 +108,11 @@ export function attachInput(canvas, h) {
 
   /** @param {Pt} p */
   function dragTo(p) {
+    if (mode === 'bend' && ui.bend) {
+      const b = ui.bend, w = screenToWorld(p.x, p.y);
+      b.via = bendTo(b.m, b.h, w.x + b.dx, w.y + b.dy); b.bad = bendProblem(b.m, b.via);
+      return;
+    }
     const c = cellOf(p);
     if (!last || (c.x === last.x && c.y === last.y)) return;
     if (mode === 'build') {
@@ -139,6 +153,7 @@ export function attachInput(canvas, h) {
       case 'bus': busClick(c.x, c.y); return;
       case 'motorway':
         if (!isInside(c.x, c.y) || isWater(c.x, c.y)) { emit('toast', 'Escolha um ponto em terra firme.'); return; }
+        if (!ui.motorwayStart && pickBend(p.x, p.y, pointerType === 'mouse' ? 14 : 22)) { emit('toast', 'Arraste a bolinha para fazer a curva.'); return; }
         if (!ui.motorwayStart) {
           if (!hasStock('motorway')) { emit('toast', 'Sem vias expressas no estoque!'); return; }
           ui.motorwayStart = c;
@@ -148,6 +163,7 @@ export function attachInput(canvas, h) {
           ui.motorwayStart = null;
         } else if (buildMotorway(ui.motorwayStart, c)) {
           ui.motorwayStart = null;
+          emit('toast', 'Pronto! Arraste as bolinhas para fazer curvas.');
         }
         return;
       case 'avenue': {
@@ -178,7 +194,7 @@ export function attachInput(canvas, h) {
       else if (e.pointerType === 'mouse' && button === 2) beginDrag();
     } else if (pts.size === 2) {
       mode = 'gesture';
-      ui.zoneFrom = null;
+      ui.zoneFrom = null; ui.bend = null;
       const t = two();
       pinch = t.d;
       mid = t.m;
@@ -222,6 +238,12 @@ export function attachInput(canvas, h) {
     }
     if (mode === 'pending' && e.type === 'pointerup') tap(p);
     if (mode === 'zone' && ui.zoneFrom && e.type === 'pointerup') zone(ui.zoneFrom, cellOf(p));
+    if (mode === 'bend' && ui.bend && e.type === 'pointerup') {
+      const b = ui.bend;
+      if (b.bad) { emit('toast', b.bad === 'predio' ? 'A curva passaria por dentro de um prédio.' : b.bad === 'fechada' ? 'Curva fechada demais: abra um pouco.' : 'A curva sairia do mapa.'); emit('sound', 'alert'); }
+      else bendMotorway(b.m, b.via);
+    }
+    ui.bend = null;
     ui.zoneFrom = null;
     h.end();
     mode = 'none';
@@ -246,7 +268,7 @@ export function attachInput(canvas, h) {
     const gesture = (ev) => {
       ev.preventDefault();
       const g = /** @type {any} */ (ev);
-      if (ev.type === 'gesturestart') { gesturing = true; mode = 'gesture'; ui.zoneFrom = null; lastScale = 1; return; }
+      if (ev.type === 'gesturestart') { gesturing = true; mode = 'gesture'; ui.zoneFrom = null; ui.bend = null; lastScale = 1; return; }
       if (ev.type === 'gestureend') { gesturing = false; return; }
       const p = local(g);
       if (g.scale > 0) zoomAt(p.x, p.y, g.scale / lastScale);

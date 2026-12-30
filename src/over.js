@@ -1,9 +1,11 @@
 // over.js — o que é desenhado por cima da cidade 3D: marcas no chão (cursor, seleção,
 // tutorial, linhas de ônibus), barras de estoque, alertas e faíscas.
-import { game } from './state.js';
+import { game, works } from './state.js';
 import { cities, isSC } from './sc.js';
-import { cam, worldToScreen } from './camera.js';
-import { pendingStop } from './transit.js';
+import { cam, view, worldToScreen } from './camera.js';
+import { curveOf, handles, smooth, knots, along, expressY } from './express.js';
+import { expressEnds } from './roads.js';
+import { pendingStop, lineRuns } from './transit.js';
 import { tutorialTargets } from './tutorial.js';
 import { ui } from './render.js';
 import { BASE } from './tech.js';
@@ -56,13 +58,45 @@ export function drawCityNames(c) {
   if (!isSC(game.map)) return;
   const k = Math.max(0.35, Math.min(1, 1.5 - cam.z / 60));
   c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.globalAlpha = k;
+  const built = [...game.homes, ...works()];
   for (const t of cities()) {
     if (!t.big && cam.z < 11) continue; // muito de longe os nomes pequenos se amontoam
-    const s = worldToScreen(t.x, t.y - 1.1), px = (t.big ? 13 : 11) + Math.min(4, cam.z * 0.06);
+    // o nome procura um lugar sem prédio em volta da cidade
+    const up = [1.1, 2.4, -1.6, 3.6, -2.9].find((u) => !built.some((b) => Math.abs(b.x + 0.5 - t.x) < 2.6 && Math.abs(b.y + 0.3 - t.y + u) < 1)) ?? 1.1;
+    const s = worldToScreen(t.x, t.y - up), px = (t.big ? 13 : 11) + Math.min(4, cam.z * 0.06);
     c.font = `${t.big ? 800 : 600} ${px}px Inter, system-ui, sans-serif`; c.lineWidth = 3.5; c.strokeStyle = ui.dark ? 'rgba(8,14,28,.85)' : 'rgba(255,255,255,.9)'; c.strokeText(t.name, s.x, s.y);
     c.fillStyle = ui.dark ? '#e2e8f0' : '#1e293b'; c.fillText(t.name, s.x, s.y);
   }
   c.restore();
+}
+
+/** Onde cada bolinha de curva aparece na tela, na altura do tabuleiro. @param {import('./state.js').Motorway} m */
+export function bendHandles(m) {
+  const v = curveOf(m), ends = expressEnds(m);
+  return handles(m).map((h) => { const up = view.tilt ? expressY(h.d, v.len, ends) : 0; return { ...h, m, up, s: worldToScreen(h.x, h.y, up) }; });
+}
+/** Bolinha sob o dedo, se houver. @param {number} x @param {number} y @param {number} r */
+export function pickBend(x, y, r) {
+  let best = null, d = r;
+  for (const m of game.motorways) for (const h of bendHandles(m)) { const q = Math.hypot(h.s.x - x, h.s.y - y); if (q < d) { d = q; best = h; } }
+  return best;
+}
+/** Bolinhas das curvas e o traçado enquanto o jogador arrasta. @param {CanvasRenderingContext2D} c */
+export function drawBends(c) {
+  if (ui.tool !== 'motorway' || !game.running) return;
+  const b = ui.bend;
+  if (b) {
+    const v = smooth(knots({ ...b.m, via: b.via })), n = Math.ceil(v.len * 4);
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath();
+    for (let i = 0; i <= n; i++) { const p = along(v, (v.len * i) / n), s = worldToScreen(p.x, p.y, view.tilt ? expressY((v.len * i) / n, v.len) : 0); if (i) c.lineTo(s.x, s.y); else c.moveTo(s.x, s.y); }
+    c.globalAlpha = 0.6; c.strokeStyle = b.bad ? '#ef4444' : '#8b5cf6'; c.lineWidth = cam.z * 0.55; c.stroke(); c.globalAlpha = 1;
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+  }
+  if (ui.motorwayStart) return;
+  for (const m of game.motorways) if (!b || b.m !== m) for (const h of bendHandles(m)) {
+    c.beginPath(); c.arc(h.s.x, h.s.y, h.ghost ? 9 : 12, 0, Math.PI * 2);
+    c.fillStyle = h.ghost ? 'rgba(255,255,255,.8)' : '#7c3aed'; c.fill(); c.lineWidth = 3; c.strokeStyle = h.ghost ? '#7c3aed' : '#fff'; c.stroke();
+  }
 }
 
 /** @param {CanvasRenderingContext2D} c @param {{ x: number, y: number, size: number, life: number, color: string }[]} particles */
@@ -74,7 +108,8 @@ export function drawAbove(c, particles) {
   // linhas de ônibus
   for (const line of game.busLines) {
     c.strokeStyle = line.color; c.globalAlpha = 0.45; c.lineWidth = z * 0.1; c.setLineDash([z * 0.2, z * 0.2]);
-    path(c, [[line.stopA.x + 0.5, line.stopA.y + 0.5], [line.stopB.x + 0.5, line.stopB.y + 0.5]]); c.stroke();
+    const o = ((game.busLines.indexOf(line) % 3) - 1) * 0.12; // linhas na mesma rua ficam lado a lado
+    for (const run of lineRuns(line)) if (run.length > 1) { path(c, run.map(([x, y]) => /** @type {[number, number]} */ ([x + o, y + o]))); c.stroke(); }
   }
   c.setLineDash([]); c.globalAlpha = 1;
   if (pendingStop) { c.strokeStyle = '#f59e0b'; c.lineWidth = z * 0.09; ring(c, pendingStop.x + 0.5, pendingStop.y + 0.5, 0.42); c.stroke(); }
@@ -95,9 +130,10 @@ export function drawAbove(c, particles) {
     ring(c, t.x + 0.5, t.y + 0.5, ('entrance' in t ? 1.6 : 0.7) + pulse * 0.12); c.stroke();
     if ('entrance' in t) { c.fillStyle = `rgba(37,99,235,${0.4 + 0.4 * pulse})`; ring(c, t.entrance.x + 0.5, t.entrance.y + 0.5, 0.24); c.fill(); }
   }
+  drawBends(c);
   // célula sob o dedo ou o mouse
   const hv = ui.hover;
-  if (hv && game.running && ui.tool !== 'pan') {
+  if (hv && game.running && ui.tool !== 'pan' && !ui.bend) {
     const erase = ui.tool === 'erase' || (ui.tool === 'depot' && !fitsYard(hv.x, hv.y)), a = 0.06, e = 0.94;
     path(c, ui.tool === 'depot' ? lotAt(hv) : [[hv.x + a, hv.y + a], [hv.x + e, hv.y + a], [hv.x + e, hv.y + e], [hv.x + a, hv.y + e]], true);
     c.fillStyle = erase ? 'rgba(239,68,68,0.25)' : 'rgba(96,165,250,0.28)'; c.fill();

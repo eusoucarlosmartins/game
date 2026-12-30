@@ -15,6 +15,21 @@ export function cancelPendingStop() {
   pendingStop = null;
 }
 
+/** @type {WeakMap<object, { v: number, runs: number[][][] }>} */ const routes = new WeakMap();
+/** Caminho da linha pelas ruas, em trechos (a via expressa fica de fora). Vazio se a rua foi cortada. @param {import('./state.js').BusLine} line @returns {number[][][]} */
+export function lineRuns(line) {
+  const had = routes.get(line);
+  if (had && had.v === game.graphVersion) return had.runs;
+  /** @type {number[][][]} */ const runs = [];
+  /** @type {{ x: number, y: number } | null} */ let last = null;
+  for (const c of findPath(line.stopA, line.stopB) || []) {
+    if (!last || Math.abs(c.x - last.x) > 1 || Math.abs(c.y - last.y) > 1) runs.push([]);
+    runs[runs.length - 1].push([c.x + 0.5, c.y + 0.5]); last = c;
+  }
+  routes.set(line, { v: game.graphVersion, runs });
+  return runs;
+}
+
 /** Linha pronta (cidades de missão), sem cobrar estoque. @param {{x:number,y:number}} a @param {{x:number,y:number}} b */
 export function addBusLine(a, b) {
   const stop = (/** @type {{x:number,y:number}} */ p) => {

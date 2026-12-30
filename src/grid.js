@@ -1,4 +1,5 @@
 // grid.js — grade, terreno e ocupação das células.
+import { curveOf, nearest } from './express.js';
 import { COLS, ROWS } from './config.js';
 import { game, mulberry32, works } from './state.js';
 import { santaCatarina, isSC } from './sc.js';
@@ -161,10 +162,7 @@ export function blocksRoad(x, y) {
 
 /** Tem via expressa passando a menos de `r` deste ponto (em coordenadas do mapa)? @param {number} x @param {number} y @param {number} r */
 export function underExpress(x, y, r) {
-  return game.motorways.some((m) => {
-    const ax = m.a.x + 0.5, ay = m.a.y + 0.5, dx = m.b.x - m.a.x, dy = m.b.y - m.a.y, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(x - ax - dx * t, y - ay - dy * t) < r;
-  });
+  return game.motorways.some((m) => nearest(curveOf(m), x, y).dist < r);
 }
 
 /** Célula ocupada por qualquer prédio ou por baixo de uma via expressa (para não nascer prédio em cima de prédio). @param {number} x @param {number} y */

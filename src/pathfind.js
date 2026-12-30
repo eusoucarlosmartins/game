@@ -3,6 +3,7 @@
 // (descarta na hora destinos sem ligação) e cache curto de rotas.
 import { cellKey } from './grid.js';
 import { game } from './state.js';
+import { curveOf } from './express.js';
 import { neighbors } from './roads.js';
 import { techMod } from './tech.js';
 
@@ -91,7 +92,7 @@ export function findPath(start, goal) {
     for (const nb of neighbors(cur.x, cur.y, true)) {
       const nk = cellKey(nb.x, nb.y);
       if (closed.has(nk)) continue;
-      const dist = Math.hypot(nb.x - cur.x, nb.y - cur.y);
+      const dist = nb.motorway ? curveOf(nb.motorway).len : Math.hypot(nb.x - cur.x, nb.y - cur.y);
       let cost = nb.motorway ? dist * 0.4 : dist;
       if (nb.edge) {
         if (nb.edge.isAvenue) cost *= 0.6;

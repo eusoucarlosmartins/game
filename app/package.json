@@ -1,7 +1,7 @@
 {
   "name": "engarrafou-app",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": {
     "web": "cd .. && vite build --config app/vite.config.js",

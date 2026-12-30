@@ -8,7 +8,8 @@ import { cellKey, isWater, underExpress } from './grid.js';
 import { cam, view, focal, pitch, freeCenter } from './camera.js';
 import { eventOn, incidentEdge } from './events.js';
 import { ui, trees, plantTrees, mapKey, occupiedCells, heatColor, smoke } from './render.js';
-import { roadHalf, ringOf, stopSpot, clearOfRoads } from './roads.js';
+import { curveOf, along, nearest, expressY, EXPRESS } from './express.js';
+import { roadHalf, ringOf, stopSpot, clearOfRoads, expressEnds } from './roads.js';
 import { highland, isSC } from './sc.js';
 import { RIG } from './lots.js';
 import * as M from './city-models.js';
@@ -18,7 +19,7 @@ const NIGHT = look({ top: 0x0c1630, mid: 0x1c2c50, low: 0x34406a, hill: 0x18223a
 /** A noite com o reflexo do céu do dia: por isso ele entra bem mais fraco. */
 const DARK = { ...NIGHT, env: 0.1 };
 const SEA = [{ deep: 0x1c78a8, shallow: 0x58c0d0, sky: 0xb4dcf0 }, { deep: 0x143250, shallow: 0x28607c, sky: 0x34527c }];
-const WATER_Y = -0.13, DECK = 0.16, EXPRESS = 0.92;
+const WATER_Y = -0.13, DECK = 0.16;
 
 const wet = (/** @type {number} */ x, /** @type {number} */ y) => (isWater(Math.min(COLS - 1, Math.max(0, x)), Math.min(ROWS - 1, Math.max(0, y))) ? 1 : 0);
 /** Quanto de água há em volta do ponto (0 a 1), suave entre as células. @param {number} x @param {number} y */
@@ -28,8 +29,7 @@ export function wetness(x, y) {
 }
 /** Altura do asfalto: nas pontes ele sobe por cima da água. @param {number} x @param {number} y */
 export const roadY = (x, y) => wetness(x, y) * DECK;
-/** Altura da via expressa a `d` células do começo de um trecho de tamanho `len`. @param {number} d @param {number} len */
-export const expressY = (d, len) => { const k = Math.max(0, Math.min(1, (Math.min(d, len - d) - 0.45) / Math.min(1.8, (len - 0.9) / 2.2))); return k * k * (3 - 2 * k) * EXPRESS; };
+export { expressY };
 
 /** @type {Record<number, number[]>} */ const circles = {};
 /** Pontos do círculo de n lados, calculados uma vez. @param {number} n */
@@ -255,13 +255,15 @@ export function createCity(canvas, quality) {
     for (const b of works()) { const x = b.x + 0.5, z0 = b.y + 1.04, z1 = b.entrance.y + 0.5; kerb.strip(x, 0.016, z0, x, 0.016, z1, 0.33, KERB); road.strip(x, 0.022, z0, x, 0.022, z1, 0.28, ASPH); road.disc(x, 0.022, z1, 0.28, ASPH); kerb.disc(x, 0.016, z1, 0.33, KERB); }
     // vias expressas: rampa, tabuleiro, muretas e pilares
     for (const m of game.motorways) {
-      const ax = m.a.x + 0.5, az = m.a.y + 0.5, dx = m.b.x - m.a.x, dz = m.b.y - m.a.y, len = Math.hypot(dx, dz) || 1, N = Math.ceil(len * 8);
+      const v = curveOf(m), len = v.len, N = Math.ceil(len * 8), ends = expressEnds(m), ground = (/** @type {number} */ d) => along(v, d);
       // perto do chão a rampa vira rua: mesma cor, por baixo das faixas, e a mureta para na beira da pista
-      const lift = (/** @type {number} */ d) => { const e = expressY(d, len); return e + roadY(ax + (dx * d) / len, az + (dz * d) / len) * (1 - e / EXPRESS); };
-      const at = (/** @type {number} */ d) => [ax + (dx * d) / len, lift(d) + 0.03, az + (dz * d) / len];
-      const low = (/** @type {number} */ d) => expressY(d, len) < 0.3, side = (/** @type {number} */ d, /** @type {number} */ s) => clearOfRoads(ax + (dx * d) / len - (dz / len) * s, az + (dz * d) / len + (dx / len) * s);
+      const lift = (/** @type {number} */ d) => { const e = expressY(d, len, ends); const g = ground(d); return e + roadY(g.x, g.y) * (1 - e / EXPRESS); };
+      const at = (/** @type {number} */ d) => { const g = ground(d); return [g.x, lift(d) + 0.03, g.y]; };
+      const low = (/** @type {number} */ d) => expressY(d, len, ends) < 0.3, side = (/** @type {number} */ d, /** @type {number} */ s) => { const g = ground(d); return clearOfRoads(g.x - g.uy * s, g.y + g.ux * s); };
+      // cantos comuns entre um pedaço e o seguinte: a pista não abre fresta na curva
+      const edge = (/** @type {number} */ d, /** @type {number} */ s, /** @type {number} */ y) => { const p = ground(Math.max(0, d - 0.06)), q = ground(Math.min(len, d + 0.06)), g = ground(d), l = Math.hypot(q.x - p.x, q.y - p.y) || 1; return [g.x - ((q.y - p.y) / l) * s, y, g.y + ((q.x - p.x) / l) * s]; };
       for (const c of [m.a, m.b]) if (!game.adj.get(cellKey(c.x, c.y))?.size) { kerb.disc(c.x + 0.5, 0.016, c.y + 0.5, 0.35, KERB, 16); road.disc(c.x + 0.5, 0.019, c.y + 0.5, 0.3, ASPH, 16); }
-      for (let i = 0; i < N; i++) { const p = at((i / N) * len), q = at(((i + 1) / N) * len), d = ((i + 0.5) / N) * len, e = expressY(d, len), y = (/** @type {number[]} */ v, /** @type {number} */ t) => v[1] - 0.01 + Math.min(0.016, expressY(t * len, len)); if (!low(d) || [-0.34, 0, 0.34].every((s) => side(d, s) > 0)) { if (e > 0.02) xBody.beam(p, q, 0.34, 0, 0.07, 0x8b7ad8); } for (const s of [-1, 1]) if (!low(d) || side(d, s * 0.33) > 0.03) xBody.beam(p, q, 0.018, 0.08, 0, 0xd9d2ff, s * 0.33); xRoad.strip(p[0], y(p, i / N), p[2], q[0], y(q, (i + 1) / N), q[2], 0.3, e < 0.12 ? ASPH : 0x565a72); if (i % 4 < 2 && (!low(d) || side(d, 0) > 0.05)) xLine.strip(p[0], p[1] + 0.012, p[2], q[0], q[1] + 0.012, q[2], 0.011, WHITE); }
+      for (let i = 0; i < N; i++) { const p = at((i / N) * len), q = at(((i + 1) / N) * len), d = ((i + 0.5) / N) * len, e = expressY(d, len, ends), y = (/** @type {number[]} */ v, /** @type {number} */ t) => v[1] - 0.01 + Math.min(0.016, expressY(t * len, len, ends)); if (!low(d) || [-0.34, 0, 0.34].every((s) => side(d, s) > 0)) { if (e > 0.02) xBody.beam(p, q, 0.34, 0, 0.07, 0x8b7ad8); } for (const s of [-1, 1]) if (!low(d) || side(d, s * 0.33) > 0.03) xBody.beam(p, q, 0.018, 0.08, 0, 0xd9d2ff, s * 0.33); { const d0 = (i / N) * len, d1 = ((i + 1) / N) * len, y0 = y(p, i / N), y1 = y(q, (i + 1) / N); xRoad.quad(edge(d0, -0.3, y0), edge(d0, 0.3, y0), edge(d1, 0.3, y1), edge(d1, -0.3, y1), e < 0.12 ? ASPH : 0x565a72); } if (i % 4 < 2 && (!low(d) || side(d, 0) > 0.05)) xLine.strip(p[0], p[1] + 0.012, p[2], q[0], q[1] + 0.012, q[2], 0.011, WHITE); }
       for (let d = 1.4; d < len - 1; d += 1.5) { const p = at(d); if (clearOfRoads(p[0], p[2]) < 0.08) continue; xBody.beam([p[0], p[1] - 0.05, p[2] - 0.05], [p[0], p[1] - 0.05, p[2] + 0.05], 0.05, 0, p[1] + 0.3, 0x7466c0); }
     }
     const add = (/** @type {ReturnType<typeof sheet>} */ s, /** @type {THREE.Material} */ m, /** @type {number} */ order, cast = false) => { const o = new THREE.Mesh(s.geometry(), m); o.receiveShadow = true; o.castShadow = cast; o.frustumCulled = false; o.renderOrder = order; /** @type {THREE.Group} */ (net).add(o); };
@@ -276,7 +278,10 @@ export function createCity(canvas, quality) {
   function lift(v) {
     if (v.lot) return 0.026;
     const t = v.path?.[v.i], p = v.i > 0 ? v.path[v.i - 1] : null;
-    if (t && p && (Math.abs(t.x - p.x) > 1 || Math.abs(t.y - p.y) > 1)) { const dx = t.x - p.x, dy = t.y - p.y, len = Math.hypot(dx, dy); const e = expressY(((v.x - p.x - 0.5) * dx + (v.y - p.y - 0.5) * dy) / len, len); return e + roadY(v.x, v.y) * (1 - e / EXPRESS) + 0.036; }
+    if (t && p && (Math.abs(t.x - p.x) > 1 || Math.abs(t.y - p.y) > 1)) {
+      const m = game.motorways.find((q) => (q.a.x === p.x && q.a.y === p.y && q.b.x === t.x && q.b.y === t.y) || (q.b.x === p.x && q.b.y === p.y && q.a.x === t.x && q.a.y === t.y));
+      if (m) { const c = curveOf(m), e = expressY(nearest(c, v.x, v.y).d, c.len, expressEnds(m)); return e + roadY(v.x, v.y) * (1 - e / EXPRESS) + 0.036; }
+    }
     return roadY(v.x, v.y) + 0.022;
   }
   /** Altura das rodas do baú; na via expressa, a do cavalo. @param {{ x: number, y: number }} p @param {number} y */

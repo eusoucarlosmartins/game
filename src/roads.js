@@ -1,6 +1,7 @@
 // roads.js — grafo viário: estradas, pontes, avenidas, mão única, rotatórias,
 // semáforos e vias expressas. Mantém um índice célula → arestas para que achar
 // vizinhos não precise varrer a rede inteira.
+import { curveOf, along, nearest, smooth, knots, tooSharp } from './express.js';
 import { truckHome } from './vehicles.js';
 import { cellKey, edgeKey, isInside, isWater, blocksRoad, footprint } from './grid.js';
 import { game, infinite, emit, nextId, works } from './state.js';
@@ -29,7 +30,7 @@ export function refund(k, n = 1) {
 // ---------- desfazer ----------
 // Cada traço/toque do jogador é uma ação: as mudanças na rede vão para um diário
 // e, ao desfazer, voltam na ordem inversa junto com a diferença de estoque.
-/** @typedef {{ t: 'add' | 'del', e: Edge } | { t: 'av', e: Edge, isAvenue: boolean, oneWay: 0 | 1 | -1 } | { t: 'node', n: import('./state.js').RoadNode, type: 'none' | 'roundabout' | 'light' } | { t: 'mwadd' | 'mwdel', m: import('./state.js').Motorway } | { t: 'dpadd' | 'dpdel', d: import('./state.js').Depot } | { t: 'zone', z: typeof game.zones }} Op */
+/** @typedef {{ t: 'add' | 'del', e: Edge } | { t: 'av', e: Edge, isAvenue: boolean, oneWay: 0 | 1 | -1 } | { t: 'node', n: import('./state.js').RoadNode, type: 'none' | 'roundabout' | 'light' } | { t: 'mwvia', m: import('./state.js').Motorway, via: {x:number,y:number}[] | undefined } | { t: 'mwadd' | 'mwdel', m: import('./state.js').Motorway } | { t: 'dpadd' | 'dpdel', d: import('./state.js').Depot } | { t: 'zone', z: typeof game.zones }} Op */
 /** @type {Op[] | null} */
 let journal = null;
 /** @type {Record<string, number>} */
@@ -92,6 +93,8 @@ export function undo() {
       op.n.type = op.type;
     } else if (op.t === 'mwadd') {
       game.motorways = game.motorways.filter((m) => m !== op.m);
+    } else if (op.t === 'mwvia') {
+      op.m.via = op.via;
     } else if (op.t === 'dpadd') {
       removeDepot(op.d);
     } else if (op.t === 'dpdel') {
@@ -458,14 +461,40 @@ export function placeJunction(x, y, kind) {
   return true;
 }
 
+/** Esta curva serve? Devolve o motivo quando não. @param {import('./state.js').Motorway} m @param {{x:number,y:number}[]} via @returns {'' | 'predio' | 'fechada' | 'fora'} */
+export function bendProblem(m, via) {
+  const c = smooth(knots({ ...m, via }));
+  if (c.pts.some((p) => !isInside(Math.floor(p.x), Math.floor(p.y)))) return 'fora';
+  return tooSharp(c) ? 'fechada' : expressHits(m.a, m.b, via) ? 'predio' : '';
+}
+/** Menor curva que desvia dos prédios entre dois pontos. @param {{x:number,y:number}} a @param {{x:number,y:number}} b */
+function dodge(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), m = { id: '', a, b, heat: 0 };
+  for (let off = 1; off <= Math.min(6, len * 0.45); off += 0.5) for (const t of [0.5, 0.33, 0.67]) for (const s of [1, -1]) {
+    const via = [{ x: a.x + 0.5 + dx * t - (dy / len) * off * s, y: a.y + 0.5 + dy * t + (dx / len) * off * s }];
+    if (!bendProblem(m, via)) return via;
+  }
+  return null;
+}
+/** Muda as curvas de uma via expressa pronta (de graça, dá para desfazer). @param {import('./state.js').Motorway} m @param {{x:number,y:number}[]} via */
+export function bendMotorway(m, via) {
+  if (bendProblem(m, via)) return false;
+  rec({ t: 'mwvia', m, via: m.via });
+  m.via = via.length ? via : undefined;
+  emit('sound', 'click');
+  changed();
+  return true;
+}
+
 /** @param {{x:number,y:number}} a @param {{x:number,y:number}} b */
 export function buildMotorway(a, b) {
   if (Math.hypot(a.x - b.x, a.y - b.y) < 3) {
     emit('toast', 'A Via Expressa precisa ligar pontos mais distantes.');
     return false;
   }
-  if (expressHits(a, b)) {
-    emit('toast', 'A Via Expressa passaria por dentro de um prédio. Escolha outro ponto.');
+  const via = expressHits(a, b) ? dodge(a, b) : [];
+  if (!via) {
+    emit('toast', 'Não achei caminho para a Via Expressa entre os prédios. Escolha outro ponto.');
     emit('sound', 'alert');
     return false;
   }
@@ -473,7 +502,7 @@ export function buildMotorway(a, b) {
     emit('toast', 'Sem vias expressas no estoque!');
     return false;
   }
-  const m = { id: nextId('VX'), a: { ...a }, b: { ...b }, heat: 0 };
+  /** @type {import('./state.js').Motorway} */ const m = { id: nextId('VX'), a: { ...a }, b: { ...b }, heat: 0, ...(via.length ? { via } : {}) };
   game.motorways.push(m);
   rec({ t: 'mwadd', m });
   nodeAt(a.x, a.y);
@@ -633,11 +662,27 @@ export function clearOfRoads(x, y) {
   return d;
 }
 
-/** A via expressa de `a` até `b` passaria por dentro de um prédio, casa ou pátio? @param {{x:number,y:number}} a @param {{x:number,y:number}} b */
-export function expressHits(a, b) {
-  const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 10);
+/** @type {WeakMap<object, { v: number, ends: [number, number] }>} */ const endsOf = new WeakMap();
+/** Quanto a via expressa anda no chão em cada ponta, até sair do cruzamento, antes de a rampa subir. @param {import('./state.js').Motorway} m @returns {[number, number]} */
+export function expressEnds(m) {
+  const had = endsOf.get(m);
+  if (had && had.v === game.graphVersion) return had.ends;
+  const c = curveOf(m), max = Math.max(0, Math.min(1.8, (c.len - 3) / 2));
+  const flat = (/** @type {boolean} */ back) => {
+    let last = 0;
+    for (let d = 0.5; d <= max + 0.45 && d - last < 0.8; d += 0.1) { const p = along(c, back ? c.len - d : d); if ([-0.34, 0, 0.34].some((o) => clearOfRoads(p.x - p.uy * o, p.y + p.ux * o) < 0)) last = d; }
+    return Math.min(max, Math.max(0, last - 0.45));
+  };
+  /** @type {[number, number]} */ const ends = [flat(false), flat(true)];
+  endsOf.set(m, { v: game.graphVersion, ends });
+  return ends;
+}
+
+/** A via expressa de `a` até `b` (passando por `via`) entraria num prédio, casa ou pátio? @param {{x:number,y:number}} a @param {{x:number,y:number}} b @param {{x:number,y:number}[]} [via] */
+export function expressHits(a, b, via = []) {
+  const c = smooth(knots({ a, b, via })), n = Math.ceil(c.len * 10);
   for (let i = 0; i <= n; i++) {
-    const x = a.x + ((b.x - a.x) * i) / n, y = a.y + ((b.y - a.y) * i) / n;
+    const p = along(c, (c.len * i) / n), x = p.x - 0.5, y = p.y - 0.5;
     if (game.homes.some((h) => Math.abs(h.x - x) < 0.72 && Math.abs(h.y - y) < 0.72)) return true;
     if (works().some((q) => Math.abs(q.x - x) < 1.85 && Math.abs(q.y - y) < 0.85)) return true;
   }
@@ -659,7 +704,7 @@ export function stopSpot(s, posts = []) {
     let d = 9;
     for (const e of near) d = Math.min(d, segDist(x, y, e.a.x + 0.5, e.a.y + 0.5, e.b.x + 0.5, e.b.y + 0.5) - roadHalf(e));
     for (const g of rings) d = Math.min(d, Math.hypot(x - g.x, y - g.y) - g.r);
-    for (const m of game.motorways) d = Math.min(d, segDist(x, y, m.a.x + 0.5, m.a.y + 0.5, m.b.x + 0.5, m.b.y + 0.5) - 0.36);
+    for (const m of game.motorways) d = Math.min(d, nearest(curveOf(m), x, y).dist - 0.36);
     return d;
   };
   /** @param {number} x @param {number} y */
