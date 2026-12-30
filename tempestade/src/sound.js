@@ -25,7 +25,16 @@ export function createSound(on = true) {
     g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, at + d);
     o.connect(g).connect(N.out); o.start(at); o.stop(at + d + 0.02);
   };
-  const BASS = [55, 55, 65.4, 49], TUNE = [220, 261.6, 293.7, 329.6, 392, 440];
+  /** Uma música por clima: baixo, notas, passo da melodia, timbre e andamento. */
+  const SONGS = {
+    tarde: { bass: [55, 55, 65.4, 49], tune: [220, 261.6, 293.7, 329.6, 392, 440], step: 5, tone: 'triangle', beat: 0.15 },
+    manha: { bass: [65.4, 49, 55, 43.7], tune: [261.6, 293.7, 329.6, 392, 440, 523.3], step: 1, tone: 'sine', beat: 0.158 },
+    nublado: { bass: [49, 58.3, 43.7, 65.4], tune: [196, 233.1, 261.6, 293.7, 349.2, 392], step: 5, tone: 'triangle', beat: 0.162 },
+    aurora: { bass: [58.3, 43.7, 49, 65.4], tune: [233.1, 293.7, 349.2, 392, 466.2, 587.3], step: 1, tone: 'sine', beat: 0.155 },
+    noite: { bass: [41.2, 41.2, 49, 36.7], tune: [164.8, 196, 220, 246.9, 293.7, 329.6], step: 7, tone: 'sine', beat: 0.17 },
+    rubro: { bass: [55, 58.3, 55, 51.9], tune: [220, 233.1, 277.2, 293.7, 329.6, 440], step: 7, tone: 'square', beat: 0.136 },
+  };
+  let song = SONGS.tarde;
   /** música: tambor e baixo sempre, mais notas quando a tempestade chega perto */
   function music() {
     if (!ctx || !playing) return;
@@ -33,10 +42,11 @@ export function createSound(on = true) {
     while (next < ctx.currentTime + 0.2) {
       const b = beat % 16, bar = Math.floor(beat / 16) % 4;
       if (b % 8 === 0 || (tension > 0.5 && b % 4 === 0)) note(110, next, 0.22, 0.16, 'sine', 42);
-      if (b % 4 === 2) note(BASS[bar], next, 0.28, 0.075, 'triangle');
-      if (b % 2 === 0 && tension > 0.25) note(BASS[bar] * 2, next, 0.1, 0.02 + tension * 0.025, 'sawtooth');
-      if ((beat * 7) % 11 < 3 + tension * 3) note(TUNE[(beat * 5 + bar * 2) % 6], next, 0.32, 0.018, 'triangle');
-      next += 0.15 - tension * 0.022; beat++;
+      if (b % 4 === 2) note(song.bass[bar], next, 0.28, 0.075, 'triangle');
+      if (b % 2 === 0 && tension > 0.25) note(song.bass[bar] * 2, next, 0.1, 0.02 + tension * 0.025, 'sawtooth');
+      // a melodia respira: a cada oito compassos, dois ficam só com o baixo
+      if (Math.floor(beat / 16) % 8 < 6 && (beat * 7) % 11 < 3 + tension * 3) note(song.tune[(beat * song.step + bar * 2 + Math.floor(beat / 64) % 3) % 6], next, 0.32, song.tone === 'square' ? 0.007 : 0.018, /** @type {OscillatorType} */ (song.tone));
+      next += song.beat - tension * 0.022; beat++;
     }
   }
   return {
@@ -51,6 +61,8 @@ export function createSound(on = true) {
       N.wind.gain.setTargetAtTime(Math.min(0.14, (v / 36) ** 2 * 0.09 + close * 0.05), T, 0.1); N.wf.frequency.setTargetAtTime(380 + v * 22, T, 0.1); N.rum.gain.setTargetAtTime(0.05 + close * 0.4, T, 0.2);
       tension = close; music();
     },
+    /** @param {string} [look] clima da fase */
+    mood(look = 'tarde') { song = SONGS[/** @type {keyof typeof SONGS} */ (look)] || SONGS.tarde; },
     quiet() { playing = false; if (ctx && N) for (const g of [N.eg, N.wind, N.rum, N.skid]) g.gain.setTargetAtTime(0, ctx.currentTime, 0.08); },
     /** @param {string} k @param {number} [v] */
     cue(k, v = 5) {

@@ -18,10 +18,10 @@
 <body>
   <canvas id="view" aria-label="Estrada do porto até o farol"></canvas>
   <div id="hud" hidden>
-    <div id="goal"><small id="goalKind"></small><b id="goalName"></b><span id="cargo"><i id="cargoBar"></i></span></div>
+    <div id="goal"><small id="goalKind"></small><b id="goalName"></b><span id="cargo"><i id="cargoBar"></i></span><ul id="marks" aria-label="Estrelas"><li id="markTask"></li><li id="markTime"></li><li id="markGhost" hidden></li></ul></div>
     <div id="clock"><small>Tempo</small><b id="time">0:00.0</b><span id="coins" aria-label="Peças"></span></div>
     <button id="pause" aria-label="Pausar">❚❚</button>
-    <div id="storm"><small>Tempestade a <b id="stormM"></b></small><span><i id="stormBar"></i></span></div>
+    <div id="storm"><small id="farRow">Farol a <b id="farM"></b></small><small>Tempestade a <b id="stormM"></b></small><span><i id="stormBar"></i></span></div>
     <div id="speed"><b id="kmh">0</b><small>km/h</small></div>
     <div id="pin" aria-hidden="true"><b id="pinM"></b></div>
     <p id="toast" role="status"></p>
@@ -46,6 +46,7 @@
         <li><b>Derrapar:</b> vire e segure FREIO; ao soltar, vem um turbo. No computador, espaço.</li>
         <li><b>Entregas:</b> pegue a carga na luz azul e leve até a luz amarela. Batida forte estraga a carga.</li>
         <li><b>Estrelas:</b> uma por chegar, uma pela missão da fase e uma pelo tempo.</li>
+        <li><b>Fantasma:</b> ao repetir uma fase, a sua melhor corrida aparece na pista. Tente passar na frente.</li>
         <li><b>Peças:</b> as engrenagens douradas compram melhorias, veículos e visual na garagem.</li>
       </ul>
     </details>
@@ -59,7 +60,7 @@
     <header><h2 id="sheetTitle" tabindex="-1"></h2><button id="back" class="alt">Voltar</button></header>
     <div id="sheetBody"></div>
   </section>
-  <div id="load" role="status" hidden>Preparando a pista…</div>
+  <div id="load" role="status" hidden><span>Preparando a pista…</span><button id="reload" class="big" hidden>Recarregar o jogo</button></div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

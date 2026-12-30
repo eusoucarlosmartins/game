@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import * as W from '../src/world.js';
-import { DT, newGame, step, pilot, result, lead } from '../src/sim.js';
+import { DT, newGame, retry, step, pilot, result, progress, lead } from '../src/sim.js';
 import { COUNT, stage, daily, marathon, ease, lengthOf } from '../src/courses.js';
 import { tune, TREE, VEHICLES, STYLES } from '../src/garage.js';
 
@@ -35,12 +35,24 @@ describe('percursos da campanha', () => {
   });
 });
 
+describe('estrelas durante a corrida', () => {
+  it('o painel nunca contradiz o resultado', () => {
+    for (let n = 0; n < 20; n++) { const S = stage(n); W.loadCourse(S.course); const R = newGame('normal', { rules: S.rules, goal: S.mission }); let lost = false, got = false, late = false;
+      for (let i = 0; i < 420 / DT && R.phase !== 'chegou' && R.phase !== 'pego'; i++) { step(R, pilot(R, 0.6)); R.events = []; if (i % 20) continue; const p = progress(R); if (R.phase === 'corre') { lost ||= !p.task.ok; got ||= p.task.got; late ||= !p.time.ok; } }
+      if (R.phase !== 'chegou') continue; const r = result(R);
+      if (lost) expect(r.task, `${S.id} dada como perdida`).toBe(false); if (got) expect(r.task, `${S.id} dada como garantida`).toBe(true); if (late) expect(r.fast, S.id).toBe(false); }
+  }, 60000);
+});
 describe('equilíbrio', () => {
   /** @param {number} from @param {number} to @param {(n: number) => import('../src/garage.js').Tuned} kit @param {boolean} [forte] */
   const failures = (from, to, kit, forte = false) => { const bad = []; for (let n = from; n < to; n++) { const S = stage(n, forte), a = run(S, 0.95, kit(n)); if (a.R.phase !== 'chegou') bad.push(`${S.id} ${a.R.t.s.toFixed(0)}/${W.LENGTH}`); } return bad; };
   it('metade da campanha termina com o triciclo de fábrica', () => { expect(failures(0, 40, () => tune())).toEqual([]); }, 60000);
   it('as fases finais terminam com as melhorias que dá para ter até ali', () => { expect(failures(40, COUNT, kitAt)).toEqual([]); }, 60000);
-  it('a segunda volta termina com a árvore dessa altura', () => { expect(failures(0, COUNT, () => kitAt(79), true).length).toBeLessThan(2); }, 60000); // o piloto de teste bate bastante: uma azarada é aceitável
+it('a segunda volta termina com a árvore dessa altura, continuando no máximo uma vez', () => {
+    const bad = []; let again = 0;
+    for (let n = 0; n < COUNT; n++) { const S = stage(n, true); W.loadCourse(S.course); const R = newGame('normal', { rules: S.rules, tuned: kitAt(79), goal: S.mission }); for (let i = 0; i < 600 / DT && R.phase !== 'chegou'; i++) { if (R.phase === 'pego') { if (R.tries) break; retry(R); again++; } step(R, pilot(R, 0.95)); R.events = []; } if (R.phase !== 'chegou') bad.push(S.id); }
+    expect(bad).toEqual([]); expect(again).toBeLessThan(5);
+  }, 60000);
   it('piloto mediano com as melhorias da época', () => {
     let secs = 0, coins = 0, all = 0; const st = [0, 0, 0, 0], out = [];
     for (let n = 0; n < COUNT; n++) { const S = stage(n), a = run(S, 0.55, kitAt(n)); secs += a.R.time; st[a.res.stars]++; coins += a.R.coins; all += W.PIECES.length; out.push(`${S.id}:${a.res.stars}${a.res.task ? 'm' : ''}${a.res.fast ? 't' : ''} ${a.R.time.toFixed(0)}/${S.rules.par}s perto${a.near.toFixed(0)} q${a.falls}`); }

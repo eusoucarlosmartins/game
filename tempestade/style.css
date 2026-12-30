@@ -61,9 +61,12 @@ details { max-width: 440px; } summary { padding: 12px 0; font-weight: 600; curso
 .node::before { content: ''; position: absolute; left: 22px; top: -16px; height: 14px; border-left: 3px solid #fff3e040; } .branch > .node:nth-of-type(1)::before { display: none; } .node.own { background: #7a4a1e; border-color: #ffc65a; } .node.own::before { border-color: #ffc65a; } .node.can { border-color: #f08a2c; } .node.far { opacity: .55; }
 .ends { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .ends .node { grid-template-columns: 1fr; } .ends .node i { grid-column: 1; grid-row: auto; }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; } .swatch { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 7px 13px 7px 9px; border: 2px solid #fff3e040; border-radius: 6px; background: #2a140888; font-weight: 600; font-size: 14px; } .swatch i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff3e0aa; } .swatch[aria-pressed=true] { border-color: #ffc65a; background: #7a4a1e; } .swatch:disabled { opacity: .55; }
-#load { position: fixed; inset: 0; display: grid; place-items: center; background: #2a1408; font: 700 30px 'Barlow Condensed', sans-serif; z-index: 5; }
+#load { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; background: #2a1408; font: 700 30px 'Barlow Condensed', sans-serif; z-index: 5; }
 @media (orientation: portrait) { #sheet.half { top: 40%; } } @media (orientation: landscape) { #sheet.half { left: 46%; } }
 @media (max-height: 480px) { #sheet h2 { font-size: 28px; } #sheet header { padding-bottom: 4px; } .lead { display: none; } .alt { padding: 8px 16px; } }
 @media (orientation: portrait) and (max-width: 480px) { #menu .row .big { width: 100%; } #menu .row .alt { flex: 1; } }
 #menu > *, #panel > * { flex-shrink: 0; } .chips.wrap { flex-wrap: wrap; } #levels button { min-height: 44px; }
 h2:focus { outline: none; }
+#marks { margin: 5px 0 0; white-space: nowrap; padding: 0; list-style: none; font-size: 15px; font-weight: 700; line-height: 1.35; color: #ffd27a; pointer-events: none; font-variant-numeric: tabular-nums; }
+#marks .got { color: #a8f0b0; } #marks .out { color: #fff3e0; opacity: .6; text-decoration: line-through; } #marks .soon { color: #ff9a5c; } #storm small { display: block; }
+#markGhost { margin-top: 2px; }

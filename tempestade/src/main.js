@@ -1,11 +1,12 @@
 // main.js — liga física, cena, som, controles e telas.
 import { createScene } from './scene.js';
 import { createSound } from './sound.js';
-import { LEVELS, DT, newGame, step, speed, lead, target, result, retry, pilot, zoneAt } from './sim.js';
+import { LEVELS, DT, newGame, step, speed, lead, target, progress, result, retry, pilot, zoneAt } from './sim.js';
 import { JOBS, PIECES, CLASSIC, COURSE, LENGTH, half, loadCourse } from './world.js';
 import { REGIONS, stage, daily, marathon, ease } from './courses.js';
 import { STYLES, tune, vehicle } from './garage.js';
 import { KEY, read, reward, next, starsOf, regionsDone, isOpen } from './progress.js';
+import { recorder, load as loadGhost, keep as keepGhost, clear as clearGhosts, where, gapAt } from './ghost.js';
 import { stagesScreen, garageScreen, brief } from './screens.js';
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -13,7 +14,7 @@ const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.get
 /** @typedef {import('./courses.js').Stage} Stage */
 let save = read(null);
 try { save = read(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { /* sem jogo salvo */ }
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* sem espaço */ } };
+const store = () => { const put = () => localStorage.setItem(KEY, JSON.stringify(save)); try { put(); } catch { clearGhosts(); try { put(); } catch { /* sem espaço nem assim */ } } };
 const clock = (/** @type {number} */ t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
 const canvas = /** @type {HTMLCanvasElement} */ ($('view'));
@@ -50,6 +51,7 @@ const keys = new Set(), touch = { steer: 0, gas: false, brake: false, id: -1, x:
 addEventListener('keydown', (e) => {
   if (mode === 'jogo' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (!e.repeat && e.code === 'Escape' && ['fases', 'garagem', 'resumo'].includes(mode)) menu();
+  else if (!e.repeat && e.code === 'Enter' && mode === 'resumo' && document.activeElement === $('panelTitle')) $('go').click();
   else if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) { if (mode === 'jogo') pause(); else if (mode === 'pausa') resume(); }
   keys.add(e.code);
 });
@@ -97,7 +99,7 @@ function show() {
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function menu() {
   bank(); mode = 'menu'; mara.on = false; S = null; R = newGame(save.level); R.wait = 0; scene.cut();
-  $('levels').replaceChildren(.../** @type {Level[]} */ (Object.keys(LEVELS)).map((k) => { const b = document.createElement('button'); b.textContent = LEVELS[k].name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(k === save.level)); b.onclick = () => { save.level = k; store(); menu(); }; return b; }));
+  $('levels').replaceChildren(.../** @type {Level[]} */ (Object.keys(LEVELS)).map((k) => { const b = document.createElement('button'); b.textContent = LEVELS[k].name; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(k === save.level)); b.onclick = () => { save.level = k; store(); menu(); /** @type {HTMLElement | null} */ ($('levels').querySelector('[aria-checked=true]'))?.focus({ preventScroll: true }); }; return b; }));
   const go = next(save), total = starsOf(save), first = !Object.keys(save.camp).length;
   $('play').textContent = first ? 'Começar a campanha' : 'Continuar'; $('nextUp').textContent = `${go.forte ? 'Segunda volta, ' : ''}Região ${Math.floor(go.n / 10) + 1}, fase ${(go.n % 10) + 1}: ${REGIONS[Math.floor(go.n / 10)].names[go.n % 10]}`;
   $('best').textContent = first ? '' : `${total} de 480 ★ · ${regionsDone(save)} de 8 regiões · ${save.garage.coins.toLocaleString('pt-BR')} peças`;
@@ -123,9 +125,14 @@ function labels() {
 $('autogas').onchange = () => { save.auto = /** @type {HTMLInputElement} */ ($('autogas')).checked; store(); };
 $('mute').onclick = () => { save.sound = sound.toggle(); store(); labels(); };
 $('qual').onclick = () => { save.q = save.q >= 2 ? -1 : save.q + 1; store(); if (save.q >= 0) lastQ = save.q; scene.quality(lastQ, save.q < 0); labels(); };
+/** melhor corrida desta fase, e a que está sendo gravada @type {import('./ghost.js').Ghost | null} */
+let ghost = null;
+let tape = recorder();
+const trackId = () => (mara.on ? '' : S ? S.id : 'classica');
 function begin() {
-  bank(); won = null;
+  bank(); won = null; coach = S?.id === '1-1' && !save.camp['1-1'] ? 0 : -1; warnedStorm = false;
   R = S ? newGame(save.level, { rules: ease(S.rules, save.level), tuned: tune(save.garage.tree, vehicle(save.garage.car)), goal: S.mission }) : newGame(save.level);
+  ghost = trackId() ? loadGhost(trackId()) : null; tape = recorder(); sound.mood(COURSE.look);
   mode = 'jogo'; acc = 0; tally = 0; count = ''; toastT = 0; wait = 0; $('toast').classList.remove('on'); scene.cut(); sound.start(); show();
 }
 $('play').onclick = () => { const go = next(save); intro(stage(go.n, go.forte)); };
@@ -146,7 +153,7 @@ $('copy').onclick = () => { const a = document.createElement('a'), u = URL.creat
 $('load2').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const f = /** @type {HTMLInputElement} */ ($('file')), file = f.files?.[0]; if (!file) return;
-  let ok = false; try { const d = file.size < 200000 ? JSON.parse(await file.text()) : null; if (d?.jogo === 'tempestade' && d.save && (!(starsOf(save) || save.garage.coins || save.garage.tree.length || save.run || Object.keys(save.best).length) || confirm('Trocar o progresso deste aparelho pelo do arquivo?'))) { save = read(d.save); store(); location.reload(); return; } else if (d?.jogo === 'tempestade') ok = true; } catch { /* arquivo estranho */ }
+  let ok = false; try { const d = file.size < 200000 ? JSON.parse(await file.text()) : null; if (d?.jogo === 'tempestade' && d.save && (!(starsOf(save) || save.garage.coins || save.garage.tree.length || save.run || Object.keys(save.best).length) || confirm('Trocar o progresso deste aparelho pelo do arquivo?'))) { save = read(d.save); clearGhosts(); store(); location.reload(); return; } else if (d?.jogo === 'tempestade') ok = true; } catch { /* arquivo estranho */ }
   f.value = ''; menu(); if (!ok) $('best').textContent = 'Esse arquivo não é uma cópia da Fuga da Tempestade.';
 };
 /** @param {string} title @param {string} text @param {string} go @param {() => void} act @param {string[]} [items] */
@@ -156,6 +163,11 @@ function panel(title, text, go, act, items = []) {
 }
 function pause() { if (mode !== 'jogo' || R.phase === 'pego' || R.phase === 'chegou') return; mode = 'pausa'; panel('Pausa', 'A tempestade também parou. Por enquanto.', 'Continuar', resume); $('over').textContent = 'Começar de novo'; $('over').hidden = false; show(); }
 function resume() { mode = 'jogo'; sound.start(); show(); }
+// o iPhone pode derrubar o 3D com o jogo em segundo plano: pausa, e monta a cena de novo quando voltar
+let lost = 0;
+$('reload').onclick = () => location.reload();
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); pause(); $('load').hidden = false; clearTimeout(lost); lost = window.setTimeout(() => { $('reload').hidden = false; }, 5000); });
+canvas.addEventListener('webglcontextrestored', () => { try { scene.dispose(); } catch { /* já se foi com a placa */ } scene = make(); dress(); fit(); scene.cut(); scene.render(R, 0, {}); clearTimeout(lost); $('load').hidden = $('reload').hidden = true; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 /** o que a vitória rendeu @type {{ pay: number, region: boolean, record: boolean } | null} */
 let won = null;
@@ -166,7 +178,8 @@ function settle() {
     const was = regionsDone(save); won.pay = reward(save, S, { coins: R.coins, time: R.time, stars: r.stars }, save.level); R.over2 = true; won.region = regionsDone(save) > was;
     if (mara.on) save.run = Math.max(save.run, mara.n + 1);
   } else { const old = save.best[save.level]; won.record = !!old && R.time < old.time; save.best[save.level] = { time: Math.min(R.time, old?.time ?? Infinity), stars: Math.max(r.stars, old?.stars ?? 0) }; }
-  store();
+  store(); // o progresso vem antes: o fantasma só usa o espaço que sobrar
+  if (trackId() && !R.tries) { if (S?.id.startsWith('dia-')) for (const k of Object.keys(localStorage)) if (k.startsWith('tempestade-fantasma:dia-') && !k.endsWith(S.id)) localStorage.removeItem(k); keepGhost(trackId(), R.time, tape.p); }
 }
 const PEOPLE = ['ze', 'nina', 'caco', 'lia', 'tonho'];
 function finish() {
@@ -187,6 +200,15 @@ function finish() {
   show();
 }
 
+/** Primeira corrida: cada comando é ensinado na hora em que serve. -1 = já sabe jogar */
+let coach = -1, warnedStorm = false;
+const finger = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+function teach() {
+  const t = R.t, say = (/** @type {string} */ m) => { toast(m, 3.2); coach++; };
+  if (R.phase !== 'corre' || toastT > 0) return;
+  if (!warnedStorm && lead(R) < 60 && R.time > 4) { warnedStorm = true; toast('A tempestade está perto. Não pare!', 3); return; }
+  if (coach === 0) { if (t.gas > 0.5) coach++; else if (R.time > 0.6) say(finger ? 'Segure ACELERA' : 'Segure a seta para cima'); } else if (coach === 1) { if (R.time > 3) say(finger ? 'Arraste o dedo à esquerda para virar' : 'Vire com as setas dos lados'); } else if (coach === 2) { if (t.s > 170) say('Peças douradas compram melhorias'); } else if (coach === 3) { if (t.s > 330 && Math.abs(t.steer) > 0.4) say(finger ? 'Virando, segure FREIO: derrapa e ganha turbo' : 'Virando, segure Espaço: derrapa e ganha turbo'); } else if (warnedStorm) coach = -1;
+}
 /** @param {import('./sim.js').Ev} e */
 function tell(e) {
   const j = JOBS[e.id || 0];
@@ -213,6 +235,12 @@ function hud(p, dt) {
   $('goalKind').textContent = R.carrying ? `Leve até: ${j.place}` : 'Pegue a carga'; $('goalName').textContent = `${j.emoji} ${j.name}`;
   $('cargo').style.visibility = R.carrying ? 'visible' : 'hidden'; $('cargoBar').style.width = `${R.cargo}%`;
   $('pinM').textContent = `${Math.max(0, Math.round(g.s - R.t.s))} m`; $('pin').classList.toggle('gold', R.carrying);
+  const w = progress(R), mark = (/** @type {string} */ id, /** @type {string} */ t, /** @type {boolean} */ ok, got = false) => { $(id).textContent = `${ok ? '★' : '☆'} ${t}`; $(id).className = got ? 'got' : ok ? '' : 'out'; };
+  mark('markTask', w.task.text, w.task.ok, w.task.got); mark('markTime', `até ${Math.floor(R.L.par / 60)}:${String(Math.round(R.L.par % 60)).padStart(2, '0')}`, w.time.ok); $('markTime').classList.toggle('soon', w.time.ok && w.time.left < 15);
+  $('farM').textContent = w.left >= 1000 ? `${(w.left / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(w.left / 10) * 10} m`;
+  $('marks').hidden = mara.on; const lag = ghost && !R.tries && R.time > 2 ? gapAt(ghost, R.t.s, R.time) : null; $('markGhost').hidden = lag === null;
+  if (lag !== null) { $('markGhost').textContent = `${lag <= 0 ? '−' : '+'}${Math.abs(lag).toFixed(1)} s do fantasma`; $('markGhost').className = lag <= 0 ? 'got' : 'soon'; }
+  if (coach >= 0) teach();
   $('time').textContent = clock(R.time); $('kmh').textContent = String(Math.round(v * 3.6));
   $('stormM').textContent = `${m} m`; $('stormBar').style.transform = `scaleX(${1 - Math.min(1, m / R.L.max)})`; $('storm').classList.toggle('near', m < 45);
 }
@@ -227,7 +255,7 @@ function frame(now) {
   if (mode === 'jogo') {
     acc += dt;
     const bot = shot >= 0;
-    while (acc >= DT) { step(R, bot ? pilot(R, shot) : input()); acc -= DT; }
+    while (acc >= DT) { step(R, bot ? pilot(R, shot) : input()); acc -= DT; if (R.phase === 'corre' || R.phase === 'resgate') tape.note(R); }
     for (const e of R.events) tell(e);
     if (R.phase === 'chegou' && !won) settle();
     if (R.phase === 'chegou' || R.phase === 'pego') { wait += dt; if (wait > (R.phase === 'chegou' ? 3.6 : 1.3)) { wait = 0; scene.render(R, dt, {}); R.events = []; finish(); return; } } else wait = 0;
@@ -235,7 +263,7 @@ function frame(now) {
   const close = 1 - Math.min(1, Math.max(0, (lead(R) - 5) / 110));
   if (mode === 'jogo') sound.drive(Math.abs(speed(R)), R.t.gas, Math.min(1, Math.abs(R.t.slip) / 6), close, R.t.air);
   const first = R.phase === 'larga' && R.time === 0, k = Math.max(0, (R.wait - 0.7) / 2.3);
-  const p = scene.render(R, dt, { ahead: mode === 'jogo' && R.phase === 'corre' ? acc : 0, intro: first ? k * k * (3 - 2 * k) : 0 });
+  const p = scene.render(R, dt, { ahead: mode === 'jogo' && R.phase === 'corre' ? acc : 0, intro: first ? k * k * (3 - 2 * k) : 0, ghost: ghost && !R.tries && R.phase !== 'chegou' ? where(ghost, R.time) : null });
   R.events = [];
   if (mode === 'jogo') hud(p, dt);
   tally++;

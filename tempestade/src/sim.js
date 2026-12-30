@@ -28,7 +28,7 @@ export const DT = 1 / 120;
 export function newGame(level, o = {}) {
   const p = at(12, 0), y = ground(12, 0).y + REST;
   return {
-    level, L: /** @type {Rules} */ (o.rules || LEVELS[level]), M: o.tuned || tune(), goal: o.goal || 'cargas', coins: 0, got: /** @type {Set<number>} */ (new Set()), falls: 0, hits: 0, gust: 0, warned: -1, /** peças já pagas */ over2: false, /** vezes que continuou depois de ser pego */ tries: 0,
+    level, L: /** @type {Rules} */ (o.rules || LEVELS[level]), M: o.tuned || tune(), goal: o.goal || 'cargas', coins: 0, got: /** @type {Set<number>} */ (new Set()), falls: 0, hits: 0, turbos: 0, gust: 0, warned: -1, /** peças já pagas */ over2: false, /** vezes que continuou depois de ser pego */ tries: 0,
     phase: /** @type {'larga' | 'corre' | 'resgate' | 'chegou' | 'pego'} */ ('larga'), time: 0, wait: 3,
     t: { x: p.x, y, z: p.z, yaw: p.a, vx: 0, vy: 0, vz: 0, spin: 0, pitch: 0, roll: 0, dp: 0, dr: 0, s: 12, off: 0, air: false, airTime: 0, drift: false, charge: 0, boost: 0, slip: 0, steer: 0, gas: 0, dist: 0, stuck: 0, floor: /** @type {import('./world.js').Floor} */ ('areia'), squash: 0 },
     storm: 12 - (o.rules || LEVELS[level]).gap, hold: 0, choke: 0,
@@ -85,7 +85,7 @@ export function step(R, I) {
   if (onRoad) {
     if (brake && !t.drift && Math.abs(t.steer) > 0.22 && f > 10 && !over) { t.drift = true; t.charge = 0; R.events.push({ e: 'derrapa' }); }
     if (t.drift && (!brake || f < 6)) {
-      if (t.charge > 0.35) { t.boost = Math.min(1.7, 0.35 + t.charge * 0.85) * M.burst; R.events.push({ e: 'turbo', v: t.boost }); }
+      if (t.charge > 0.35) { t.boost = Math.min(1.7, 0.35 + t.charge * 0.85) * M.burst; R.turbos++; R.events.push({ e: 'turbo', v: t.boost }); }
       t.drift = false; t.charge = 0;
     }
     const top = M.top + (t.boost > 0 ? 8 : 0), push = t.drift ? Math.max(0.55, gas) : brake ? 0 : gas;
@@ -303,9 +303,19 @@ function storm(R, dt) {
 }
 
 /** Resultado: 1 estrela por chegar, 1 pela missão e 1 pelo tempo. @param {Game} R */
+/** Como estão as duas estrelas que não são "chegar", no meio da corrida. ok: ainda dá; got: já garantida. @param {Game} R */
+export function progress(R) {
+  const n = JOBS.length, bad = R.lost.length + R.done.filter((d) => d.cargo < 70).length, need = Math.ceil(PIECES.length * 0.6);
+  const task = R.goal === 'pecas' ? { text: `${Math.min(R.coins, need)}/${need} peças`, ok: R.coins + PIECES.filter((p) => p.s > R.t.s - 30 && !R.got.has(p.id)).length >= need, got: R.coins >= need }
+    : R.goal === 'turbo' ? { text: `${Math.min(8, R.turbos)}/8 turbos`, ok: true, got: R.turbos >= 8 } : R.goal === 'limpa' ? { text: R.falls ? 'caiu na água' : `${R.hits}/3 batidas`, ok: R.hits <= 3 && !R.falls, got: false }
+      : R.goal === 'resgate' ? { text: `${R.done.length}/${n} entregues`, ok: !R.lost.length, got: R.done.length === n }
+        : R.goal === 'fragil' ? { text: `carga ${Math.round(R.cargo)}%, mín. 60%`, ok: !R.lost.length && Math.round(R.cargo) >= 60, got: false }
+          : { text: `${R.done.filter((d) => d.cargo >= 70).length}/${n} inteiras`, ok: !bad && (!R.carrying || Math.round(R.cargo) >= 70), got: R.done.length === n && !bad };
+  return { task, time: { ok: R.time <= R.L.par, left: Math.max(0, R.L.par - R.time) }, left: Math.max(0, LENGTH - 22 - R.t.s) };
+}
 export function result(R) {
   const good = R.done.filter((d) => d.cargo >= 70).length, fast = R.time <= R.L.par, won = R.phase === 'chegou';
-  const task = R.goal === 'pecas' ? R.coins >= Math.ceil(PIECES.length * 0.6) : R.goal === 'limpa' ? R.hits <= 3 && !R.falls : R.goal === 'resgate' ? R.done.length === JOBS.length : R.goal === 'fragil' ? R.done.some((d) => d.cargo >= 60) : good === JOBS.length;
+  const task = R.goal === 'turbo' ? R.turbos >= 8 : R.goal === 'pecas' ? R.coins >= Math.ceil(PIECES.length * 0.6) : R.goal === 'limpa' ? R.hits <= 3 && !R.falls : R.goal === 'resgate' ? R.done.length === JOBS.length : R.goal === 'fragil' ? R.done.some((d) => d.cargo >= 60) : good === JOBS.length;
   return { won, good, fast, task, stars: won ? 1 + (task ? 1 : 0) + (fast ? 1 : 0) : 0 };
 }
 

@@ -6,7 +6,7 @@ import { PLACE } from './world.js';
 /** @typedef {import('./world.js').Place} Place */
 /** @typedef {import('./world.js').Put} Put */
 /** @typedef {import('./sim.js').Rules} Rules */
-/** @typedef {'cargas' | 'pecas' | 'fragil' | 'resgate' | 'pesada' | 'limpa' | 'chefe'} Mission */
+/** @typedef {'cargas' | 'pecas' | 'fragil' | 'resgate' | 'pesada' | 'limpa' | 'turbo' | 'chefe'} Mission */
 /** @typedef {{ id: string, title: string, region: number, mission: Mission, course: Course, rules: Rules, bonus: number }} Stage */
 
 /** @param {number} seed */
@@ -18,16 +18,22 @@ export function dice(seed) {
 
 /** kinds: ordem em que os trechos se alternam. wind: força do vento, de 0 a 1. */
 export const REGIONS = /** @type {{ name: string, text: string, look: string, kinds: Place[], wind: number, names: string[] }[]} */ ([
-  { name: 'Dunas do Sal', text: 'Areia, rampas e as primeiras entregas.', look: 'tarde', kinds: ['dunas', 'cais'], wind: 0, names: ['Primeira luz', 'Trilha do poço', 'Duna alta', 'Vila de lata', 'Copo de vidro', 'Seis esperando', 'Rastro dourado', 'Bigorna', 'Sem tropeço', 'Farol da Areia'] },
+  { name: 'Dunas do Sal', text: 'Areia, rampas e as primeiras entregas.', look: 'tarde', kinds: ['dunas', 'cais'], wind: 0, names: ['Primeira luz', 'Trilha do poço', 'Duna alta', 'Vila de lata', 'Copo de vidro', 'Quatro esperando', 'Rastro dourado', 'Bigorna', 'Sem tropeço', 'Farol da Areia'] },
   { name: 'Porto Velho', text: 'Contêineres, plataformas e barris soltos.', look: 'tarde', kinds: ['cais', 'patio'], wind: 0, names: ['Portão leste', 'Corredor de aço', 'Moedas do cais', 'Turno da tarde', 'Caixa de lâmpadas', 'Doca lotada', 'Sucata boa', 'Motor de navio', 'Mão firme', 'Farol do Porto'] },
   { name: 'Salinas Brancas', text: 'Chão claro, muito espaço e vento de lado.', look: 'manha', kinds: ['salina', 'dunas', 'cais'], wind: 0.35, names: ['Mar de sal', 'Vento leste', 'Espelho', 'Pirâmides', 'Vidro soprado', 'Salineiros', 'Grão de ouro', 'Dez sacos', 'Linha reta', 'Farol Branco'] },
-  { name: 'Quebra-mar', text: 'Pista estreita, buracos e água dos dois lados.', look: 'nublado', kinds: ['quebramar', 'cais', 'quebramar', 'patio'], wind: 0.25, names: ['Pedra molhada', 'Primeiro salto', 'Maré cheia', 'Três buracos', 'Ovos frescos', 'Pescadores', 'Concha rara', 'Âncora', 'Pés secos', 'Farol da Pedra'] },
+  { name: 'Quebra-mar', text: 'Pista estreita, buracos e água dos dois lados.', look: 'nublado', kinds: ['quebramar', 'cais', 'quebramar', 'patio'], wind: 0.25, names: ['Pedra molhada', 'Primeiro salto', 'Maré cheia', 'Pedra partida', 'Ovos frescos', 'Pescadores', 'Concha rara', 'Âncora', 'Pés secos', 'Farol da Pedra'] },
   { name: 'Ponte dos Ventos', text: 'Madeira velha sobre o mar e rajadas fortes.', look: 'manha', kinds: ['ponte', 'salina', 'ponte', 'cais'], wind: 0.75, names: ['Tábua solta', 'Assobio', 'Vão livre', 'Travessia', 'Relógio antigo', 'Vigias', 'Prego de ouro', 'Trilho de ferro', 'Equilíbrio', 'Farol do Vento'] },
   { name: 'Costa da Noite', text: 'Escuro, raios e só o seu farol para guiar.', look: 'noite', kinds: ['dunas', 'quebramar', 'patio', 'ponte'], wind: 0.4, names: ['Sem lua', 'Trovão', 'Vaga-lume', 'Ronda', 'Vela acesa', 'Última chamada', 'Brilho', 'Gerador', 'Passo de gato', 'Farol da Noite'] },
   { name: 'Ilhas Partidas', text: 'Saltos longos entre uma ilha e outra.', look: 'aurora', kinds: ['ponte', 'dunas', 'quebramar', 'salina'], wind: 0.5, names: ['Arquipélago', 'De ilha em ilha', 'Salto cego', 'Canal', 'Porcelana', 'Ilhados', 'Tesouro', 'Bomba d’água', 'Fio da maré', 'Farol das Ilhas'] },
-  { name: 'Olho da Tempestade', text: 'A areia já chegou. Tudo o que você aprendeu.', look: 'rubro', kinds: ['patio', 'ponte', 'dunas', 'quebramar', 'cais', 'salina'], wind: 1, names: ['Céu vermelho', 'Muralha', 'Fuga curta', 'Quase noite', 'Coração de vidro', 'Todos a bordo', 'Última peça', 'Peso do mundo', 'Sem erro', 'O Grande Farol'] },
+  { name: 'Olho da Tempestade', text: 'A areia já chegou. Tudo o que você aprendeu.', look: 'rubro', kinds: ['patio', 'ponte', 'dunas', 'quebramar', 'cais', 'salina'], wind: 1, names: ['Céu vermelho', 'Muralha', 'Sem descanso', 'Quase noite', 'Coração de vidro', 'Todos a bordo', 'Última peça', 'Peso do mundo', 'Sem erro', 'O Grande Farol'] },
 ]);
-const MISSION = /** @type {Mission[]} */ (['cargas', 'cargas', 'pecas', 'cargas', 'fragil', 'resgate', 'pecas', 'pesada', 'limpa', 'chefe']);
+const MISSION = /** @type {Mission[]} */ (['cargas', 'cargas', 'pecas', 'turbo', 'fragil', 'resgate', 'pecas', 'pesada', 'limpa', 'chefe']);
+/** Missões de cada região: a primeira e a última são fixas; no meio, cada região tem a sua ordem (o nome da fase vai junto). */
+const MISSIONS = REGIONS.map((R, r) => {
+  const step = [1, 3, 5, 7][r % 4], order = MISSION.map((_, i) => (i === 0 || i === 9 ? i : 1 + (((i - 1) * step + r) % 8))), names = R.names.slice();
+  if (r) order.forEach((from, i) => { R.names[i] = names[from]; });
+  return r ? order.map((i) => MISSION[i]) : MISSION.map((m) => (m === 'turbo' ? 'cargas' : m));
+});
 /** O que vale a segunda estrela. */
 export const GOAL = /** @type {Record<Mission, { name: string, star: string, tip: string }>} */ ({
   cargas: { name: 'Entregas', star: 'Entregar todas as cargas com 70% ou mais', tip: 'Desvie das caixas: cada batida estraga a carga.' },
@@ -36,6 +42,7 @@ export const GOAL = /** @type {Record<Mission, { name: string, star: string, tip
   resgate: { name: 'Resgate', star: 'Não deixar ninguém para trás', tip: 'Muitas paradas curtas. Não passe direto.' },
   pesada: { name: 'Carga pesada', star: 'Entregar todas as cargas com 70% ou mais', tip: 'Com peso, o veículo embala devagar. Não perca velocidade.' },
   limpa: { name: 'Direção limpa', star: 'No máximo 3 batidas e nenhuma queda na água', tip: 'Calma vale mais que pressa.' },
+  turbo: { name: 'Derrapagem', star: 'Soltar 8 turbos de derrapagem', tip: 'Na curva, segure o freio e solte: quanto mais longa a derrapagem, maior o turbo.' },
   chefe: { name: 'Grande fuga', star: 'Entregar todas as cargas com 70% ou mais', tip: 'Percurso longo, com a tempestade colada em você.' },
 });
 const NAMES = /** @type {Record<Place, string[]>} */ ({
@@ -44,8 +51,9 @@ const NAMES = /** @type {Record<Place, string[]>} */ ({
 });
 const HALF = { dunas: 14, salina: 16, cais: 9, patio: 13, quebramar: 6.5, ponte: 5.8, farol: 11 };
 const CARGO = [['agua', 'Água', '💧'], ['remedio', 'Remédios', '💊'], ['pao', 'Pão', '🍞'], ['radio', 'Rádio', '📻'], ['muda', 'Mudas', '🌱'], ['carta', 'Cartas', '✉️'], ['ferro', 'Ferramentas', '🧰'], ['peixe', 'Peixe', '🐟']];
-const FRAGILE = [['vidro', 'Vidros', '🫙'], ['ovos', 'Ovos', '🥚'], ['lampadas', 'Lâmpadas', '💡'], ['relogio', 'Relógio', '🕰️']];
+const FRAGILE = [['vidro', 'Vidros', '🫙'], ['prato', 'Porcelana', '🍽️'], ['vela', 'Velas', '🕯️'], ['ovos', 'Ovos', '🥚'], ['lampadas', 'Lâmpadas', '💡'], ['relogio', 'Relógio', '🕰️']];
 const HEAVY = [['bigorna', 'Bigorna', '⚒️'], ['motor', 'Motor', '🛢️'], ['ancora', 'Âncora', '⚓'], ['gerador', 'Gerador', '🔋']];
+const CARRIES = /** @type {Record<string, string>} */ ({ 'Copo de vidro': 'vidro', 'Vidro soprado': 'vidro', 'Coração de vidro': 'vidro', 'Caixa de lâmpadas': 'lampadas', 'Ovos frescos': 'ovos', 'Relógio antigo': 'relogio', 'Vela acesa': 'vela', Porcelana: 'prato', Bigorna: 'bigorna', 'Motor de navio': 'motor', Âncora: 'ancora', Gerador: 'gerador' });
 const PEOPLE = [['ze', 'Pescador', '🎣'], ['nina', 'Médica', '🩺'], ['caco', 'Cachorro', '🐕'], ['lia', 'Menina', '👧'], ['tonho', 'Mecânico', '🔧']];
 const SPOTS = ['posto', 'enfermaria', 'armazém', 'abrigo', 'barraca', 'vila', 'oficina'];
 
@@ -148,8 +156,11 @@ function rules(len, n, mission) {
 export const COUNT = REGIONS.length * 10;
 /** Fase n da campanha (0 a 79). forte: segunda volta, espelhada e com a tempestade mais rápida. @param {number} n @param {boolean} [forte] @returns {Stage} */
 export function stage(n, forte = false) {
-  const region = Math.floor(n / 10), i = n % 10, R = REGIONS[region], k = n / (COUNT - 1), mission = MISSION[i], length = 2600 + region * 230 + i * 150 + (i === 9 ? 800 : 0);
+  const region = Math.floor(n / 10), i = n % 10, R = REGIONS[region], k = n / (COUNT - 1), mission = MISSIONS[region][i], length = 2600 + region * 230 + i * 150 + (i === 9 ? 800 : 0);
   let course = build(9100 + n * 37, { length, kinds: R.kinds, hard: k * 0.95 + (forte ? 0.3 : 0), mission, look: forte && R.look === 'tarde' ? 'rubro' : R.look, wind: Math.min(1, R.wind * (0.6 + i * 0.05) + (forte && R.wind ? 0.15 : 0)) });
+  // o nome da fase promete uma carga: é ela que aparece
+  const said = CARRIES[R.names[i]], own = said && [...FRAGILE, ...HEAVY].find((c) => c[0] === said);
+  if (own && !course.jobs.some((j) => j.id === own[0])) course.jobs[0] = { ...course.jobs[0], id: own[0], name: own[1], emoji: own[2] };
   if (forte) course = mirror(course);
   return { id: `${forte ? 'f' : ''}${region + 1}-${i + 1}`, title: R.names[i], region, mission, course, rules: rules(lengthOf(course), Math.min(1.25, k + (forte ? 0.2 : 0)), mission), bonus: forte ? 1.5 : 1 };
 }

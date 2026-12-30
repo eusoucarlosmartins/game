@@ -48,7 +48,11 @@ export function createScene(canvas, opt) {
   const walled = (/** @type {import('./world.js').Zone | undefined} */ z) => !!z && !W.PLACE[z.kind].open;
   /** partes que só aparecem perto @type {{ o: THREE.Object3D, a: number, b: number }[]} */
   const parts = [];
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // o motor cria uns marcadores e imagens de 1 ponto que nunca devolve: anota para soltar junto com a cena
+  const GL = WebGL2RenderingContext.prototype, mkF = GL.createFramebuffer, mkT = GL.createTexture, litter = { f: /** @type {WebGLFramebuffer[]} */ ([]), t: /** @type {WebGLTexture[]} */ ([]) };
+  GL.createFramebuffer = function () { const o = mkF.call(this); litter.f.push(o); return o; }; GL.createTexture = function () { const o = mkT.call(this); litter.t.push(o); return o; };
+  let renderer = /** @type {THREE.WebGLRenderer} */ (/** @type {unknown} */ (null));
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } finally { GL.createFramebuffer = mkF; GL.createTexture = mkT; }
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = LOOK.expo;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.3, 900);
@@ -314,6 +318,10 @@ export function createScene(canvas, opt) {
   const keyL = {}, keyR = {}, keyF = {}, keyG = {};
   let flash = 0, nextBolt = 6;
   const post2 = finish(renderer, L);
+  // fantasma: a sua melhor corrida, meio transparente
+  const mist = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.3, depthWrite: false }), spirit = buildRide('triciclo', { paint: 0xffffff, rim: 0xffffff, scarf: 0xffffff, extra: 'nada' });
+  spirit.group.traverse((o) => { const m = /** @type {THREE.Mesh} */ (o); if (m.isMesh) { /** @type {THREE.Material} */ (m.material).dispose(); m.material = mist; m.castShadow = m.receiveShadow = false; } });
+  spirit.group.visible = false; spirit.group.rotation.order = 'YZX'; scene.add(spirit.group);
   let w = 1, h = 1, orbit = 0, shakeAmt = 0, emit = 0, broken = -1, glare = 0;
   const cam = new THREE.Vector3(), look = new THREE.Vector3(), v3 = new THREE.Vector3(), camYaw = { a: 0, fresh: true };
 
@@ -342,7 +350,7 @@ export function createScene(canvas, opt) {
   }
 
   /**
-   * @param {import('./sim.js').Game} R @param {number} dt @param {{ ahead?: number, intro?: number, menu?: boolean, shop?: boolean }} [o] intro: 1 = câmera na frente, 0 = atrás
+   * @param {import('./sim.js').Game} R @param {number} dt @param {{ ahead?: number, intro?: number, menu?: boolean, shop?: boolean, ghost?: { s: number, off: number, y: number } | null }} [o] intro: 1 = câmera na frente, 0 = atrás
    * @returns {{ x: number, y: number, show: boolean }} onde o alvo aparece na tela (0 a 1)
    */
   function render(R, dt, o = {}) {
@@ -351,6 +359,12 @@ export function createScene(canvas, opt) {
     if (R.broken.size < broken) for (const [id, set] of spotOf) { const o = W.THINGS[id]; dummy.position.set(o.x, o.y, o.z); dummy.rotation.set(0, -o.a, 0); dummy.scale.setScalar(set.k); dummy.updateMatrix(); set.m.setMatrixAt(set.i, dummy.matrix); set.m.instanceMatrix.needsUpdate = true; }
     broken = R.broken.size;
     for (const e of R.events) react(R, e);
+    spirit.group.visible = !!o.ghost;
+    if (o.ghost) {
+      const g = o.ghost, p = W.at(g.s, g.off), dist = Math.hypot(p.x - R.t.x, p.z - R.t.z), old = spirit.group.position, moved = Math.hypot(p.x - old.x, p.z - old.z);
+      if (moved > 0.05) spirit.group.rotation.y = moved < 6 ? -Math.atan2(p.z - old.z, p.x - old.x) : -W.pose(g.s).a;
+      old.set(p.x, g.y - 0.32, p.z); mist.opacity = 0.34 * Math.min(1, Math.max(0, (dist - 1.5) / 7)); // some quando está em cima de você
+    }
     for (const p of parts) p.o.visible = p.b > R.t.s - 260 && p.a < R.t.s + 560;
     // peças girando e obstáculos que se mexem
     for (const p of W.around(W.PIECES, R.t.s, 20, 170)) { const g = gears[p.id]; if (R.got.has(p.id) || !g) continue; dummy.position.set(p.x, p.y + 0.85 + Math.sin(time.value * 3 + p.s) * 0.08, p.z); dummy.rotation.set(0, time.value * 2.6 + p.s * 0.2, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); g.m.setMatrixAt(g.i, dummy.matrix); g.m.instanceMatrix.needsUpdate = true; }
@@ -457,7 +471,8 @@ export function createScene(canvas, opt) {
     /** Solta tudo da placa de vídeo, para montar outra fase no mesmo lugar. */
     dispose() {
       trash(scene); for (const m of plains.values()) m.dispose(); for (const m of stock.values()) { m.dispose(); for (const t of [m.map, m.normalMap, m.roughnessMap]) t?.dispose(); }
-      glow.dispose(); env.dispose(); post2.dispose(); /** @type {any} */ (pool).dispose?.(); sun.shadow.map?.dispose(); for (const p of [...(renderer.info.programs || [])]) /** @type {any} */ (p).destroy(); renderer.dispose();
+      glow.dispose(); env.dispose(); post2.dispose(); /** @type {any} */ (pool).dispose?.(); sun.shadow.map?.dispose(); for (const p of [...(renderer.info.programs || [])]) /** @type {any} */ (p).destroy();
+      renderer.dispose(); const gl = renderer.getContext(); for (const f of litter.f) gl.deleteFramebuffer(f); for (const t of litter.t) gl.deleteTexture(t);
     },
     /** @param {number} W2 @param {number} H2 */
     resize(W2, H2) { w = Math.max(1, W2); h = Math.max(1, H2); camera.aspect = w / h; setQuality(); },
