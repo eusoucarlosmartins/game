@@ -19,7 +19,7 @@
   <canvas id="view" aria-label="Estrada do porto até o farol"></canvas>
   <div id="hud" hidden>
     <div id="goal"><small id="goalKind"></small><b id="goalName"></b><span id="cargo"><i id="cargoBar"></i></span></div>
-    <div id="clock"><small>Tempo</small><b id="time">0:00.0</b></div>
+    <div id="clock"><small>Tempo</small><b id="time">0:00.0</b><span id="coins" aria-label="Peças"></span></div>
     <button id="pause" aria-label="Pausar">❚❚</button>
     <div id="storm"><small>Tempestade a <b id="stormM"></b></small><span><i id="stormBar"></i></span></div>
     <div id="speed"><b id="kmh">0</b><small>km/h</small></div>
@@ -32,9 +32,11 @@
   <main id="menu">
     <a id="home" href="../">← Jogos</a>
     <h1>Fuga da <br />Tempestade</h1>
-    <p class="lead">Leve água, remédios e a lâmpada nova até o farol antes que a areia engula o porto.</p>
+    <p class="lead">Oito regiões, oitenta faróis apagados. Leve as cargas e acenda todos antes que a areia engula a costa.</p>
+    <div class="row"><button id="play" class="big">Continuar</button><button id="toGarage" class="alt">Garagem</button><button id="toStages" class="alt">Fases</button></div>
+    <p id="nextUp"></p>
+    <div class="row"><button id="toDay" class="chip"></button><button id="toRun" class="chip"></button><button id="toClassic" class="chip"></button></div>
     <div id="levels" role="radiogroup" aria-label="Dificuldade"></div>
-    <button id="play" class="big">Fugir</button>
     <p id="best"></p>
     <details>
       <summary>Como jogar</summary>
@@ -43,15 +45,21 @@
         <li><b>Acelerar:</b> segure ACELERA. No computador, seta para cima.</li>
         <li><b>Derrapar:</b> vire e segure FREIO; ao soltar, vem um turbo. No computador, espaço.</li>
         <li><b>Entregas:</b> pegue a carga na luz azul e leve até a luz amarela. Batida forte estraga a carga.</li>
-        <li><b>Estrelas:</b> uma por chegar, uma pelas três cargas inteiras e uma pelo tempo.</li>
+        <li><b>Estrelas:</b> uma por chegar, uma pela missão da fase e uma pelo tempo.</li>
+        <li><b>Peças:</b> as engrenagens douradas compram melhorias, veículos e visual na garagem.</li>
       </ul>
     </details>
-    <div class="opts"><label><input type="checkbox" id="autogas" /> Acelerar sozinho</label><button id="mute"></button><button id="qual"></button></div>
+    <div class="opts"><label><input type="checkbox" id="autogas" /> Acelerar sozinho</label><button id="mute"></button><button id="qual"></button><button id="copy">Baixar cópia do progresso</button><button id="load2">Carregar cópia</button><input type="file" id="file" accept="application/json,.json" hidden /></div>
   </main>
   <section id="panel" hidden aria-labelledby="panelTitle">
     <h2 id="panelTitle"></h2><p id="panelText"></p><div id="stars" hidden></div><ul id="list"></ul>
-    <button id="go" class="big"></button><button id="over" class="plain">Começar de novo</button><button id="toMenu" class="plain">Menu</button>
+    <button id="go" class="big"></button><button id="toGarage2" class="plain" hidden>Garagem</button><button id="over" class="plain">Começar de novo</button><button id="toMenu" class="plain">Menu</button>
   </section>
+  <section id="sheet" hidden aria-labelledby="sheetTitle">
+    <header><h2 id="sheetTitle"></h2><button id="back" class="alt">Voltar</button></header>
+    <div id="sheetBody"></div>
+  </section>
+  <div id="load" role="status" hidden>Preparando a pista…</div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -56,7 +56,7 @@ export function createSound(on = true) {
     cue(k, v = 5) {
       if (!ctx || !N) return;
       const T = ctx.currentTime, run = (/** @type {number[]} */ fs, step = 0.09, vol = 0.09) => fs.forEach((f, i) => note(f, T + i * step, 0.28, vol, 'triangle'));
-      if (k === 'pega') run([440, 659]); else if (k === 'entrega') run([523, 659, 784, 1047]); else if (k === 'fim') run([392, 523, 659, 784, 1047, 1319], 0.14, 0.11);
+      if (k === 'peca') note(1320, T, 0.1, 0.045, 'triangle', 1760); else if (k === 'vento') note(300, T, 0.9, 0.06, 'sine', 620); else if (k === 'pega') run([440, 659]); else if (k === 'entrega') run([523, 659, 784, 1047]); else if (k === 'fim') run([392, 523, 659, 784, 1047, 1319], 0.14, 0.11);
       else if (k === 'turbo') note(180, T, 0.5, 0.08, 'sawtooth', 900); else if (k === 'conta') note(440, T, 0.16, 0.08, 'square'); else if (k === 'vai') note(880, T, 0.4, 0.09, 'square');
       else if (k === 'perdeu') run([330, 247], 0.16); else if (k === 'pego') note(160, T, 1.4, 0.2, 'sawtooth', 35);
       else if (k === 'quebra') { note(300, T, 0.12, 0.12, 'square', 70); note(900, T, 0.06, 0.05, 'sawtooth', 200); } else if (k === 'bate') note(140, T, 0.25, Math.min(0.28, 0.08 + v * 0.015), 'square', 40); else if (k === 'pousa') note(95, T, 0.2, Math.min(0.25, v * 0.025), 'sine', 38); else if (k === 'agua') { note(500, T, 0.5, 0.1, 'sine', 90); note(240, T + 0.05, 0.7, 0.1, 'triangle', 60); }

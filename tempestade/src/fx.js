@@ -3,10 +3,24 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
-export const LOOK = {
+const TARDE = {
   snow: false, night: false, top: 0x8d7466, mid: 0xc48a58, low: 0xffb05c, hill: 0xa06a44, fog: 0xba8250,
   sun: 0xffa860, sunAlt: 12, sunAz: 24, tint: [1.07, 1.0, 0.9], shade: [0.95, 0.98, 1.08], sat: 1.1,
+  power: 4.4, sky: 0xc9b6b4, soil: 0x7a5232, fill: 0.9, env: 0.85, deep: 0x232c2a, sea: 0xb08058, seaUp: 0x84705f, dark: 0x4a2712, lit: 0xc98247, haze: 0.0062, expo: 1.12, bolt: 0,
 };
+/** Hora do dia e tempo de cada região. haze: poeira no ar; bolt: relâmpagos. @type {Record<string, typeof TARDE>} */
+export const LOOKS = {
+  tarde: TARDE,
+  manha: { ...TARDE, top: 0x4f8fc4, mid: 0xa9cfe2, low: 0xfbe3bd, hill: 0x9a9a92, fog: 0xc9cdc6, sun: 0xfff0d2, sunAlt: 34, sunAz: 40, tint: [1.03, 1.01, 0.97], shade: [0.94, 0.99, 1.08], power: 4, sky: 0xcfe2f0, soil: 0xa89a80, fill: 1.1, env: 0.8, deep: 0x1f5f6c, sea: 0xa9cfe2, seaUp: 0x6fa3c6, dark: 0x6b4a2c, lit: 0xdcaa70, haze: 0.004, expo: 0.92 },
+  nublado: { ...TARDE, top: 0x5d6b74, mid: 0x93a0a4, low: 0xd8cdb8, hill: 0x67727a, fog: 0x98a0a0, sun: 0xffe6c4, sunAlt: 20, tint: [1.02, 1.0, 0.97], shade: [0.92, 0.98, 1.08], sat: 1.02, power: 2.9, sky: 0xc2ced4, soil: 0x6d665a, fill: 1.15, deep: 0x1d3438, sea: 0x93a0a4, seaUp: 0x67777f, dark: 0x40301f, lit: 0xa98556, haze: 0.0058, expo: 1.08 },
+  aurora: { ...TARDE, top: 0x4b4f7c, mid: 0xc98a9a, low: 0xffc48a, hill: 0x7b5f78, fog: 0xc49296, sun: 0xffc09a, sunAlt: 9, sunAz: 18, tint: [1.06, 0.99, 0.97], shade: [0.96, 0.95, 1.1], power: 4, sky: 0xc4b2d2, soil: 0x7c5a5a, deep: 0x26304a, sea: 0xc98a9a, seaUp: 0x6a6390, dark: 0x4d2a2a, lit: 0xd28c6a, haze: 0.005 },
+  noite: { ...TARDE, night: true, top: 0x0a1024, mid: 0x182440, low: 0x33466a, hill: 0x121a2e, fog: 0x1b2740, sun: 0x9db8ff, sunAlt: 32, sunAz: 34, tint: [0.98, 1.0, 1.06], shade: [0.9, 0.97, 1.16], sat: 1.02, power: 2.6, sky: 0x51689a, soil: 0x2a2a34, fill: 2.1, env: 0.8, deep: 0x08131f, sea: 0x182440, seaUp: 0x0e1830, dark: 0x120e14, lit: 0x4d4350, haze: 0.0056, expo: 1.5, bolt: 1 },
+  rubro: { ...TARDE, top: 0x3a1c1c, mid: 0x9a3f26, low: 0xff7a34, hill: 0x5c281c, fog: 0x8c3f26, sun: 0xff7a40, sunAlt: 8, sunAz: 20, tint: [1.12, 0.96, 0.88], shade: [1.0, 0.95, 1.06], power: 4.6, sky: 0xb08078, soil: 0x7c4630, fill: 1.7, deep: 0x1d1614, sea: 0x9a3f26, seaUp: 0x4f2a26, dark: 0x2a100a, lit: 0xb0502a, haze: 0.0078, expo: 1.32, bolt: 0.6 },
+};
+/** O clima em uso. */
+export let LOOK = TARDE;
+/** @param {string} [k] */
+export function setLook(k) { LOOK = LOOKS[k || 'tarde'] || TARDE; }
 export const NOISE = `
 float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -36,7 +50,7 @@ export const TAIL = '\n#include <tonemapping_fragment>\n#include <colorspace_fra
 /** Mar com ondinhas e o brilho do sol na água. @param {THREE.Vector3} sun @param {{ value: number }} time @param {{ value: number }} den */
 export function sea(sun, time, den) {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { time, den, sunD: { value: sun }, fogC: { value: new THREE.Color(LOOK.fog) }, sunC: { value: new THREE.Color(LOOK.sun) }, deep: { value: new THREE.Color(0x232c2a) }, sky: { value: new THREE.Color(0xb08058) }, up: { value: new THREE.Color(0x84705f) } },
+    uniforms: { time, den, sunD: { value: sun }, fogC: { value: new THREE.Color(LOOK.fog) }, sunC: { value: new THREE.Color(LOOK.sun) }, deep: { value: new THREE.Color(LOOK.deep) }, sky: { value: new THREE.Color(LOOK.sea) }, up: { value: new THREE.Color(LOOK.seaUp) } },
     vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
     fragmentShader: `varying vec3 w; uniform float time, den; uniform vec3 sunD, fogC, sunC, deep, sky, up; ${NOISE} ${DUST}
       float wave(vec2 p){ return vn(p * .22 + time * vec2(.35, .2)) * 1.3 + vn(p * .7 - time * vec2(.3, .55)) * .5 + vn(p * 2.3 + time * .9) * .16; }
@@ -83,7 +97,7 @@ export function stormWall(sun, time) {
   for (const [k, seed] of [[1.22, 3], [1, 0]]) {
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { time, seed: { value: seed }, near: { value: 0 }, dark: { value: new THREE.Color(0x4a2712) }, lit: { value: new THREE.Color(0xc98247) }, fogC: { value: new THREE.Color(LOOK.fog) }, sunD: { value: sun } },
+      uniforms: { time, seed: { value: seed }, near: { value: 0 }, dark: { value: new THREE.Color(LOOK.dark) }, lit: { value: new THREE.Color(LOOK.lit) }, fogC: { value: new THREE.Color(LOOK.fog) }, sunD: { value: sun } },
       vertexShader: 'varying vec3 l, w; void main(){ l = position; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
       fragmentShader: `varying vec3 l, w; uniform float time, seed, near; uniform vec3 dark, lit, fogC, sunD; ${NOISE}
         void main(){

@@ -1,15 +1,20 @@
 // sim.js — a corrida: física do triciclo, carga, entregas e tempestade.
-import { RAMPS, at, pose, locate, ground, road, half, near, zoneAt, JOBS, RING, LENGTH, SEA } from './world.js';
+import { RAMPS, GAPS, PIECES, WIND, at, pose, locate, ground, road, half, verge, isOpen, near, around, drift, zoneAt, JOBS, RING, LENGTH, SEA } from './world.js';
+import { tune } from './garage.js';
 
 /** v0 a v1: velocidade da tempestade (m/s) do começo ao fim. gap: vantagem na largada. max: o quanto dá para abrir. */
 export const LEVELS = {
-  facil: { name: 'Fácil', v0: 13, v1: 18, gap: 170, max: 260, soft: 0.5, par: 135 },
-  normal: { name: 'Normal', v0: 17, v1: 22, gap: 150, max: 210, soft: 1, par: 115 },
-  dificil: { name: 'Difícil', v0: 21, v1: 26, gap: 125, max: 170, soft: 1.4, par: 100 },
+  facil: { name: 'Fácil', v0: 13, v1: 18, gap: 160, max: 190, soft: 0.5, par: 135 },
+  normal: { name: 'Normal', v0: 17, v1: 22, gap: 125, max: 135, soft: 1, par: 115 },
+  dificil: { name: 'Difícil', v0: 21, v1: 26, gap: 95, max: 100, soft: 1.4, par: 100 },
 };
 /** @typedef {keyof typeof LEVELS} Level */
+/** @typedef {{ v0: number, v1: number, gap: number, max: number, soft: number, par: number }} Rules */
+/** Arranque com carga pesada. */
+const HEAVY = 0.86;
 /** aderência lateral, arrasto e força do motor em cada piso @type {Record<import('./world.js').Floor, [number, number, number]>} */
-const FLOOR = { areia: [4.4, 1.5, 0.9], molhado: [4.8, 0.5, 1], concreto: [7.5, 0.5, 1], madeira: [6.5, 0.6, 1], agua: [1, 1, 0] };
+const FLOOR = { areia: [4.4, 1.5, 0.9], sal: [5.4, 0.8, 1], molhado: [4.8, 0.5, 1], concreto: [7.5, 0.5, 1], madeira: [6.5, 0.6, 1], agua: [1, 1, 0] };
+const soft = (/** @type {string} */ f) => f === 'areia' || f === 'sal';
 const G = 13; // gravidade um pouco forte: pulo mais seco
 const VMAX = 34, REST = 0.32;
 export const DT = 1 / 120;
@@ -19,13 +24,14 @@ export const DT = 1 / 120;
  * @typedef {ReturnType<typeof newGame>} Game
  * @typedef {{ steer: number, gas: number, brake: boolean }} Input
  */
-/** @param {Level} level */
-export function newGame(level) {
+/** @param {Level} level @param {{ rules?: Rules, tuned?: import('./garage.js').Tuned, goal?: import('./courses.js').Mission }} [o] */
+export function newGame(level, o = {}) {
   const p = at(12, 0), y = ground(12, 0).y + REST;
   return {
-    level, phase: /** @type {'larga' | 'corre' | 'resgate' | 'chegou' | 'pego'} */ ('larga'), time: 0, wait: 3,
+    level, L: /** @type {Rules} */ (o.rules || LEVELS[level]), M: o.tuned || tune(), goal: o.goal || 'cargas', coins: 0, got: /** @type {Set<number>} */ (new Set()), falls: 0, hits: 0, gust: 0, warned: -1, /** peças já pagas */ over2: false,
+    phase: /** @type {'larga' | 'corre' | 'resgate' | 'chegou' | 'pego'} */ ('larga'), time: 0, wait: 3,
     t: { x: p.x, y, z: p.z, yaw: p.a, vx: 0, vy: 0, vz: 0, spin: 0, pitch: 0, roll: 0, dp: 0, dr: 0, s: 12, off: 0, air: false, airTime: 0, drift: false, charge: 0, boost: 0, slip: 0, steer: 0, gas: 0, dist: 0, stuck: 0, floor: /** @type {import('./world.js').Floor} */ ('areia'), squash: 0 },
-    storm: 12 - LEVELS[level].gap, hold: 0, choke: 0,
+    storm: 12 - (o.rules || LEVELS[level]).gap, hold: 0, choke: 0,
     job: 0, carrying: false, cargo: 100, done: /** @type {{ id: string, cargo: number }[]} */ ([]), lost: /** @type {string[]} */ ([]),
     broken: /** @type {Set<number>} */ (new Set()), best: 12,
     save: { s: 12, job: 0, carrying: false, cargo: 100, time: 0 },
@@ -45,7 +51,7 @@ function place(R, s, v) {
   Object.assign(t, { x: p.x, z: p.z, yaw: p.a, y: ground(s, 0).y + REST, vx: Math.cos(p.a) * v, vz: Math.sin(p.a) * v, vy: 0, spin: 0, pitch: 0, roll: 0, dp: 0, dr: 0, s, off: 0, air: false, airTime: 0, drift: false, charge: 0, boost: 0 });
 }
 /** Dano na carga. @param {Game} R @param {number} v */
-function shake(R, v) { if (R.carrying) R.cargo = Math.max(0, R.cargo - v * LEVELS[R.level].soft); }
+function shake(R, v, pad = R.M.pad) { if (R.carrying) R.cargo = Math.max(0, R.cargo - v * R.L.soft * R.M.soft * pad * (JOBS[R.job]?.soft || 1)); }
 /** @param {Game} R */
 function checkpoint(R) { R.save = { s: Math.max(12, R.t.s - 4), job: R.job, carrying: R.carrying, cargo: R.cargo, time: R.time }; }
 
@@ -54,13 +60,13 @@ export function retry(R) {
   Object.assign(R, { phase: 'larga', wait: 2, job: R.save.job, carrying: R.save.carrying, cargo: R.save.cargo, choke: 0, hold: 0, events: [] });
   place(R, R.save.s, 0);
   R.best = R.save.s;
-  R.storm = R.save.s - LEVELS[R.level].gap;
+  R.storm = R.save.s - R.L.gap;
 }
 
 /** Um passo de física. @param {Game} R @param {Input} I */
 export function step(R, I) {
-  const dt = DT, t = R.t, L = LEVELS[R.level];
-  if (R.phase === 'larga') { R.wait -= dt; t.gas = I.gas; if (R.wait <= 0) { R.phase = 'corre'; R.events.push({ e: 'vai' }); } return; }
+  const dt = DT, t = R.t, M = R.M;
+  if (R.phase === 'larga') { R.wait -= dt; t.gas = I.gas; if (R.wait <= 0) { R.phase = 'corre'; if (R.M.hot) t.boost = 1.1; R.events.push({ e: 'vai' }); } return; }
   if (R.phase === 'resgate') {
     R.wait -= dt; R.time += dt; storm(R, dt);
     if (R.wait <= 0) { place(R, R.best, 9); R.phase = 'corre'; }
@@ -73,26 +79,26 @@ export function step(R, I) {
 
   // ---- velocidade no plano do chão ----
   let c = Math.cos(t.yaw), n = Math.sin(t.yaw), f = t.vx * c + t.vz * n, l = -t.vx * n + t.vz * c;
-  const g0 = ground(t.s, t.off), [grip, drag, pull] = FLOOR[g0.floor], onRoad = !t.air;
+  const g0 = ground(t.s, t.off), [grip0, drag0, pull0] = FLOOR[g0.floor], loose = soft(g0.floor), grip = grip0 * M.grip * (g0.floor === 'molhado' || g0.floor === 'madeira' ? M.wet : 1), drag = drag0 * (loose ? M.drag : 1), pull = pull0 * M.pull * (R.carrying && JOBS[R.job]?.heavy && !M.strong ? HEAVY : 1), onRoad = !t.air;
   t.floor = g0.floor;
   if (onRoad) {
     if (brake && !t.drift && Math.abs(t.steer) > 0.22 && f > 10 && !over) { t.drift = true; t.charge = 0; R.events.push({ e: 'derrapa' }); }
     if (t.drift && (!brake || f < 6)) {
-      if (t.charge > 0.35) { t.boost = Math.min(1.7, 0.35 + t.charge * 0.85); R.events.push({ e: 'turbo', v: t.boost }); }
+      if (t.charge > 0.35) { t.boost = Math.min(1.7, 0.35 + t.charge * 0.85) * M.burst; R.events.push({ e: 'turbo', v: t.boost }); }
       t.drift = false; t.charge = 0;
     }
-    const top = VMAX + (t.boost > 0 ? 8 : 0), push = t.drift ? Math.max(0.55, gas) : brake ? 0 : gas;
+    const top = M.top + (t.boost > 0 ? 8 : 0), push = t.drift ? Math.max(0.55, gas) : brake ? 0 : gas;
     f += (push * 12 * pull * Math.max(0, 1 - (f / top) ** 2) + (t.boost > 0 ? 9 : 0)) * dt;
     if (f > top) f -= (f - top) * 1.5 * dt;
     if (brake && !t.drift) f = f > 0.4 ? Math.max(0, f - 17 * dt) : over ? 0 : Math.max(-5, f - 6 * dt); // parado e freando: dá ré
-    f -= Math.sign(f) * Math.min(Math.abs(f), (drag + 0.012 * f * f * (pull < 1 ? 0.45 : 0.2)) * dt * (gas && !brake ? 0.6 : 1.6));
+    f -= Math.sign(f) * Math.min(Math.abs(f), (drag + 0.012 * f * f * (g0.floor === 'areia' ? 0.45 : 0.2)) * dt * (gas && !brake ? 0.6 : 1.6));
     // ladeira puxa
     f -= G * 0.8 * ((ground(t.s + 1, t.off).y - g0.y > 1 ? 0 : road(t.s + 1, t.off) - road(t.s, t.off)) * Math.cos(t.yaw - pose(t.s).a)) * dt;
     const hold = t.drift ? 1.5 : grip, was = l;
     l *= Math.exp(-hold * dt);
-    if (t.drift) { f += Math.abs(was - l) * 0.75 * Math.sign(f || 1); t.charge += Math.min(1, Math.abs(l) / 6) * dt; }
+    if (t.drift) { f += Math.abs(was - l) * 0.75 * Math.sign(f || 1); t.charge += Math.min(1, Math.abs(l) / 6) * dt * M.charge; }
     const edge = Math.abs(t.off) - half(t.s);
-    if (edge > 0 && t.s < 600) f -= f * Math.min(1.6, edge * 0.25) * dt; // areia fofa fora da trilha
+    if (edge > 0 && isOpen(t.s)) f -= f * Math.min(1.6, edge * 0.25) * dt; // areia fofa fora da trilha
   }
   if (t.boost > 0) t.boost -= dt;
   t.slip = l;
@@ -100,6 +106,7 @@ export function step(R, I) {
   t.spin += (want - t.spin) * Math.min(1, dt * (onRoad ? 9 : 1.5));
   t.yaw += t.spin * dt;
   if (onRoad) { t.vx = f * c - l * n; t.vz = f * n + l * c; }
+  if (WIND && !over) gust(R, dt);
 
   // ---- anda, e bate no que for alto demais para subir ----
   const ox = t.x, oz = t.z, before = { s: t.s, off: t.off };
@@ -115,12 +122,13 @@ export function step(R, I) {
       const q = at(p.s, p.off), out = Math.max(0, t.vx * nx + t.vz * nz); hit = out;
       t.x = q.x; t.z = q.z; g = ground(p.s, p.off); t.vx -= nx * out * 1.2; t.vz -= nz * out * 1.2; along(R, nx, nz);
     }
-    if (hit > 3) { R.events.push({ e: 'bate', v: hit }); shake(R, hit * 0.7); }
+    if (hit > 3) { R.hits++; R.events.push({ e: 'bate', v: hit }); shake(R, hit * 0.7); }
   }
   t.s = p.s; t.off = p.off;
   ramps(R);
   walls(R);
   things(R);
+  if (t.off !== p.off) walls(R); // um obstáculo não pode empurrar para dentro da mureta
   // última garantia: acelerando sem sair do lugar, volta para o meio da pista
   t.stuck = !over && gas > 0.5 && !brake && Math.hypot(t.vx, t.vz) < 1.2 ? t.stuck + dt : Math.max(0, t.stuck - dt * 3);
   if (t.stuck > 1.6) { place(R, clear(t.s), 4); R.events.push({ e: 'solta' }); return; }
@@ -134,7 +142,7 @@ export function step(R, I) {
     if (t.air && t.airTime > 0.12) {
       const hit = climb - t.vy;
       if (hit > 2.5) R.events.push({ e: 'pousa', v: hit });
-      if (hit > 8.5) shake(R, (hit - 8.5) * 4);
+      if (M.land) { if (t.airTime > 0.4) t.boost = Math.max(t.boost, 0.45); } else if (hit > 8.5) shake(R, (hit - 8.5) * 4);
     }
     t.vy += (low * 190 - (t.vy - climb) * 19) * dt;
     if (low > 0.3) { t.y = g.y + REST - 0.3; t.vy = Math.max(t.vy, climb); }
@@ -157,12 +165,27 @@ export function step(R, I) {
   if (t.y < SEA + 0.3) { // caiu na água
     R.events.push({ e: 'agua', x: t.x, y: SEA, z: t.z });
     shake(R, 15);
-    R.phase = 'resgate'; R.wait = 1.3;
+    R.falls++; R.phase = 'resgate'; R.wait = 1.3;
     R.best = Math.max(12, t.s - 62);
     return;
   }
+  pieces(R);
   jobs(R);
   storm(R, dt);
+}
+
+/** Rajada de vento de lado: avisa 1 s antes, sopra por 2 s. @param {Game} R @param {number} dt */
+function gust(R, dt) {
+  const span = 11 - 4 * WIND, k = Math.floor(R.time / span), at0 = R.time - k * span, dir = Math.sin(k * 12.7 + 3) > 0 ? 1 : -1, shelter = zoneAt(R.t.s).kind === 'patio';
+  if (at0 > span - 3 && R.warned !== k && !shelter) { R.warned = k; R.events.push({ e: 'vento', v: dir }); }
+  R.gust = at0 > span - 2 && !shelter ? dir * Math.sin(((at0 - span + 2) / 2) * Math.PI) : 0;
+  const a = pose(R.t.s).a, push = R.gust * WIND * R.M.wind * 16 * dt;
+  R.t.vx -= Math.sin(a) * push; R.t.vz += Math.cos(a) * push;
+}
+/** @param {Game} R */
+function pieces(R) {
+  const t = R.t;
+  for (const p of around(PIECES, t.s, 5, 5)) if (!R.got.has(p.id) && Math.hypot(p.x - t.x, p.z - t.z) < R.M.pick && Math.abs(p.y + 0.8 - t.y) < 2.2) { R.got.add(p.id); R.coins++; R.events.push({ e: 'peca', id: p.id }); }
 }
 
 /** Quanto o triciclo ocupa para o lado de uma parede: 0,8 m de lado, 1,5 m de frente. @param {number} yaw @param {number} nx @param {number} nz direção da parede */
@@ -200,7 +223,7 @@ function clear(s) {
 
 /** Mureta dos lados; nas dunas, a areia só segura. @param {Game} R */
 function walls(R) {
-  const t = R.t, dunes = t.s < 590, side = Math.sign(t.off) || 1, a = pose(t.s).a, w = dunes ? half(t.s) + 13 : half(t.s) - 0.15 - reach(t.yaw, -Math.sin(a) * side, Math.cos(a) * side);
+  const t = R.t, out0 = verge(t.s), dunes = out0 > 0, side = Math.sign(t.off) || 1, a = pose(t.s).a, w = dunes ? half(t.s) + out0 : Math.min(half(t.s), half(t.s + 1.5 * Math.cos(t.yaw - a))) - 0.15 - reach(t.yaw, -Math.sin(a) * side, Math.cos(a) * side); // onde a pista afunila, vale a largura no nariz
   if (Math.abs(t.off) <= w) return;
   const q = at(t.s, side * w), nx = -Math.sin(q.a) * side, nz = Math.cos(q.a) * side, out = t.vx * nx + t.vz * nz;
   t.x = q.x; t.z = q.z; t.off = side * w;
@@ -216,13 +239,16 @@ function walls(R) {
 function things(R) {
   const t = R.t;
   for (const o of near(t.s, 6, 6)) {
+    drift(o, R.time);
     if (R.broken.has(o.id) || t.y - REST > o.y + o.h - 0.1) continue;
     const c = Math.cos(o.a), n = Math.sin(o.a), dx = t.x - o.x, dz = t.z - o.z, u = dx * c + dz * n, w = -dx * n + dz * c;
     if (Math.hypot(u, w) > o.hl + o.hw + 1.6) continue;
-    const cu = Math.max(-o.hl, Math.min(o.hl, u)), cw = Math.max(-o.hw, Math.min(o.hw, w));
+    const round = o.kind === 'pedra' && Math.hypot(u, w) > 0.1; // pedra é redonda: o choque empurra para o lado
+    const cu = round ? u / Math.hypot(u, w) * o.hl : Math.max(-o.hl, Math.min(o.hl, u)), cw = round ? w / Math.hypot(u, w) * o.hw : Math.max(-o.hw, Math.min(o.hw, w));
     let ru = u - cu, rw = w - cw, d = Math.hypot(ru, rw);
     if (d >= 1.55) continue;
-    if (d < 1e-4) { // entrou no meio: sai pelo lado mais perto
+    if (round) { d = Math.hypot(u, w) - o.hl; const m = Math.hypot(u, w); ru = u / m; rw = w / m; }
+    else if (d < 1e-4) { // entrou no meio: sai pelo lado mais perto
       if (o.hl - Math.abs(u) < o.hw - Math.abs(w)) { ru = Math.sign(u) || 1; rw = 0; d = Math.abs(u) - o.hl; } else { ru = 0; rw = Math.sign(w) || 1; d = Math.abs(w) - o.hw; }
     } else { ru /= d; rw /= d; }
     const nx = ru * c - rw * n, nz = ru * n + rw * c, into = -(t.vx * nx + t.vz * nz), body = reach(t.yaw, -nx, -nz);
@@ -236,8 +262,12 @@ function things(R) {
     }
     t.x += nx * (body - d); t.z += nz * (body - d); along(R, -nx, -nz);
     if (into > 0) {
-      t.vx += nx * into * 1.35; t.vz += nz * into * 1.35;
-      if (into > 2.5) { R.events.push({ e: 'bate', v: into }); shake(R, into * 1.1); }
+      const was = speed(R);
+      t.vx += nx * into * 1.18; t.vz += nz * into * 1.18;
+      // de raspão na pedra: desvia e segue com parte do embalo
+      const now = speed(R), keep = round ? was * 0.6 * Math.min(1, (1 - into / was) * 3) : 0;
+      if (now > 0.5 && now < keep) { t.vx *= keep / now; t.vz *= keep / now; }
+      if (into > 2.5) { R.hits++; R.events.push({ e: 'bate', v: into }); shake(R, into * 1.1); }
     }
     Object.assign(t, locate(t.x, t.z, t.s));
   }
@@ -263,18 +293,19 @@ function jobs(R) {
 
 /** @param {Game} R @param {number} dt */
 function storm(R, dt) {
-  const L = LEVELS[R.level];
+  const L = R.L;
   R.hold = Math.max(0, R.hold - dt);
   R.storm += (L.v0 + (L.v1 - L.v0) * Math.min(1, R.t.s / LENGTH)) * dt * (R.hold > 0 ? 0.15 : 1);
   R.storm = Math.max(R.storm, R.t.s - L.max);
   R.choke = lead(R) < 4 ? R.choke + dt : Math.max(0, R.choke - dt * 2);
-  if (R.choke > 1.6 && R.phase === 'corre') { R.phase = 'pego'; R.events.push({ e: 'pego' }); }
+  if (R.choke > R.M.breath && R.phase === 'corre') { R.phase = 'pego'; R.events.push({ e: 'pego' }); }
 }
 
-/** Resultado: 1 estrela por chegar, 1 pelas três cargas inteiras (70% ou mais) e 1 pelo tempo. @param {Game} R */
+/** Resultado: 1 estrela por chegar, 1 pela missão e 1 pelo tempo. @param {Game} R */
 export function result(R) {
-  const good = R.done.filter((d) => d.cargo >= 70).length, fast = R.time <= LEVELS[R.level].par;
-  return { won: R.phase === 'chegou', good, fast, stars: R.phase === 'chegou' ? 1 + (good === JOBS.length ? 1 : 0) + (fast ? 1 : 0) : 0 };
+  const good = R.done.filter((d) => d.cargo >= 70).length, fast = R.time <= R.L.par, won = R.phase === 'chegou';
+  const task = R.goal === 'pecas' ? R.coins >= Math.ceil(PIECES.length * 0.6) : R.goal === 'limpa' ? R.hits <= 3 && !R.falls : R.goal === 'resgate' ? R.done.length === JOBS.length : R.goal === 'fragil' ? R.done.some((d) => d.cargo >= 60) : good === JOBS.length;
+  return { won, good, fast, task, stars: won ? 1 + (task ? 1 : 0) + (fast ? 1 : 0) : 0 };
 }
 
 /**
@@ -282,17 +313,24 @@ export function result(R) {
  * lado livre e freia nas curvas. skill de 0 a 1. @param {Game} R @param {number} [skill] @returns {Input}
  */
 export function pilot(R, skill = 1) {
-  const t = R.t, v = Math.max(4, speed(R)), goal = target(R), w = half(t.s) - 2, list = near(t.s, 0, 20 + v * 1.7);
+  const t = R.t, v = Math.max(4, speed(R)), goal = target(R), w = half(t.s) - 2, list = near(t.s, 2, 24 + v * 2.2);
   let want = goal.s > t.s && goal.s - t.s < 90 ? goal.off : 0;
-  if (t.s > 1700 && t.s < 2005) want = 1.4;
+  const hole = GAPS.find((h) => h.s1 > t.s - 2 && h.s0 - t.s < 100);
+  if (hole) want = hole.off;
   let best = want, cost = Infinity;
   for (let o = -w; o <= w; o += 0.5) {
     let k = Math.abs(o - want) + Math.abs(o - t.off) * 0.35;
-    for (const b of list) if (!R.broken.has(b.id) && Math.abs(b.off - o) < Math.max(b.hw, b.hl > 2 && Math.abs(Math.sin(b.a - pose(b.s).a)) > 0.7 ? b.hl : 0) + 1.7) k += (b.hard ? 40 : 14) * (1 - (b.s - t.s) / 90);
+    for (const b of list) {
+      if (R.broken.has(b.id) || b.move || b.s < t.s - 2) continue;
+      const gap = Math.abs(b.off - o) - Math.max(b.hw, b.hl > 2 && Math.abs(Math.sin(b.a - pose(b.s).a)) > 0.7 ? b.hl : 0);
+      if (gap < 2.9) k += (b.hard ? 40 : 14) * (gap < 1.7 ? 1 : (2.9 - gap) / 2.4) * (1 - (b.s - t.s) / 110);
+    }
     if (k < cost) { cost = k; best = o; }
   }
-  const q = at(t.s + 7 + v * 0.42, best), d = Math.atan2(q.z - t.z, q.x - t.x) - t.yaw, err = Math.atan2(Math.sin(d), Math.cos(d));
-  const limit = 17 + 17 * skill;
-  return { steer: Math.max(-1, Math.min(1, err * 3.2)), gas: v < limit ? 1 : 0, brake: false };
+  const wall = list.some((b) => b.hard && b.s > t.s && b.s - t.s < v * 0.9 && Math.abs(b.off - t.off) < Math.max(b.hw, b.hl * Math.abs(Math.sin(b.a - pose(b.s).a))) + 1), q = at(t.s + 6 + v * (wall ? 0.22 : 0.36), best), go = v > 6 && !t.air ? Math.atan2(t.vz, t.vx) : t.yaw, d = Math.atan2(q.z - t.z, q.x - t.x) - t.yaw + 0.55 * Math.atan2(Math.sin(t.yaw - go), Math.cos(t.yaw - go)), err = Math.atan2(Math.sin(d), Math.cos(d));
+  // curva à frente: velocidade que o piso aguenta
+  let bend = 0; for (let k = 0; k < 4; k++) { const s = t.s + v * (0.15 + k * 0.4); bend = Math.max(bend, Math.abs(pose(s + 6).a - pose(s).a) / 6); }
+  const limit = Math.min(17 + (R.M.top - 17) * skill, Math.sqrt((soft(t.floor) ? 7.5 : 10) * R.M.grip / Math.max(0.001, bend)));
+  return { steer: Math.max(-1, Math.min(1, err * 3 - t.spin * 0.25)), gas: v < (wall ? Math.min(limit, 20) : limit) ? 1 : 0, brake: (wall && v > 22 && Math.abs(t.steer) < 0.2) || (v > limit + 5 && Math.abs(t.steer) < 0.2) };
 }
 export { zoneAt };
