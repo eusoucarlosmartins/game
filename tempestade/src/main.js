@@ -21,16 +21,20 @@ const canvas = /** @type {HTMLCanvasElement} */ ($('view'));
 let S = null;
 /** maratona: farol atual, sorteio e peças juntadas */
 const mara = { on: false, n: 0, seed: 1 };
-{ const go = next(save); loadCourse(stage(go.n, go.forte).course); }
+
+const start = next(save), opening = stage(start.n, start.forte); loadCourse(opening.course);
 let lastQ = save.q < 0 ? 2 : save.q;
 const make = () => createScene(canvas, { quality: lastQ, auto: save.q < 0, onQuality: (q) => { lastQ = q; } });
 let scene = make();
 const color = (/** @type {import('./garage.js').Slot} */ k) => STYLES[k].items.find((i) => i.id === save.garage.wear[k])?.color ?? 0;
 const dress = () => scene.dress(save.garage.car, { paint: color('cor'), rim: color('roda'), scarf: color('roupa'), extra: save.garage.wear.enfeite }, color('rastro'));
 dress();
+/** nome da fase que está montada */
+let here = opening.id;
 /** Monta a pista (se for outra) e segue. @param {import('./world.js').Course} course @param {() => void} then */
 function travel(course, then) {
   if (course === COURSE) { then(); return; }
+  here = '';
   $('load').hidden = false;
   // dois quadros: dá tempo do aviso aparecer antes da conta pesada
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -45,7 +49,8 @@ let R = newGame(save.level), mode = /** @type {'menu' | 'jogo' | 'pausa' | 'fim'
 const keys = new Set(), touch = { steer: 0, gas: false, brake: false, id: -1, x: 0 };
 addEventListener('keydown', (e) => {
   if (mode === 'jogo' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
-  if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) { if (mode === 'jogo') pause(); else if (mode === 'pausa') resume(); }
+  if (!e.repeat && e.code === 'Escape' && ['fases', 'garagem', 'resumo'].includes(mode)) menu();
+  else if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) { if (mode === 'jogo') pause(); else if (mode === 'pausa') resume(); }
   keys.add(e.code);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -85,6 +90,7 @@ function input() {
 function toast(text, t = 1.8) { $('toast').textContent = text; $('toast').classList.add('on'); toastT = t; }
 function show() {
   $('menu').hidden = mode !== 'menu'; $('hud').hidden = mode !== 'jogo'; $('panel').hidden = !['pausa', 'fim', 'resumo'].includes(mode); $('sheet').hidden = mode !== 'fases' && mode !== 'garagem';
+  if (mode !== 'jogo') $(mode === 'menu' ? 'play' : mode === 'fases' || mode === 'garagem' ? 'back' : 'go').focus({ preventScroll: true });
   $('sheet').classList.toggle('half', mode === 'garagem'); if (mode !== 'jogo') { letGo(); sound.quiet(); }
 }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -101,11 +107,12 @@ function menu() {
 /** Paga o que foi juntado numa corrida que não terminou. */
 function bank() { if (S && !R.over2 && R.coins) { save.garage.coins += Math.round(R.coins / 2); R.over2 = true; store(); } }
 const seen = { region: Math.floor(next(save).n / 10), forte: next(save).forte }, shop = { tab: 'carros' };
-function stages() { mode = 'fases'; $('sheetTitle').textContent = 'Fases'; stagesScreen($('sheetBody'), save, seen, (n, forte) => intro(stage(n, forte))); show(); $('sheetBody').scrollTop = 0; $('sheetBody').querySelector('.chips [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+function stages() { const go = next(save); seen.region = Math.floor(go.n / 10); seen.forte = go.forte; mode = 'fases'; $('sheetTitle').textContent = 'Fases'; stagesScreen($('sheetBody'), save, seen, (n, forte) => intro(stage(n, forte))); show(); $('sheetBody').scrollTop = 0; $('sheetBody').querySelector('.chips [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
 function garage() { mode = 'garagem'; $('sheetTitle').textContent = 'Garagem'; garageScreen($('sheetBody'), save, shop, (what) => { store(); dress(); sound.start(); sound.cue(what === 'compra' ? 'entrega' : 'pega'); }); show(); $('sheetBody').scrollTop = 0; }
 /** Resumo antes da largada. @param {Stage} T */
 function intro(T) {
-  travel(T.course, () => { S = T; R = newGame(save.level); R.wait = 0; R.over2 = true; scene.cut(); mode = 'resumo'; const b = brief(T, save, T.rules.par); panel(b.title, b.text, 'Largar', begin, b.items); $('over').hidden = true; show(); });
+  if (T.id === here) T.course = COURSE;
+  travel(T.course, () => { S = T; here = T.id; R = newGame(save.level); R.wait = 0; R.over2 = true; scene.cut(); mode = 'resumo'; const b = brief(T, save, T.rules.par); panel(b.title, b.text, 'Largar', begin, b.items); $('over').hidden = true; show(); });
 }
 function labels() {
   $('mute').textContent = sound.on ? '🔊 Som ligado' : '🔇 Som desligado';
@@ -114,9 +121,9 @@ function labels() {
 }
 $('autogas').onchange = () => { save.auto = /** @type {HTMLInputElement} */ ($('autogas')).checked; store(); };
 $('mute').onclick = () => { save.sound = sound.toggle(); store(); labels(); };
-$('qual').onclick = () => { save.q = save.q >= 2 ? -1 : save.q + 1; store(); if (save.q >= 0) { lastQ = save.q; scene.quality = save.q; } labels(); };
+$('qual').onclick = () => { save.q = save.q >= 2 ? -1 : save.q + 1; store(); if (save.q >= 0) lastQ = save.q; scene.quality(lastQ, save.q < 0); labels(); };
 function begin() {
-  bank();
+  bank(); won = null;
   R = S ? newGame(save.level, { rules: ease(S.rules, save.level), tuned: tune(save.garage.tree, vehicle(save.garage.car)), goal: S.mission }) : newGame(save.level);
   mode = 'jogo'; acc = 0; tally = 0; count = ''; toastT = 0; wait = 0; $('toast').classList.remove('on'); scene.cut(); sound.start(); show();
 }
@@ -138,7 +145,7 @@ $('copy').onclick = () => { const a = document.createElement('a'), u = URL.creat
 $('load2').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const f = /** @type {HTMLInputElement} */ ($('file')), file = f.files?.[0]; if (!file) return;
-  let ok = false; try { const d = file.size < 200000 ? JSON.parse(await file.text()) : null; if (d?.jogo === 'tempestade' && d.save && (!starsOf(save) || confirm('Trocar o progresso deste aparelho pelo do arquivo?'))) { save = read(d.save); store(); dress(); ok = true; } else if (d?.jogo === 'tempestade') ok = true; } catch { /* arquivo estranho */ }
+  let ok = false; try { const d = file.size < 200000 ? JSON.parse(await file.text()) : null; if (d?.jogo === 'tempestade' && d.save && (!(starsOf(save) || save.garage.coins || save.garage.tree.length || save.run || Object.keys(save.best).length) || confirm('Trocar o progresso deste aparelho pelo do arquivo?'))) { save = read(d.save); store(); location.reload(); return; } else if (d?.jogo === 'tempestade') ok = true; } catch { /* arquivo estranho */ }
   f.value = ''; menu(); if (!ok) $('best').textContent = 'Esse arquivo não é uma cópia da Fuga da Tempestade.';
 };
 /** @param {string} title @param {string} text @param {string} go @param {() => void} act @param {string[]} [items] */
@@ -149,25 +156,33 @@ function panel(title, text, go, act, items = []) {
 function pause() { if (mode !== 'jogo' || R.phase === 'pego' || R.phase === 'chegou') return; mode = 'pausa'; panel('Pausa', 'A tempestade também parou. Por enquanto.', 'Continuar', resume); $('over').textContent = 'Começar de novo'; $('over').hidden = false; show(); }
 function resume() { mode = 'jogo'; sound.start(); show(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+/** o que a vitória rendeu @type {{ pay: number, region: boolean, record: boolean } | null} */
+let won = null;
+/** Guarda a vitória na hora em que o farol acende: fechar o jogo durante a cena não perde nada. */
+function settle() {
+  const r = result(R); won = { pay: 0, region: false, record: false };
+  if (S) {
+    const was = regionsDone(save); won.pay = reward(save, S, { coins: R.coins, time: R.time, stars: r.stars }, save.level); R.over2 = true; won.region = regionsDone(save) > was;
+    if (mara.on) save.run = Math.max(save.run, mara.n + 1);
+  } else { const old = save.best[save.level]; won.record = !!old && R.time < old.time; save.best[save.level] = { time: Math.min(R.time, old?.time ?? Infinity), stars: Math.max(r.stars, old?.stars ?? 0) }; }
+  store();
+}
+const PEOPLE = ['ze', 'nina', 'caco', 'lia', 'tonho'];
 function finish() {
-  const r = result(R), T = S; mode = 'fim';
-  const items = JOBS.map((j) => { const d = R.done.find((x) => x.id === j.id); return `${j.emoji} ${j.name}: ${d ? `${d.cargo}% inteira` : R.phase === 'chegou' || R.lost.includes(j.id) ? 'ficou para trás' : 'não chegou'}`; });
+  const r = result(R), T = S; mode = 'fim'; if (r.won && !won) settle(); const pay = won?.pay || 0;
+  const items = JOBS.map((j) => { const d = R.done.find((x) => x.id === j.id); return `${j.emoji} ${j.name}: ${d ? (PEOPLE.includes(j.id) ? 'chegou a salvo' : `${d.cargo}% inteira`) : R.phase === 'chegou' || R.lost.includes(j.id) ? 'ficou para trás' : 'não chegou'}`; });
   const starRow = () => { $('stars').hidden = false; $('stars').textContent = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars); $('stars').setAttribute('aria-label', `${r.stars} de 3 estrelas`); };
   if (T && r.won) {
-    const pay = reward(save, T, { coins: R.coins, time: R.time, stars: r.stars }, save.level); R.over2 = true;
-    if (mara.on) { save.run = Math.max(save.run, mara.n + 1); store(); panel(`${mara.n + 1} ${mara.n ? 'faróis acesos' : 'farol aceso'}!`, `+${pay} peças. O próximo é mais apertado.`, 'Próximo farol', () => race(mara.n + 1), items); $('over').hidden = true; show(); return; }
-    store();
+    if (mara.on) { panel(`${mara.n + 1} ${mara.n ? 'faróis acesos' : 'farol aceso'}!`, `+${pay} peças. O próximo é mais apertado.`, 'Próximo farol', () => race(mara.n + 1), items); $('over').hidden = true; show(); return; }
     const b = brief(T, save, T.rules.par), go = next(save), n = T.id[0] === 'd' ? -1 : (Number(T.id.replace('f', '').split('-')[0]) - 1) * 10 + Number(T.id.split('-')[1]), forte = T.id[0] === 'f', more = n > 0 && n < 80 && isOpen(save, n, forte);
     const list = [`${r.won ? '★' : '☆'} Chegar ao farol`, `${r.task ? '★' : '☆'}${b.items[1].slice(1)}`, `${r.fast ? '★' : '☆'}${b.items[2].slice(1)} (você: ${clock(R.time)})`, `Peças: ${R.coins} de ${PIECES.length} na pista`];
-    panel('O farol acendeu!', `+${pay} peças para a garagem.${n > 0 && n % 10 === 0 && !forte && r.stars && more ? ` Região completa! A segunda volta dela abriu.` : ''}`, T.id[0] === 'd' ? 'Correr de novo' : more ? 'Próxima fase' : 'Continuar', T.id[0] === 'd' ? begin : () => intro(more ? stage(n, forte) : stage(go.n, go.forte)), list);
+    panel(n === 80 ? (forte ? 'A costa inteira está acesa!' : 'Os oitenta faróis acenderam!') : 'O farol acendeu!', `+${pay} peças para a garagem.${won?.region ? ' Região completa! A segunda volta dela abriu.' : ''}`, T.id[0] === 'd' ? 'Correr de novo' : more ? 'Próxima fase' : 'Continuar', T.id[0] === 'd' ? begin : () => intro(more ? stage(n, forte) : stage(go.n, go.forte)), list);
     $('over').textContent = 'Correr de novo'; $('over').hidden = T.id[0] === 'd'; $('toGarage2').hidden = false; starRow();
   } else if (r.won) {
-    const old = save.best[save.level], record = !old || R.time < old.time;
-    save.best[save.level] = { time: Math.min(R.time, old?.time ?? Infinity), stars: Math.max(r.stars, old?.stars ?? 0) }; store();
-    panel('O farol acendeu!', `Tempo: ${clock(R.time)}${record && old ? ', seu novo recorde' : ''}. ${r.stars === 3 ? 'Fuga perfeita.' : !r.task ? 'Leve as três cargas com 70% ou mais para ganhar outra estrela.' : `Chegue em até ${clock(R.L.par)} para ganhar outra estrela.`}`, 'Jogar de novo', begin, items); starRow();
+    panel('O farol acendeu!', `Tempo: ${clock(R.time)}${won?.record ? ', seu novo recorde' : ''}. ${r.stars === 3 ? 'Fuga perfeita.' : !r.task ? 'Leve as três cargas com 70% ou mais para ganhar outra estrela.' : `Chegue em até ${clock(R.L.par)} para ganhar outra estrela.`}`, 'Jogar de novo', begin, items); starRow();
   } else if (mara.on) {
-    const pay = Math.round(R.coins / 2); bank(); panel('A areia te alcançou', `Você acendeu ${mara.n} ${mara.n === 1 ? 'farol' : 'faróis'}. Seu recorde: ${save.run}. +${pay} peças.`, 'Nova maratona', () => race(0), items); $('over').hidden = true; $('toGarage2').hidden = false;
-  } else { panel('A areia te alcançou', `Você parou no trecho ${zoneAt(R.t.s).name}. Dá para continuar do último ponto de entrega.`, 'Continuar', () => { retry(R); mode = 'jogo'; count = ''; tally = 0; scene.cut(); sound.start(); show(); }, items); $('over').textContent = 'Começar de novo'; $('toGarage2').hidden = !T; }
+    const half2 = Math.round(R.coins / 2); bank(); panel('A areia te alcançou', `Você acendeu ${mara.n} ${mara.n === 1 ? 'farol' : 'faróis'}. Seu recorde: ${save.run}. +${half2} peças.`, 'Nova maratona', () => race(0), items); $('over').hidden = true; $('toGarage2').hidden = false;
+  } else { panel('A areia te alcançou', `Você parou no trecho ${zoneAt(R.t.s).name}. Dá para continuar do último ponto de entrega, com a tempestade um pouco mais lenta.`, 'Continuar', () => { retry(R); mode = 'jogo'; count = ''; tally = 0; scene.cut(); sound.start(); show(); }, items); $('over').textContent = 'Começar de novo'; $('toGarage2').hidden = !T; }
   show();
 }
 
@@ -213,6 +228,7 @@ function frame(now) {
     const bot = shot >= 0;
     while (acc >= DT) { step(R, bot ? pilot(R, shot) : input()); acc -= DT; }
     for (const e of R.events) tell(e);
+    if (R.phase === 'chegou' && !won) settle();
     if (R.phase === 'chegou' || R.phase === 'pego') { wait += dt; if (wait > (R.phase === 'chegou' ? 3.6 : 1.3)) { wait = 0; scene.render(R, dt, {}); R.events = []; finish(); return; } } else wait = 0;
   }
   const close = 1 - Math.min(1, Math.max(0, (lead(R) - 5) / 110));

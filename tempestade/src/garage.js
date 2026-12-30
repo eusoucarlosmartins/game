@@ -4,7 +4,7 @@
 /** @typedef {'motor' | 'pneu' | 'mola' | 'turbo' | 'lona'} Branch */
 /** @typedef {{ id: string, name: string, text: string, cost: number, need: string[] }} Node */
 export const BRANCH = /** @type {Record<Branch, { name: string, emoji: string, step: string, end: [string, string, string][] }>} */ ({
-  motor: { name: 'Motor', emoji: '⚙️', step: '+3 km/h de máxima e +5% de arranque', end: [['forca', 'Força de mula', 'Carga pesada não segura mais o veículo'], ['final', 'Marcha longa', '+7 km/h de velocidade máxima']] },
+  motor: { name: 'Motor', emoji: '⚙️', step: '+3 km/h de máxima e +5% de arranque', end: [['forca', 'Força de mula', '+5% de arranque, e carga pesada não segura mais o veículo'], ['final', 'Marcha longa', '+7 km/h de velocidade máxima']] },
   pneu: { name: 'Pneus', emoji: '🛞', step: '+7% de aderência e areia fofa segura menos', end: [['areia', 'Pneu balão', 'Areia e sal quase não freiam'], ['chuva', 'Pneu de chuva', '+20% de aderência no molhado e na madeira']] },
   mola: { name: 'Suspensão', emoji: '🔩', step: '-12% de dano na carga', end: [['pulo', 'Pouso de gato', 'Pousar não estraga a carga e dá um empurrão'], ['caixa', 'Caixa forrada', 'Batidas estragam 40% menos a carga']] },
   turbo: { name: 'Turbo', emoji: '🔥', step: '+12% de carga e de duração', end: [['largada', 'Largada quente', 'Sai com turbo, também ao continuar'], ['duplo', 'Turbo duplo', 'O turbo da derrapagem dura até 50% mais']] },
@@ -84,7 +84,7 @@ export const level = (tree, k) => [1, 2, 3, 4].filter((i) => tree.includes(`${k}
 export function tune(tree = [], v = VEHICLES[0]) {
   const L = (/** @type {Branch} */ k) => level(tree, k), has = (/** @type {string} */ k) => tree.includes(k);
   return {
-    top: 34 + v.top + L('motor') * 0.8 + (has('final') ? 2 : 0), pull: v.pull * (1 + L('motor') * 0.05),
+    top: 34 + v.top + L('motor') * 0.8 + (has('final') ? 2 : 0), pull: v.pull * (1 + L('motor') * 0.05 + (has('forca') ? 0.05 : 0)),
     grip: v.grip * (1 + L('pneu') * 0.07), wet: has('chuva') ? 1.2 : 1, drag: v.drag * (1 - L('pneu') * 0.08) * (has('areia') ? 0.35 : 1),
     soft: v.soft * (1 - L('mola') * 0.12), pad: has('caixa') ? 0.6 : 1, land: has('pulo'), strong: has('forca') || v.id === 'picape',
     charge: 1 + L('turbo') * 0.12, burst: (1 + L('turbo') * 0.12) * (has('duplo') ? 1.5 : 1), hot: has('largada'),

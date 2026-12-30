@@ -156,7 +156,8 @@ export function stage(n, forte = false) {
 /** Desafio do dia: um percurso por data, igual para todo mundo. @param {string} day aaaa-mm-dd @returns {Stage} */
 export function daily(day) {
   let h = 7; for (const c of day) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const D = dice(h), R = D.of(REGIONS), kinds = /** @type {Place[]} */ (['dunas', 'cais', 'patio', 'quebramar', 'ponte', 'salina']).sort(() => D.r() - 0.5).slice(0, 4), mission = D.of(MISSION.slice(0, 9));
+  const D = dice(h), R = D.of(REGIONS), bag = /** @type {Place[]} */ (['dunas', 'cais', 'patio', 'quebramar', 'ponte', 'salina']), kinds = Array.from({ length: 4 }, () => bag.splice(D.int(0, bag.length - 1), 1)[0]), // sorteio próprio: igual em todo navegador
+    mission = D.of(MISSION.slice(0, 9));
   const course = build(h, { length: 3200, kinds, hard: 0.5, mission, look: R.look, wind: D.r() < 0.5 ? 0.4 : 0 });
   return { id: `dia-${day}`, title: 'Desafio do dia', region: -1, mission, course, rules: rules(lengthOf(course), 0.45, mission), bonus: 2 };
 }

@@ -28,7 +28,7 @@ export const DT = 1 / 120;
 export function newGame(level, o = {}) {
   const p = at(12, 0), y = ground(12, 0).y + REST;
   return {
-    level, L: /** @type {Rules} */ (o.rules || LEVELS[level]), M: o.tuned || tune(), goal: o.goal || 'cargas', coins: 0, got: /** @type {Set<number>} */ (new Set()), falls: 0, hits: 0, gust: 0, warned: -1, /** peças já pagas */ over2: false,
+    level, L: /** @type {Rules} */ (o.rules || LEVELS[level]), M: o.tuned || tune(), goal: o.goal || 'cargas', coins: 0, got: /** @type {Set<number>} */ (new Set()), falls: 0, hits: 0, gust: 0, warned: -1, /** peças já pagas */ over2: false, /** vezes que continuou depois de ser pego */ tries: 0,
     phase: /** @type {'larga' | 'corre' | 'resgate' | 'chegou' | 'pego'} */ ('larga'), time: 0, wait: 3,
     t: { x: p.x, y, z: p.z, yaw: p.a, vx: 0, vy: 0, vz: 0, spin: 0, pitch: 0, roll: 0, dp: 0, dr: 0, s: 12, off: 0, air: false, airTime: 0, drift: false, charge: 0, boost: 0, slip: 0, steer: 0, gas: 0, dist: 0, stuck: 0, floor: /** @type {import('./world.js').Floor} */ ('areia'), squash: 0 },
     storm: 12 - (o.rules || LEVELS[level]).gap, hold: 0, choke: 0,
@@ -61,6 +61,7 @@ export function retry(R) {
   place(R, R.save.s, 0);
   R.best = R.save.s;
   R.storm = R.save.s - R.L.gap;
+  R.tries++;
 }
 
 /** Um passo de física. @param {Game} R @param {Input} I */
@@ -98,7 +99,7 @@ export function step(R, I) {
     l *= Math.exp(-hold * dt);
     if (t.drift) { f += Math.abs(was - l) * 0.75 * Math.sign(f || 1); t.charge += Math.min(1, Math.abs(l) / 6) * dt * M.charge; }
     const edge = Math.abs(t.off) - half(t.s);
-    if (edge > 0 && isOpen(t.s)) f -= f * Math.min(1.6, edge * 0.25) * dt; // areia fofa fora da trilha
+    if (edge > 0 && isOpen(t.s)) f -= f * Math.min(1.6, edge * 0.25) * Math.min(1, M.drag) * dt; // areia fofa fora da trilha
   }
   if (t.boost > 0) t.boost -= dt;
   t.slip = l;
@@ -295,7 +296,7 @@ function jobs(R) {
 function storm(R, dt) {
   const L = R.L;
   R.hold = Math.max(0, R.hold - dt);
-  R.storm += (L.v0 + (L.v1 - L.v0) * Math.min(1, R.t.s / LENGTH)) * dt * (R.hold > 0 ? 0.15 : 1);
+  R.storm += (L.v0 + (L.v1 - L.v0) * Math.min(1, R.t.s / LENGTH)) * dt * (R.hold > 0 ? 0.15 : 1) * (1 - Math.min(0.24, R.tries * 0.08)); // a cada nova tentativa, um pouco mais devagar
   R.storm = Math.max(R.storm, R.t.s - L.max);
   R.choke = lead(R) < 4 ? R.choke + dt : Math.max(0, R.choke - dt * 2);
   if (R.choke > R.M.breath && R.phase === 'corre') { R.phase = 'pego'; R.events.push({ e: 'pego' }); }

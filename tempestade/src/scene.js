@@ -42,7 +42,7 @@ function trash(root) {
 /** @param {HTMLCanvasElement} canvas @param {{ quality: number, auto: boolean, onQuality?: (q: number) => void }} opt */
 export function createScene(canvas, opt) {
   let q = Math.max(0, Math.min(MAX_Q, opt.quality));
-  const auto = opt.auto ? autoQuality(q) : null;
+  let auto = opt.auto ? autoQuality(q) : null;
   setLook(W.COURSE.look);
   const zones = W.ZONES.map((z, i) => ({ ...z, from: i ? W.ZONES[i - 1].to : 0, to: Math.min(z.to, W.LENGTH), ...W.PLACE[z.kind], prev: W.ZONES[i - 1], next: W.ZONES[i + 1] }));
   const walled = (/** @type {import('./world.js').Zone | undefined} */ z) => !!z && !W.PLACE[z.kind].open;
@@ -457,12 +457,13 @@ export function createScene(canvas, opt) {
     /** Solta tudo da placa de vídeo, para montar outra fase no mesmo lugar. */
     dispose() {
       trash(scene); for (const m of plains.values()) m.dispose(); for (const m of stock.values()) { m.dispose(); for (const t of [m.map, m.normalMap, m.roughnessMap]) t?.dispose(); }
-      glow.dispose(); env.dispose(); post2.dispose(); /** @type {any} */ (pool).dispose?.(); sun.shadow.map?.dispose(); renderer.dispose();
+      glow.dispose(); env.dispose(); post2.dispose(); /** @type {any} */ (pool).dispose?.(); sun.shadow.map?.dispose(); for (const p of [...(renderer.info.programs || [])]) /** @type {any} */ (p).destroy(); renderer.dispose();
     },
     /** @param {number} W2 @param {number} H2 */
     resize(W2, H2) { w = Math.max(1, W2); h = Math.max(1, H2); camera.aspect = w / h; setQuality(); },
-    cut() { camYaw.fresh = true; delete camera.userData.y; },
-    get quality() { return q; }, /** @param {number} v */ set quality(v) { q = v; setQuality(); },
+    cut() { camYaw.fresh = true; glare = 0; delete camera.userData.y; },
+    /** Qualidade da imagem; livre: a cena ajusta sozinha. @param {number} v @param {boolean} [free] */
+    quality(v, free = false) { q = v; auto = free ? autoQuality(q) : null; setQuality(); },
     info: () => renderer.info.render,
   };
 }

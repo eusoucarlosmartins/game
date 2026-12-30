@@ -44,7 +44,7 @@ export const starsOf = (s) => Object.values(s.camp).reduce((a, b) => a + b.stars
  * @param {Save} s @param {{ id: string, bonus: number }} S @param {{ coins: number, time: number, stars: number }} r @param {Level} level */
 export function reward(s, S, r, level) {
   const camp = /^f?\d-\d+$/.test(S.id), old = s.camp[S.id], day = S.id.startsWith('dia-'), date = S.id.slice(4), oldStars = camp ? old?.stars || 0 : day && s.day.date === date ? s.day.stars : 0;
-  const fresh2 = camp || day ? Math.max(0, r.stars - oldStars) : 0, mult = S.bonus * { facil: 0.8, normal: 1, dificil: 1.3 }[level];
+  const fresh2 = camp || day ? Math.max(0, r.stars - oldStars) : 0, mult = (day && s.day.date === date && s.day.stars ? 1 : S.bonus) * { facil: 0.8, normal: 1, dificil: 1.3 }[level];
   const pay = Math.round(r.coins * mult) + (r.stars ? 20 : 0) + fresh2 * (S.id[0] === 'f' || day ? 60 : 40);
   if (camp && r.stars) s.camp[S.id] = { time: Math.min(r.time, old?.time ?? Infinity), stars: Math.max(r.stars, oldStars) };
   if (day && r.stars) { if (s.day.date !== date) s.days++; s.day = { date, stars: Math.max(r.stars, oldStars) }; }

@@ -15,7 +15,7 @@ export function stagesScreen(box, s, view, play) {
   const redraw = () => stagesScreen(box, s, view, play), R = REGIONS[view.region], open2 = regionDone(s, view.region);
   if (!open2) view.forte = false;
   const tabs = el('div', 'chips'); tabs.append(...REGIONS.map((r, i) => { const b = tab(`${regionDone(s, i) ? '✓ ' : ''}${i + 1}. ${r.name}`, i === view.region, () => { view.region = i; redraw(); }); return b; }));
-  const laps = el('div', 'chips'), second = /** @type {HTMLButtonElement} */ (tab(open2 ? 'Segunda volta' : 'Segunda volta: complete a região', view.forte, () => { view.forte = true; redraw(); }));
+  const laps = el('div', 'chips'), second = /** @type {HTMLButtonElement} */ (tab(open2 ? 'Segunda volta' : '🔒 Segunda volta', view.forte, () => { view.forte = true; redraw(); }));
   second.disabled = !open2; laps.append(tab('Primeira volta', !view.forte, () => { view.forte = false; redraw(); }), second);
   const list = el('div', 'stages'), go = next(s);
   for (let i = 0; i < 10; i++) {
@@ -39,7 +39,7 @@ export function brief(S, s, par) {
 /** Garagem: veículos, árvore e visual. @param {HTMLElement} box @param {Save} s @param {{ tab: string }} view @param {(what: 'usa' | 'compra') => void} changed */
 export function garageScreen(box, s, view, changed) {
   const g = s.garage, redraw = () => garageScreen(box, s, view, changed), done = (/** @type {boolean} */ ok, /** @type {number} */ was) => { if (!ok) return; changed(g.coins < was ? 'compra' : 'usa'); const y = box.scrollTop; redraw(); box.scrollTop = y; };
-  const top = el('div', 'chips'); for (const [k, t] of [['carros', 'Veículos'], ['arvore', 'Árvore'], ['visual', 'Visual']]) top.append(tab(t, view.tab === k, () => { view.tab = k; redraw(); box.scrollTop = 0; }));
+  const top = el('div', 'chips wrap'); for (const [k, t] of [['carros', 'Veículos'], ['arvore', 'Árvore'], ['visual', 'Visual']]) top.append(tab(t, view.tab === k, () => { view.tab = k; redraw(); box.scrollTop = 0; }));
   const purse = el('p', 'purse', `⚙ ${g.coins.toLocaleString('pt-BR')}`); purse.setAttribute('aria-label', `${g.coins} peças`); top.append(purse);
   const kids = [top];
   if (view.tab === 'carros') {
