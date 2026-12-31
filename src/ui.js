@@ -4,21 +4,22 @@ import { TOOLS, TOOL_BY_ID, MODES, MAPS, MAP_SIZES, SIZE_BY_ID, SCENARIOS, RESID
 import { game, infinite } from './state.js';
 import { hasStock } from './roads.js';
 import { newSeed, onYard } from './grid.js';
-import { busShare, tripsPerMinute, expansionProgress, goalStatus } from './sim.js';
+import { busShare, tripsPerMinute, expansionProgress, goalChips } from './sim.js';
 import { cancelPendingStop } from './transit.js';
 import { ui } from './render.js';
 import { TECH_BY_ID, BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp, BASE } from './tech.js';
 import { MILESTONES, progress as milestoneProgress } from './milestones.js';
 import { EVENT_BY_ID } from './events.js';
 import { bestStars, starText, timeFor3 } from './stars.js';
-import { tutorial, STEPS } from './tutorial.js';
-import { CAMPAIGN, SCENARIO_BY_ID, countLabel } from './config.js';
+import { view, worldToScreen, panBy } from './camera.js';
+import { tutorial, steps } from './tutorial.js';
+import { CAMPAIGN, CAMPAIGN_PHASES, SCENARIO_BY_ID, countLabel } from './config.js';
 import { native } from './native.js';
 import { dailyId, ensureDaily, streak } from './daily.js';
 import { WORLD, WORLD_BY_ID } from './world-cities.js';
 import { outline } from './sc.js';
 import { worldProgress, cityOpen, nextCityId, permanent, permStatus, buyPermanent, resetPermanent, STAR_COST, CITIES_FOR, PHASES_PER_CITY, isWorld } from './world.js';
-import { phaseIndex, phaseUnlocked, campaignProgress, currentPhase } from './campaign.js';
+import { phaseIndex, phaseUnlocked, campaignProgress, currentPhase, phaseTools } from './campaign.js';
 import { endgameTarget, cityScore, hallOfFame } from './endgame.js';
 import { nextXp, population } from './zones.js';
 import { ZONE_KINDS } from './zoning.js';
@@ -86,6 +87,7 @@ export function buildDock() {
 
 function updateZoneBar() {
   $('zoneBar').classList.toggle('hidden', ui.tool !== 'zone');
+  document.body.classList.toggle('zoning', ui.tool === 'zone');
   $('toolHint').classList.toggle('hidden', ui.tool === 'zone');
   for (const b of document.querySelectorAll('.zone-btn')) b.classList.toggle('on', (/** @type {HTMLElement} */ (b).dataset.zone || null) === ui.zoneBrush);
 }
@@ -98,6 +100,7 @@ const toolUseless = (id) => {
 /** A ferramenta está liberada nesta partida? (Demolir e Mover sempre.) @param {string} id */
 export const toolOpen = (id) => !game.tools || id === 'erase' || id === 'pan' || game.tools.includes(id);
 
+let hintTimer = 0;
 export function selectTool(id) {
   if (!TOOL_BY_ID[id] || toolUseless(id)) return;
   if (!toolOpen(id)) {
@@ -109,6 +112,9 @@ export function selectTool(id) {
   cancelPendingStop();
   document.querySelectorAll('.tool-btn').forEach((b) => b.classList.toggle('active', /** @type {HTMLElement} */ (b).dataset.tool === id));
   $('toolHint').textContent = TOOL_BY_ID[id].hint;
+  $('toolHint').classList.remove('quiet'); // no celular a dica some depois de lida
+  clearTimeout(hintTimer);
+  hintTimer = window.setTimeout(() => $('toolHint').classList.add('quiet'), 5000);
   ui.zoneFrom = null;
   updateZoneBar();
   const btn = document.querySelector(`.tool-btn[data-tool="${id}"]`);
@@ -124,8 +130,7 @@ export function updateInventory() {
     el.closest('.tool-btn')?.classList.toggle('disabled', !usable);
   }
   for (const b of document.querySelectorAll('.tool-btn')) {
-    b.classList.toggle('hidden', toolUseless(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.tool)));
-    b.classList.toggle('locked', !toolOpen(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.tool)));
+    b.classList.toggle('hidden', toolUseless(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.tool)) || !toolOpen(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.tool)));
   }
 }
 
@@ -206,10 +211,13 @@ export function updateHud() {
   $('rushChip').className = `rush-chip${busy ? '' : ' calm'}`;
   $('rushChip').textContent = busy ? `🚗 Rush da ${busy === 'manha' ? 'manhã' : 'tarde'} · ${h}` : `${hour() >= 6 && hour() < 18 ? '☀️' : '🌙'} ${h}`;
   $('scenarioBanner').classList.toggle('hidden', !scen);
+  document.body.classList.toggle('mission', scen); // a meta já mostra cargas e vendas
+  document.body.classList.toggle('early', Boolean(scen && game.campaign && phaseIndex(game.scenarioId || '') < 2 && phaseIndex(game.scenarioId || '') >= 0));
   if (scen) {
     const sc = SCENARIO_BY_ID[game.scenarioId];
-    $('scenarioTitle').textContent = sc ? sc.name + (sc.stages ? ` · etapa ${game.stage + 1}/${sc.stages.length}` : '') : '';
-    $('scenarioProgress').textContent = goalStatus().text;
+    $('scenarioTitle').textContent = sc ? plain(sc.name) + (sc.stages ? ` · etapa ${game.stage + 1}/${sc.stages.length}` : '') : '';
+    const chips = goalChips().map((q) => `<span class="goal-chip${q.ok ? ' ok' : ''}">${q.ok ? '✅' : q.icon} ${q.text}</span>`).join('');
+    if ($('scenarioProgress').innerHTML !== chips) $('scenarioProgress').innerHTML = chips;
   }
 }
 
@@ -262,6 +270,8 @@ export function openInspector(ent) {
   $('btnFollow').textContent = 'Seguir veículo';
   $('inspectorCard').classList.remove('hidden');
   updateInspector();
+  const top = $('inspectorCard').getBoundingClientRect().top; // no celular o painel sobe de baixo: o prédio não pode ficar escondido atrás dele
+  if (view.w < 700 && top > 0 && !moving) { const at = worldToScreen(r.x + 0.5, r.y + 1.6); if (at.y > top - 12) panBy(0, top - 12 - at.y); }
 }
 
 export function closeInspector() {
@@ -353,7 +363,7 @@ export function updateStats(dt) {
 }
 
 // ---------- menu inicial ----------
-export const menu = { phase: currentPhase(), mode: bestStars().c_first ? 'world' : 'campaign', city: nextCityId() || 'w_blumenau', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
+export const menu = { phase: currentPhase(), mode: bestStars().vertical_city || Object.keys(bestStars()).some((k) => k.startsWith('w_')) ? 'world' : 'campaign', city: nextCityId() || 'w_blumenau', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
 
 /** @param {string} id @param {{id:string,name:string,desc:string}[]} items @param {string} key */
 function cards(id, items, key) {
@@ -420,7 +430,7 @@ export function refreshMenu() {
   const world = menu.mode === 'world';
   $('worldSection').classList.toggle('hidden', !world);
   if (world) renderWorld(best);
-  $('btnStart').textContent = world ? `${best[menu.city] ? 'Jogar de novo:' : 'Conquistar'} ${WORLD_BY_ID[menu.city].name}` : camp ? `Jogar fase ${phaseIndex(menu.phase) + 1}` : daily ? 'Jogar o desafio de hoje' : scen ? 'Jogar desafio' : 'Nova cidade';
+  $('btnStart').textContent = world ? `${best[menu.city] ? 'Jogar de novo:' : 'Conquistar'} ${WORLD_BY_ID[menu.city].name}` : camp ? (document.body.classList.contains('newcomer') ? '▶ Jogar' : `Jogar fase ${phaseIndex(menu.phase) + 1}`) : daily ? 'Jogar o desafio de hoje' : scen ? 'Jogar desafio' : 'Nova cidade';
   $('mapSection').classList.toggle('hidden', scen || camp || world || daily);
   $('btnStart').classList.toggle('disabled', world && !cityOpen(menu.city, best));
   $('seedRow').classList.toggle('hidden', menu.map !== 'random');
@@ -636,23 +646,29 @@ function updateEventBanner() {
 function updateOrder() {
   const o = game.order, box = $('orderChip');
   box.classList.toggle('hidden', !o || !game.running);
+  document.body.classList.toggle('ordering', Boolean(o && game.running));
   if (!o) return;
   $('orderText').textContent = `📦 Pedido ${o.shop}: ${o.got}/${o.need} caixas · ${Math.ceil(o.left)} s`;
   $('orderFill').style.width = `${Math.max(0, (o.left / o.total) * 100)}%`;
   box.classList.toggle('late', o.left < 25);
 }
 
+/** Nome da fase sem número nem ferramenta na frente. @param {string} name */
+const plain = (name) => name.replace(/^(🔧|\d+\.)\s*/, '');
+
 // ---------- tutorial ----------
 function updateTutorial() {
   const box = $('tutorial');
   document.querySelectorAll('.tut-glow').forEach((el) => el.classList.remove('tut-glow'));
+  document.body.classList.toggle('teaching', tutorial.active);
   if (!tutorial.active || !game.running) { box.classList.add('hidden'); return; }
-  const step = STEPS[tutorial.step];
+  const step = steps()[tutorial.step];
   box.classList.remove('hidden');
-  $('tutStep').textContent = `Passo ${tutorial.step + 1} de ${STEPS.length}`;
-  if ($('tutText').dataset.step !== String(tutorial.step)) {
+  $('tutStep').textContent = `Passo ${tutorial.step + 1} de ${steps().length}`;
+  const key = `${tutorial.lesson}${tutorial.step}`;
+  if ($('tutText').dataset.step !== key) {
     $('tutText').innerHTML = step.text;
-    $('tutText').dataset.step = String(tutorial.step);
+    $('tutText').dataset.step = key;
   }
   if (step.glow) $(step.glow).classList.add('tut-glow');
 }
@@ -684,13 +700,16 @@ export function goalLines(g) {
 export function showBrief(sc, go) {
   const stage = sc.stages?.[game.stage], n = sc.stages?.length || 0;
   $('briefKind').textContent = stage ? `Fase longa · etapa ${game.stage + 1} de ${n}` : WORLD_BY_ID[sc.id]?.tag || (sc.kind === 'fix' ? 'Missão de conserto' : 'Desafio');
-  $('briefTitle').textContent = stage && game.stage ? stage.name : sc.name.replace(/^🔧\s*/, '');
-  $('briefText').textContent = stage ? (game.stage ? stage.text : `${sc.brief} ${stage.text}`) : sc.brief || sc.desc;
+  $('briefTitle').textContent = stage && game.stage ? stage.name : plain(sc.name);
+  $('briefText').textContent = stage ? (game.stage ? stage.text : `${sc.brief} ${stage.text}`) : sc.brief || sc.desc.replace(/\s*Meta:.*$/, '');
   $('briefGoals').innerHTML = [...goalLines(stage ? game.goal : sc.goal), `★★★ ${stage ? 'fase completa ' : ''}em até ${mmss(timeFor3(sc.id))}`].map((l) => `<li>${l}</li>`).join('');
-  const inv = Object.entries(game.inventory).filter(([, n]) => n > 0).map(([k, n]) => countLabel(n, /** @type {keyof typeof STOCK_LABEL} */ (k)));
+  const inv = Object.entries(game.inventory).filter(([k, n]) => n > 0 && (!TOOL_BY_ID[k] || toolOpen(k))).map(([k, n]) => countLabel(n, /** @type {keyof typeof STOCK_LABEL} */ (k)));
   const on = isWorld(sc.id) ? game.tech.length : 0;
   $('briefStock').textContent = inv.length ? `Material: ${inv.join(' · ')}` : 'Sem material extra: use o que já está construído.';
   if (on && !game.time) $('briefStock').textContent += ` · 🌳 ${on} ${on === 1 ? 'melhoria permanente valendo' : 'melhorias permanentes valendo'}`;
+  const i = game.campaign ? phaseIndex(sc.id) : -1, before = i > 0 ? phaseTools(CAMPAIGN_PHASES[i - 1].id) : null, fresh = i > 0 && game.tools && before && !game.time ? game.tools.filter((t) => !before.includes(t)) : [];
+  $('briefNew').innerHTML = fresh.map((t) => `<b>🆕 ${TOOL_BY_ID[t].name}</b> ${TOOL_BY_ID[t].hint}`).join('<br>');
+  $('briefNew').classList.toggle('hidden', !fresh.length);
   const btn = $('btnBriefGo');
   btn.textContent = game.time > 0 ? 'Continuar' : 'Começar';
   btn.onclick = () => { modal('briefModal', false); go(); };
@@ -738,8 +757,9 @@ function renderCampaign(best) {
   const pr = campaignProgress();
   $('campaignTotal').innerHTML = `<b>${pr.won}/${pr.total}</b> fases · <b>${pr.stars}/${pr.total * 3}</b> ★${pr.done ? ' · 🏆 campanha concluída' : ''}`;
   let n = 0;
+  // só o ato da fase escolhida vem aberto
   $('campaignActs').innerHTML = CAMPAIGN.map((act) => `
-    <div class="act"><div class="act-head"><b>${act.name}</b><span>${act.desc}</span></div>
+    <details class="act"${act.phases.some((p) => p.id === menu.phase) ? ' open' : ''}><summary class="act-head"><b>${act.name}<i>${act.phases.filter((p) => best[p.id]).length}/${act.phases.length}</i></b><span>${act.desc}</span></summary>
       <div class="phase-grid${act.phases.length === 4 ? ' four' : ''}">${act.phases.map((p) => {
         const i = n++;
         const sc = SCENARIO_BY_ID[p.id];
@@ -752,7 +772,7 @@ function renderCampaign(best) {
           <span class="phase-stars">${b ? starText(b.stars) : open ? 'nova' : ''}</span>
         </button>`;
       }).join('')}</div>
-    </div>`).join('');
+    </details>`).join('');
   const sc = SCENARIO_BY_ID[menu.phase];
   const info = document.getElementById('phaseInfo') || Object.assign(document.createElement('p'), { id: 'phaseInfo', className: 'phase-info' });
   $('campaignSection').appendChild(info);

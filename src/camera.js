@@ -70,6 +70,16 @@ export function resetCamera(focus, close) {
   clamp();
 }
 
+/** Começo de fase no celular: enquadra todos os prédios, com folga para o pátio e os portões. @param {{x:number,y:number}[]} list */
+export function frameAll(list) {
+  if (!list.length || view.w > 700) return;
+  const xs = list.map((b) => b.x), ys = list.map((b) => b.y), x0 = Math.min(...xs) - 1.7, x1 = Math.max(...xs) + 2.7, y0 = Math.min(...ys) - 2.6, y1 = Math.max(...ys) + 2.6;
+  const z = Math.min((view.w - 12) / (x1 - x0), (view.h - view.top - view.bottom) / (y1 - y0) / Math.cos(pitch()), 44);
+  if (z < 9) return; // cidade espalhada demais: melhor começar perto do miolo
+  cam.z = z; cam.cx = (x0 + x1) / 2; cam.cy = (y0 + y1) / 2;
+  clamp();
+}
+
 /** Ponto do mapa → tela; `up` é a altura acima do chão, em células (só no 3D). @param {number} wx @param {number} wy @param {number} [up] */
 export function worldToScreen(wx, wy, up = 0) {
   const c = freeCenter(), dx = wx - cam.cx, dy = wy - cam.cy;

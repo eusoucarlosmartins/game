@@ -244,12 +244,12 @@ export const SCENARIOS = [
   {
     id: 'c_first', hidden: true, name: 'Primeira Rua', map: 'plain', size: 'small', par: 150,
     desc: 'Ligue as casas à fábrica e ao mercado. Meta: 8 cargas e 12 vendas.',
-    brief: 'Uma vila pequena precisa da primeira rua. Arraste estradas ligando as casas, a entrada da fábrica e a entrada do mercado (a ruazinha embaixo de cada prédio).',
+    brief: 'Uma vila pequena precisa da primeira rua. Ligue as casas, a fábrica e o mercado.',
     goal: { goods: 8, sales: 12, pop: 0, maxCongestion: 100, minBusShare: 0 },
     inventory: { road: 30, avenue: 0, bridge: 0, roundabout: 0, light: 0, bus: 0, motorway: 0 },
     tools: ['road'],
-    factories: [[17, 6]], supermarkets: [[6, 6]], malls: [],
-    homes: [[5, 11], [10, 10], [15, 11]],
+    factories: [[14, 7]], supermarkets: [[7, 7]], malls: [],
+    homes: [[7, 12], [10, 11], [14, 12]],
     paths: [],
   },
   {

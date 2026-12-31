@@ -177,6 +177,21 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
  * Progresso das metas. `met` = condições cumpridas agora; `done` = venceu
  * (com `hold`, elas precisam ficar cumpridas por alguns segundos seguidos).
  */
+/** As metas em peças curtas, para o cartão do alto da tela. @returns {{ icon: string, text: string, ok: boolean }[]} */
+export function goalChips() {
+  const g = game.goal, out = /** @type {{ icon: string, text: string, ok: boolean }[]} */ ([]);
+  if (!g) return out;
+  const add = (/** @type {string} */ icon, /** @type {number} */ now, /** @type {number | undefined} */ need) => { if (need) out.push({ icon, text: `${Math.min(now, need)}/${need}`, ok: now >= need }); };
+  add('🛍️', game.sales, g.sales); add('🚛', game.goods, g.goods); add('🏠', population(), g.pop); add('🗺️', game.planned, g.planned);
+  add('🌾', game.rawMoved, g.raw); add('🚚', game.depotGoods, g.fleet); add('📦', game.ordersDone, g.orders);
+  if (g.minBusShare) out.push({ icon: '🚌', text: `${busShare()}/${g.minBusShare}%`, ok: busShare() >= g.minBusShare });
+  if (g.maxCongestion < 100) out.push({ icon: '🚦', text: `${game.congestion}% < ${g.maxCongestion}%`, ok: game.congestion < g.maxCongestion });
+  if (g.survive) out.push({ icon: '🛡️', text: `${clock(Math.min(game.time, g.survive))}/${clock(g.survive)}`, ok: game.time >= g.survive });
+  if (g.timeLimit) out.push({ icon: '⌛', text: clock(Math.max(0, g.timeLimit - game.time)), ok: false });
+  if (g.hold) out.push({ icon: '⏱️', text: `${Math.floor(game.goalHeld)}/${g.hold}s`, ok: game.goalHeld >= g.hold });
+  return out;
+}
+
 export function goalStatus() {
   const g = game.goal;
   if (!g) return { done: false, met: false, text: '' };

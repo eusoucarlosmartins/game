@@ -1,7 +1,7 @@
 // main.js — liga tudo: tela, entrada, simulação, interface, som e salvamento.
 import { TOOLS, STOCK_LABEL } from './config.js';
 import { game, on, works } from './state.js';
-import { cam, worldToScreen, setViewport, resetCamera, zoomCenter, follow as followCam, panBy } from './camera.js';
+import { cam, worldToScreen, setViewport, resetCamera, frameAll, zoomCenter, follow as followCam, panBy } from './camera.js';
 import { render, ui, burst, floatText, updateEffects, thumbnail } from './render.js';
 import { attachInput } from './input.js';
 import { step } from './sim.js';
@@ -26,11 +26,11 @@ import { native } from './native.js';
 import { dailyId, ensureDaily, isDaily, streak } from './daily.js';
 import { permanent, isWorld, nextCityId, cityOpen, worldProgress } from './world.js';
 import { WORLD_BY_ID } from './world-cities.js';
-import { recordWin, starText, timeFor3 } from './stars.js';
+import { recordWin, starText, timeFor3, bestStars } from './stars.js';
 import { picture, under } from '../comum/cena.js';
 import { createCity } from './city3d.js';
 import { view } from './camera.js';
-import { tutorial, startTutorial, advanceTutorial } from './tutorial.js';
+import { tutorial, startTutorial, advanceTutorial, LESSONS } from './tutorial.js';
 import { RESIDENTIAL_TIERS } from './config.js';
 
 if (/** @type {any} */ (window).__limpando) throw new Error('limpando o cache'); // o index.html recarrega
@@ -259,6 +259,7 @@ function afterStart() {
   updateHud();
   resize();
   resetCamera(cityCenter(), true);
+  if (game.mode === 'scenarios' && game.time === 0) frameAll([...game.homes, ...works()]);
 }
 
 function newCity() {
@@ -280,7 +281,9 @@ function newCity() {
   session.active = true;
   afterStart();
   if (game.mode === 'career' && !prefsState.tutorialDone) startTutorial();
-  if (game.mode === 'scenarios') openBrief();
+  const lesson = game.campaign && !prefsState.tutorialDone && LESSONS[game.scenarioId || ''] && !bestStars()[game.scenarioId || ''];
+  if (lesson) startTutorial(game.scenarioId || ''); // a mãozinha explica melhor do que um cartão de texto
+  else if (game.mode === 'scenarios') openBrief();
   if (game.mode !== 'scenarios') toast('Arraste estradas ligando as casas à fábrica e ao mercado!');
 }
 
@@ -300,6 +303,9 @@ function openMenu(tab) {
   if (!playing && slots.length) $('btnContinue').textContent = `Continuar “${slots[0].name}”`;
   refreshSlots();
   menuTab(tab || (playing || !slots.length ? 'new' : 'saves'));
+  // primeira visita: só o botão de jogar; o resto fica a um toque
+  document.body.classList.toggle('newcomer', !playing && !slots.length && !Object.keys(bestStars()).length);
+  refreshMenu();
   modal('startModal', true);
 }
 
@@ -315,6 +321,7 @@ function openBrief() {
 // ---------- botões ----------
 $('scenarioBanner').addEventListener('click', () => { if (game.mode === 'scenarios' && !game.over) openBrief(); });
 $('btnStart').addEventListener('click', newCity);
+$('btnMore').addEventListener('click', () => { document.body.classList.remove('newcomer'); refreshMenu(); });
 $('btnContinue').addEventListener('click', continueCity);
 $('btnResume').addEventListener('click', () => { modal('startModal', false); game.speed = 1; updateSpeed(); });
 $('btnRetry').addEventListener('click', () => {
@@ -553,9 +560,8 @@ function frame(now) {
     if (hudTimer > 0.25) {
       hudTimer = 0;
       if (advanceTutorial()) {
-        prefsState.tutorialDone = true;
-        savePrefs();
-        toast('🎉 Tutorial concluído! Agora é com você.');
+        if (tutorial.lesson === 'career') { prefsState.tutorialDone = true; savePrefs(); }
+        toast('🎉 É isso! Agora complete a meta lá em cima.');
       }
       updateHud();
       updateInspector();

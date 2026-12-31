@@ -15,7 +15,7 @@ import { orderLeft } from './orders.js';
 import { isConnected } from './zones.js';
 import { pendingStop, lineRuns } from './transit.js';
 import { eventOn, onStrike, incidentEdge } from './events.js';
-import { tutorialTargets } from './tutorial.js';
+import { tutorialTargets, tutorialDrag } from './tutorial.js';
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
 
@@ -726,6 +726,24 @@ function drawOverlay(c) {
     c.fillText(ft.text, s.x, s.y);
   }
   c.globalAlpha = 1;
+  drawHand(c);
+}
+
+/** A mãozinha percorre o caminho a construir, em pixels: vale para o mapa 3D e para o clássico. @param {Ctx} c */
+function drawHand(c) {
+  const way = tutorialDrag().map((p) => worldToScreen(p.x + 0.5, p.y + 0.5));
+  if (way.length < 2) return;
+  const seg = way.slice(1).map((p, i) => Math.hypot(p.x - way[i].x, p.y - way[i].y)), t = (performance.now() / 2600) % 1;
+  let d = Math.min(1, Math.max(0, (t - 0.12) / 0.7)) * seg.reduce((a, b) => a + b, 0), k = 0;
+  while (k < seg.length - 1 && d > seg[k]) d -= seg[k++];
+  const f = seg[k] ? Math.min(1, d / seg[k]) : 0, x = way[k].x + (way[k + 1].x - way[k].x) * f, y = way[k].y + (way[k + 1].y - way[k].y) * f;
+  const line = () => { c.beginPath(); way.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.stroke(); };
+  c.save();
+  c.lineCap = c.lineJoin = 'round'; c.setLineDash([0.1, 13]);
+  c.lineWidth = 9; c.strokeStyle = 'rgba(37,99,235,.9)'; line(); c.lineWidth = 5; c.strokeStyle = '#fff'; line();
+  c.fillStyle = 'rgba(37,99,235,.4)'; c.beginPath(); c.arc(x, y, 15, 0, Math.PI * 2); c.fill();
+  c.font = '34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = '#000'; c.fillText('👆', x + 2, y - 3);
+  c.restore();
 }
 
 // gotas de chuva em pixels de tela
