@@ -69,10 +69,6 @@ function container(K, x, y, z, color, l = 0.44) {
   K.box(color, x, y + 0.075, z, l, 0.15, 0.15); const c = new THREE.Color(color).multiplyScalar(0.72).getHex();
   for (let i = 0; i < 7; i++) K.box(c, x - l / 2 + (l * (i + 0.5)) / 7, y + 0.075, z + 0.076, 0.014, 0.12, 0.004); K.box(c, x + l / 2, y + 0.075, z, 0.006, 0.13, 0.014);
 }
-/** Empilhadeira com uma caixa no garfo. @param {Kit} K @param {number} x @param {number} z @param {number} s 1 = para o leste */
-  K.box(0xf0a818, x, 0.065, z, 0.11, 0.055, 0.075); K.box(DARK, x - 0.045 * s, 0.1, z, 0.03, 0.03, 0.07); for (const a of [-0.03, 0.03]) K.box(DARK, x + 0.03 * s, 0.13, z + a, 0.008, 0.1, 0.008); K.box(DARK, x - 0.005 * s, 0.18, z, 0.08, 0.008, 0.075);
-  for (const a of [-0.025, 0.025]) K.box(GRAY, x + 0.064 * s, 0.11, z + a, 0.01, 0.17, 0.01); K.box(0xdca35a, x + 0.11 * s, 0.09, z, 0.075, 0.07, 0.07); for (const a of [-0.035, 0.035]) for (const b of [-0.035, 0.035]) K.ball(0x20242a, x + a, 0.036, z + b, 0.018);
-}
 /** @param {Kit} K @param {number} x @param {number} z @param {number} vest */
 export function worker(K, x, z, vest) { K.box(0x2b4a7a, x, 0.047, z, 0.03, 0.05, 0.024); K.box(vest, x, 0.095, z, 0.036, 0.05, 0.028); K.ball(0xe0a880, x, 0.135, z, 0.017); K.ball(0xffd23a, x, 0.146, z, 0.017, 0.01, 0.017); }
 /** Guarita junto da entrada. @param {Kit} K @param {Kit} G @param {number} color */
