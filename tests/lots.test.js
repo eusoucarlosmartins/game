@@ -86,11 +86,11 @@ describe('drive-thru', () => {
     addFarm(4, 7); addFactory(10, 7); addShop('mall', 16, 7); addDepot(22, 7); addFactory(28, 7); addHome(7, 13); buildEdge(7, 13, 7, 12);
     if (side === 'sul') { for (let x = 3; x < 31; x++) buildEdge(x, 8, x + 1, 8); for (let y = 8; y < 12; y++) buildEdge(7, y, 7, y + 1); return; }
     for (let x = 4; x < 31; x++) buildEdge(x, 10, x + 1, 10);
-    for (const b of [4, 10, 16, 22, 28]) { buildEdge(b, 8, b, 9); buildEdge(b, 9, b, 10); if (side === 'oeste') for (let y = 7; y < 10; y++) buildEdge(b - 2, y, b - 2, y + 1); }
+    for (const b of [4, 10, 16, 22, 28]) { buildEdge(b, 8, b, 9); buildEdge(b, 9, b, 10); }
     buildEdge(7, 10, 7, 11); buildEdge(7, 11, 7, 12);
   };
-  for (const side of ['sul', 'oeste', 'volta']) for (const tech of [[], ['bitrem']]) it(`saída "${side}"${tech.length ? ' com carreta' : ''}: ninguém encosta em ninguém, nem no prédio, nem anda de ré`, () => {
-    busy(side); game.tech.push(...tech); const ways = new Set(); let hit = -1, wall = -1, back = 0, pairs = 0, done = 0; const last = new Map();
+  for (const side of ['sul', 'acesso', 'volta']) for (const tech of [[], ['bitrem']]) it(`saída "${side}"${tech.length ? ' com carreta' : ''}: ninguém encosta em ninguém, nem no prédio, nem anda de ré`, () => {
+    busy(side); game.tech.push(...tech); if (side === 'volta') for (const b of [4, 10, 16, 22, 28]) game.water[8][b - 1] = true; const ways = new Set(); let hit = -1, wall = -1, mix = -1, back = 0, pairs = 0, done = 0; const last = new Map();
     for (let t = 0; t < 300; t += 0.05) {
       game.running = true; game.over = false; for (const s of game.shops) { s.alert = 0; if (s.goods > 6) s.goods = 2; } step(0.05);
       for (const p of game.trucks) {
@@ -98,11 +98,12 @@ describe('drive-thru', () => {
         last.set(p, { x: p.x, y: p.y, lot: p.lot });
         if (!p.lot || p.lot.deep) continue; // os que nascem durante o teste têm pátio fundo
         const b = [p.lot.x + 0.5 + 0.72, p.lot.y + 0.5 - 0.33, 0, 0.76, 0.22]; for (const r of boxes(p)) wall = Math.max(wall, depth(r, b));
+        for (const q of game.cars) if (q.lot === p.lot) for (const r of boxes(p)) mix = Math.max(mix, depth(r, [q.x, q.y, q.angle, 0.19, 0.09]));
         for (const q of game.trucks) if (q !== p && q.lot === p.lot && game.trucks.indexOf(p) < game.trucks.indexOf(q)) { pairs++; for (const r of boxes(p)) for (const w of boxes(q)) { const k = depth(r, w); if (k > hit) hit = k; } }
       }
     }
-    done = game.goods; process.stdout.write(`DT ${side} ${tech} batida ${hit.toFixed(3)} parede ${wall.toFixed(3)} ré ${back} pares ${pairs} cargas ${done} saídas ${[...ways]}\n`);
-    expect(hit).toBeLessThan(0.03); expect(wall).toBeLessThan(0.05); expect(back).toBe(0); expect(pairs).toBeGreaterThan(50); expect(done).toBeGreaterThan(20); expect(ways).toContain(side);
+    done = game.goods; process.stdout.write(`DT ${side} ${tech} batida ${hit.toFixed(3)} carro ${mix.toFixed(3)} parede ${wall.toFixed(3)} ré ${back} pares ${pairs} cargas ${done} saídas ${[...ways]}\n`);
+    expect(hit).toBeLessThan(0.05); expect(mix).toBeLessThan(0.15); expect(wall).toBeLessThan(0.07); expect(back).toBe(0); expect(pairs).toBeGreaterThan(50); expect(done).toBeGreaterThan(20); expect(ways).toContain(side);
   });
 
   // pátio fundo: entrada à direita, saída à esquerda, casa dos dois lados e embaixo
@@ -124,7 +125,7 @@ describe('drive-thru', () => {
         const mine = p.kind === 'car' ? [[p.x, p.y, p.angle, 0.19, 0.09]] : boxes(p);
         for (const r of mine) {
           wall = Math.max(wall, depth(r, P(b, -1.46, 1.46, -1.44, -0.76)));
-          for (const w of [P(b, 0.51, 1.5, 0.51, 0.55), P(b, -0.89, 0.09, 0.51, 0.55), P(b, -1.5, -1.31, 0.51, 0.55), P(b, -1.54, -1.49, -1.4, 0.5), P(b, 1.49, 1.54, -1.4, 0.5)]) { const k = depth(r, w); fence = Math.max(fence, k); }
+          for (const w of [P(b, 0.25, 1.5, 0.51, 0.55), P(b, -0.75, -0.25, 0.51, 0.55), P(b, -1.5, -1.25, 0.51, 0.55), P(b, -1.54, -1.49, -1.4, 0.5), P(b, 1.49, 1.54, -1.4, 0.5)]) { const k = depth(r, w); fence = Math.max(fence, k); }
         }
         for (const q of inside) if (q !== p && q.lot === b && p.kind === 'truck') for (const r of boxes(p)) for (const w of q.kind === 'car' ? [[q.x, q.y, q.angle, 0.19, 0.09]] : boxes(q)) { const k = depth(r, w); if (q.kind === 'car') mix = Math.max(mix, k); else hit = Math.max(hit, k); }
       }

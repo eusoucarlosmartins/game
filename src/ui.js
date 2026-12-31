@@ -23,7 +23,7 @@ import { endgameTarget, cityScore, hallOfFame } from './endgame.js';
 import { nextXp, population } from './zones.js';
 import { ZONE_KINDS } from './zoning.js';
 import { orderLeft } from './orders.js';
-import { MARKET, price, buy, upkeep, EARN, upgradeCost, upgradeBuilding, GAIN, gainOf, MAX_LVL } from './economy.js';
+import { MARKET, price, buy, upkeep, EARN, upgradeCost, upgradeBuilding, GAIN, gainOf, MAX_LVL, NEED, USE_LABEL, stageName } from './economy.js';
 import { hour, rush } from './clock.js';
 import { truckCap, exitOpen } from './vehicles.js';
 
@@ -165,7 +165,7 @@ export function bindMoney() {
   });
   $('btnUpgrade').addEventListener('click', () => {
     if (!inspected) return;
-    if (upgradeBuilding(/** @type {any} */ (inspected.kind), inspected.ref)) { toast(`⭐ Prédio ampliado para o nível ${inspected.ref.lvl + 1}!`); updateHud(); updateInspector(); } else toast('O caixa ainda não dá para essa ampliação.');
+    if (upgradeBuilding(/** @type {any} */ (inspected.kind), inspected.ref)) { toast(`⭐ Ampliado: agora é ${stageName(/** @type {any} */ (inspected.kind), inspected.ref)}!`); updateHud(); updateInspector(); } else toast('O caixa ainda não dá para essa ampliação.');
   });
 }
 /** Botão de ampliar no cartão do prédio (fixo, para o toque não se perder quando o texto atualiza). */
@@ -243,12 +243,12 @@ export function openInspector(ent) {
   const r = ent.ref;
   const titles = {
     truck: [`${r.role === 'depot' ? 'Caminhão da frota' : r.role === 'farm' ? 'Caminhão da fazenda' : 'Caminhão'} · ${r.factory?.id}`, r.role === 'depot' ? '#2563eb' : r.role === 'farm' ? '#65a30d' : '#ea580c'],
-    farm: [`Fazenda ${r.id}`, '#84cc16'],
-    depot: [`Transportadora ${r.id}`, '#2563eb'],
+    farm: [`${stageName('farm', r)} ${r.id}`, '#84cc16'],
+    depot: [`${stageName('depot', r)} ${r.id}`, '#2563eb'],
     bus: [`Ônibus da linha ${r.line?.id}`, r.line?.color],
     car: [`Carro de ${r.home?.id}`, r.purpose === 'WORK' ? '#f59e0b' : '#38bdf8'],
-    factory: [`Fábrica ${r.id}`, ZONE_PALETTE.industrial.main],
-    shop: [`${r.type === 'mall' ? 'Shopping' : 'Supermercado'} ${r.id}`, r.type === 'mall' ? ZONE_PALETTE.mall.main : ZONE_PALETTE.supermarket.main],
+    factory: [`${stageName('factory', r)} ${r.id}`, ZONE_PALETTE.industrial.main],
+    shop: [`${stageName('shop', r)} ${r.id}`, r.type === 'mall' ? ZONE_PALETTE.mall.main : ZONE_PALETTE.supermarket.main],
     home: [`Residência ${r.id}`, ZONE_PALETTE.residential.main],
   };
   const [title, color] = titles[/** @type {keyof typeof titles} */ (ent.kind)];
@@ -272,6 +272,12 @@ export function closeInspector() {
 
 /** @param {string} label @param {string} value */
 const row = (label, value) => `<div class="inspector-row"><span class="inspector-lbl">${label}</span><span class="inspector-val">${value}</span></div>`;
+
+/** Barra de crescimento do prédio. @param {import('./economy.js').Kind} kind @param {any} b */
+function growth(kind, b) {
+  const top = b.lvl >= MAX_LVL, from = b.lvl ? NEED[kind][b.lvl - 1] : 0, to = NEED[kind][b.lvl], pct = top ? 100 : Math.max(0, Math.min(100, Math.round(((b.use - from) / (to - from)) * 100)));
+  return `<div class="xp-bar-wrap"><div class="xp-head"><span>ESTÁGIO ${b.lvl + 1} DE ${MAX_LVL + 1}</span><span>${top ? 'MÁXIMO' : `${b.use}/${to} ${USE_LABEL[kind]} → ${stageName(kind, b, b.lvl + 1)}`}</span></div><div class="xp-bar-track"><div class="xp-bar-fill" style="width:${pct}%"></div></div></div>`;
+}
 
 export function updateInspector() {
   updateUpgrade();
@@ -305,7 +311,8 @@ export function updateInspector() {
   } else if (inspected.kind === 'bus') {
     html = row('Lotação', `${r.passengers.length} / ${r.capacity}`) + row('Situação', r.status);
   }
-  if (r.deep && !exitOpen(r)) html += row('Portão de saída', 'fechado: não há terra livre na frente');
+  if (inspected.kind in NEED) html += growth(/** @type {any} */ (inspected.kind), r);
+  if (!exitOpen(r)) html += row('Portão de saída', 'fechado: não há terra livre na frente');
   if (inspected.ref.state === 'IDLE' && ['car', 'truck'].includes(inspected.kind)) closeInspector();
   else $('inspectorBody').innerHTML = html;
 }

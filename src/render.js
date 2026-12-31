@@ -337,6 +337,8 @@ function driveway(c, b, col) {
     c.translate(0, -0.75);
     return;
   }
+  c.lineCap = 'butt'; c.lineWidth = 0.3; c.strokeStyle = t.casing; c.beginPath(); c.moveTo(b.x + 0.5 + GATES.out, b.y + 0.9); c.lineTo(b.x + 0.5 + GATES.out, b.y + 1.5); c.stroke(); // saída, à esquerda
+  c.strokeStyle = '#d9483b'; c.beginPath(); c.moveTo(b.x + 0.5 + GATES.out, b.y + 0.98); c.lineTo(b.x + 0.5 + GATES.out, b.y + 1.06); c.stroke();
   c.lineCap = 'round';
   c.strokeStyle = t.casing;
   c.lineWidth = 0.34;

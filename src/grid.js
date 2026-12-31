@@ -159,7 +159,7 @@ export const onYard = (b, x, y, mx, my) => Math.abs(x - b.x - 0.5) < mx && y - b
  */
 export function roomBehind(x, y, self) {
   for (const cx of [x - 1, x, x + 1]) {
-    if (!isInside(cx, y - 1) || isWater(cx, y - 1) || game.adj.get(cellKey(cx, y - 1))?.size || game.zones.get(cellKey(cx, y - 1)) === 'R' || underExpress(cx + 0.5, y - 0.5, 0.95)) return false;
+    if (!isInside(cx, y - 1) || game.adj.get(cellKey(cx, y - 1))?.size || game.zones.get(cellKey(cx, y - 1)) === 'R' || underExpress(cx + 0.5, y - 0.5, 0.95)) return false;
     if (game.homes.some((h) => h.x === cx && h.y === y - 1)) return false;
   }
   return !works().some((b) => b !== self && Math.abs(b.x - x) <= 2 && (b.y === y - 1 || b.y === y - 2)); // a rua de quem está atrás também conta

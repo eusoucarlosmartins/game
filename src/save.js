@@ -8,6 +8,7 @@ import { createBus } from './vehicles.js';
 import { findPath } from './pathfind.js';
 import { applySize } from './setup.js';
 import { SHIFT, SPOTS } from './lots.js';
+import { guessUse } from './economy.js';
 import { restoreIncident } from './events.js';
 import { COLS, ROWS, SCENARIO_BY_ID, SIZE_BY_ID } from './config.js';
 import { applyTech } from './tech.js';
@@ -37,13 +38,13 @@ export function serialize() {
     stops: g.busStops.map((s) => [s.id, s.x, s.y]),
     lines: g.busLines.map((l) => [l.id, l.color, l.stopA.id, l.stopB.id]),
     homes: g.homes.map((h) => [h.id, h.x, h.y, h.tier, h.xp]),
-    factories: g.factories.map((f) => [f.id, f.x, f.y, f.workers, f.goods + (f.truck ? f.truck.cargo : 0) + g.trucks.reduce((n, t) => n + (t.role === 'depot' && !t.hay && t.cargo && (t.src || g.factories[0]) === f ? t.cargo : 0), 0), f.progress, f.raw, f.lvl]),
-    farms: g.farms.map((f) => [f.id, f.x, f.y, f.goods + g.trucks.reduce((n, t) => n + (t.hay && (t.role === 'farm' ? t.factory : t.src || g.farms[0]) === f ? t.cargo : 0), 0), f.progress, f.lvl]),
-    depots: g.depots.map((d) => [d.id, d.x, d.y, d.lvl]),
+    factories: g.factories.map((f) => [f.id, f.x, f.y, f.workers, f.goods + (f.truck ? f.truck.cargo : 0) + g.trucks.reduce((n, t) => n + (t.role === 'depot' && !t.hay && t.cargo && (t.src || g.factories[0]) === f ? t.cargo : 0), 0), f.progress, f.raw, f.lvl, f.use]),
+    farms: g.farms.map((f) => [f.id, f.x, f.y, f.goods + g.trucks.reduce((n, t) => n + (t.hay && (t.role === 'farm' ? t.factory : t.src || g.farms[0]) === f ? t.cargo : 0), 0), f.progress, f.lvl, f.use]),
+    depots: g.depots.map((d) => [d.id, d.x, d.y, d.lvl, d.use]),
     zones: [...g.zones].map(([k, z]) => `${k},${z}`).join(' '),
     chain: g.chain, planned: g.planned, rawMoved: g.rawMoved, depotGoods: g.depotGoods, orders: g.orders, order: g.order, orderTimer: g.orderTimer, ordersDone: g.ordersDone, stage: g.stage,
     rush: g.rush, economy: g.economy, money: Math.round(g.money), ledger: g.ledger, report: g.report, bought: g.bought,
-    shops: g.shops.map((s) => [s.id, s.type, s.x, s.y, s.goods, s.queue, s.alert, s.lvl]),
+    shops: g.shops.map((s) => [s.id, s.type, s.x, s.y, s.goods, s.queue, s.alert, s.lvl, s.use]),
   };
 }
 
@@ -84,14 +85,14 @@ export function deserialize(d) {
   for (const [x, y, type, phase] of d.nodes) Object.assign(nodeAt(x, y), { type, phase });
   g.motorways = d.motorways.map((/** @type {number[]} */ m, /** @type {number} */ i) => ({ id: `VX-s${i}`, a: { x: m[0], y: m[1] }, b: { x: m[2], y: m[3] }, heat: 0, ...viaOf(m) }));
   for (const [id, x, y, tier, xp] of d.homes) Object.assign(addHome(x, y, 1, tier), { id, xp });
-  for (const [id, x, y, workers, goods, progress, raw, lvl] of d.factories) {
+  for (const [id, x, y, workers, goods, progress, raw, lvl, use] of d.factories) {
     // os carros voltam para casa ao carregar; quem estava no turno termina a metade que faltava
     const n = Math.min(SPOTS.length, workers);
-    Object.assign(addFactory(x, y), { id, workers: n, crew: Array(n).fill(SHIFT / 2), goods, progress, raw: raw ?? 4, lvl: lvl || 0 });
+    Object.assign(addFactory(x, y), { id, workers: n, crew: Array(n).fill(SHIFT / 2), goods, progress, raw: raw ?? 4, lvl: lvl || 0, use: use || 0 });
   }
-  for (const [id, x, y, goods, progress, lvl] of d.farms || []) Object.assign(addFarm(x, y), { id, goods, progress, lvl: lvl || 0 });
-  for (const [id, x, y, lvl] of d.depots || []) Object.assign(addDepot(x, y), { id, lvl: lvl || 0 });
-  for (const [id, type, x, y, goods, queue, alert, lvl] of d.shops) Object.assign(addShop(type, x, y), { id, goods, queue, alert, lvl: lvl || 0 });
+  for (const [id, x, y, goods, progress, lvl, use] of d.farms || []) Object.assign(addFarm(x, y), { id, goods, progress, lvl: lvl || 0, use: use || 0 });
+  for (const [id, x, y, lvl, use] of d.depots || []) Object.assign(addDepot(x, y), { id, lvl: lvl || 0, use: use || 0 });
+  for (const [id, type, x, y, goods, queue, alert, lvl, use] of d.shops) Object.assign(addShop(type, x, y), { id, goods, queue, alert, lvl: lvl || 0, use: use || 0 });
   roadsAroundBuildings(); // cidade salva antes da regra: a rua sai de dentro dos prédios
   /** @type {Map<string, any>} */
   const stops = new Map();
@@ -109,6 +110,7 @@ export function deserialize(d) {
     stopB.lineIds.push(id);
     g.buses.push(createBus(line, findPath(stopA, stopB) || [stopA]));
   }
+  if ((d.shops[0] || d.factories[0] || []).length < 9) guessUse(); // cidade salva antes dos estágios
   farmTrucks();
   settleYards();
   applyTech(); // capacidades conforme a pesquisa e o tamanho de cada prédio

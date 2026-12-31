@@ -63,9 +63,9 @@ const REGIONS = [
       st('Entre as lagoas', 'Contornar pode sair mais barato que a ponte.', { sales: 140, fleet: 60, pop: 330 }, { road: 24, depot: 1, motorway: 1 }),
       st('Portal do Pantanal', 'A via expressa encurta o mapa.', { sales: 310, fleet: 150, pop: 650 })] },
     { id: 'b_brasilia', name: 'Brasília', map: 'lake', par: 980, size: 'large', kit: kit(66, 4, 0, 1, 10), orders: true, desc: '✈️ A capital desenhada, em volta do lago.', brief: 'Tudo aqui nasceu de um desenho. Faça o seu: setores separados, avenidas largas e um lago no meio.', stages: [
-      st('Plano piloto', 'Um setor para cada coisa.', { planned: 6, pop: 170, sales: 30 }, { road: 30, avenue: 5 }),
-      st('Asas abertas', 'Ligue as duas margens do lago.', { planned: 16, pop: 480, sales: 170, orders: 2 }, { road: 32, depot: 1, motorway: 1, bridge: 2 }),
-      st('Capital do país', 'O projeto inteiro funcionando.', { planned: 28, pop: 920, sales: 400, orders: 5 })] },
+      st('Plano piloto', 'Um setor para cada coisa.', { planned: 6, pop: 170, sales: 30, demand: 0.85 }, { road: 30, avenue: 5 }),
+      st('Asas abertas', 'Ligue as duas margens do lago.', { planned: 16, pop: 480, sales: 170, orders: 2, demand: 0.85 }, { road: 32, depot: 1, motorway: 1, bridge: 2 }),
+      st('Capital do país', 'O projeto inteiro funcionando.', { planned: 28, pop: 920, sales: 400, orders: 5, demand: 0.85 })] },
   ] },
   { id: 'VIII', name: 'Ato VIII · Brasil: Nordeste', desc: 'Praia, ilha, pontes e festa.', cities: [
     { id: 'b_salvador', name: 'Salvador', map: 'coast', seed: 17, par: 920, kit: kit(60, 3), orders: true, script: rep('liquidacao', 150, 170, 6, 40), desc: '🥁 É festa: as lojas lotam de repente.', brief: 'Quando a festa começa, todo mundo vai às compras. Deixe as prateleiras cheias antes.', stages: [

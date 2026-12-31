@@ -47,21 +47,24 @@ export function home(tier) {
 }
 
 // Fábrica e comércio: prédio ao fundo, pátio na frente. Escritos com as vagas à esquerda e espelhados no fim: no jogo a saída é à esquerda (lots.js).
-const CX = -0.72, BW = 1.52, BD = 0.44, BZ = -0.33, FRONT = BZ + BD / 2;
+export const CX = -0.72, BW = 1.52, BD = 0.44, BZ = -0.33, FRONT = BZ + BD / 2;
 /** Pátio de asfalto com vagas, plataforma e as duas faixas de carga, com setas de sentido único. @param {Kit} K */
-function yard(K, cars = true) {
+export function yard(K, cars = true) {
   K.box(0xbdb9ae, 0, 0.008, 0, 3.08, 0.016, 1.14); K.box(0x59616c, 0, 0.014, 0.02, 2.98, 0.02, 1.09);
   K.box(0xc9c5ba, CX, 0.024, FRONT + 0.02, BW, 0.02, 0.05); // calçada na porta
   if (cars) for (let i = 0; i <= SPOTS.length; i++) K.box(WHITE, SPOTS[0].x + 0.14 - i * 0.28, 0.025, 0.11, 0.014, 0.004, 0.4);
   for (const z of [-0.295, 0.33]) K.box(0xf2c230, 0.86, 0.025, z, 1.24, 0.004, 0.016);
   for (let i = 0; i < 6; i++) K.box(0xf2c230, 0.36 + i * 0.2, 0.025, 0.018, 0.1, 0.004, 0.014); // entre as faixas
   for (const [x, z] of [[1.42, -0.14], [1.42, 0.175], [0.42, 0.175]]) for (const e of [-1, 1]) K.box(WHITE, x, 0.0255, z + e * 0.027, 0.09, 0.004, 0.018, [0, e * 0.65, 0]);
-  for (const e of [-1, 1]) K.box(WHITE, e * 0.027, 0.0255, 0.47, 0.018, 0.004, 0.09, [0, -e * 0.65, 0]); // seta de entrada
+  for (const e of [-1, 1]) { K.box(WHITE, e * 0.027, 0.0255, 0.47, 0.018, 0.004, 0.09, [0, e * 0.65, 0]); K.box(WHITE, 1.14 + e * 0.027, 0.0255, 0.43, 0.018, 0.004, 0.09, [0, -e * 0.65, 0]); } // setas de entrada e de saída
+  K.box(0xb9b4a6, 0, -0.1, 0, 3.08, 0.2, 1.14);
+  for (const [a, b] of [[-1.5, -0.27], [0.27, 0.73], [1.46, 1.5]]) { K.box(0x59616c, (a + b) / 2, 0.06, 0.545, b - a, 0.09, 0.035); K.box(0xf3efe6, (a + b) / 2, 0.109, 0.545, b - a + 0.012, 0.012, 0.047); } // muro baixo da frente
+  for (const [x, c] of [[-0.27, 0x22a05a], [0.27, 0x22a05a], [0.73, 0xd9483b], [1.46, 0xd9483b]]) { K.box(0xf3efe6, x, 0.09, 0.545, 0.055, 0.17, 0.055); K.box(c, x, 0.185, 0.545, 0.06, 0.025, 0.06); } // portões: verde entra, vermelho sai
   K.box(0xa9a59a, 0.85, 0.06, -0.44, 1.26, 0.12, 0.2); // plataforma na altura da carroceria
   for (const x of [0.26, 0.85, 1.44]) K.bar(GRAY, [x, 0.02, -0.49], [x, 0.42, -0.49], 0.014, 0.014, 5);
 }
 /** Cobertura da plataforma. @param {Kit} K @param {number} color */
-const canopy = (K, color) => K.box(color, 0.85, 0.43, -0.4, 1.28, 0.03, 0.26);
+export const canopy = (K, color) => K.box(color, 0.85, 0.43, -0.4, 1.28, 0.03, 0.26);
 export function factory() {
   const K = kit(), G = kit(), h = 0.42; yard(K);
   K.box(0xd9b98a, CX, h / 2, BZ, BW, h, BD); K.box(0xf59e0b, CX, h - 0.04, BZ, BW + 0.02, 0.08, BD + 0.02); K.box(0x9a6a34, CX, 0.05, BZ, BW + 0.02, 0.07, BD + 0.02);

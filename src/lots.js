@@ -2,15 +2,15 @@
 // duas faixas de caminhão no estilo drive-thru: entra de frente, para e sai de frente. Medidas em células, a partir do centro do prédio (x para o
 // leste, y para o sul); a rua de entrada fica em (0, 1).
 // Pátio fundo (`b.deep`): ocupa também a fileira de trás e tem dois portões para a rua, a entrada
-// à direita e a saída à esquerda. Sem espaço atrás, o prédio usa o pátio compacto: entra pelo
-// meio e sai pela esquerda. As medidas do compacto estão escritas ao contrário e são espelhadas em `place`.
+// à direita e a saída à esquerda. Os portões ficam no eixo das células da frente, alinhados com as ruas.
+// Sem espaço atrás, o prédio usa o pátio compacto, com os mesmos dois portões. As medidas do compacto estão escritas ao contrário e são espelhadas em `place`.
 
 /** Vagas de carro (centro de cada uma), de frente para o prédio. */
 export const SPOTS = [-0.56, -0.84, -1.12, -1.4].map((x) => ({ x, y: 0.12 }));
 /** Faixas de carga: onde o meio do caminhão para, virado para a saída. */
 export const DOCKS = [{ x: 0.77, y: -0.14 }, { x: 0.95, y: 0.175 }];
 /** O mesmo no pátio fundo, com os caminhões virados para o oeste. */
-export const GATES = { in: 0.3, out: -1.1 };
+export const GATES = { in: 0, out: -1 };
 const DEEP = { spots: [0.72, 0.93, 1.14, 1.35].map((x) => ({ x, y: -0.3 })), docks: [{ x: -0.5, y: -0.5 }, { x: -0.62, y: -0.17 }], rig: -1, lane: 0.22 };
 /** Onde para o cavalo da carreta: o baú ocupa a faixa toda. */
 const RIG_X = 1.3;
@@ -47,6 +47,8 @@ function throughGate(b, at) {
 export const parkIn = (b, i, at) => b.deep ? place(b, round([...throughGate(b, at), [GATES.in, DEEP.lane], [DEEP.spots[i].x, DEEP.lane], [DEEP.spots[i].x, DEEP.spots[i].y]], 0.3)) : place(b, [{ x: 0, y: LANE }, { x: SPOTS[i].x, y: LANE }, SPOTS[i]]);
 /** Do portão de saída até a rua. @param {Way} way @param {boolean} [rig] @returns {[number, number][]} */
 const street = (way, rig = false) => (way === 'sul' ? [[GATES.out, 0.85]] : rig ? [[GATES.out - 0.06, 1.14], [-0.1, 1.14]] : [[GATES.out, 1], [-0.1, 1]]);
+/** As medidas do pátio compacto são escritas ao contrário. @param {[number, number][]} pts @returns {[number, number][]} */
+const flip = (pts) => pts.map(([x, y]) => [-x, y]);
 /** @param {any} b @param {number} i @param {Way} [way] */
 export const parkOut = (b, i, way = 'volta') => b.deep ? [...place(b, [{ x: DEEP.spots[i].x, y: DEEP.lane, back: true }]), ...place(b, round(way !== 'volta' ? [[DEEP.spots[i].x, DEEP.lane], [GATES.out, DEEP.lane], ...street(way)] : [[DEEP.spots[i].x, DEEP.lane], [GATES.in, DEEP.lane], [GATES.in, 0.9]], 0.14))] : place(b, [{ x: SPOTS[i].x, y: LANE, back: true }, { x: 0, y: LANE }, { x: 0, y: 1 }]);
 /** Arredonda as esquinas do trajeto com raio `r`; o primeiro ponto é onde o veículo já está. @param {[number, number][]} pts @param {number} r @returns {Move[]} */
@@ -68,12 +70,11 @@ const stopAt = (b, i, rig) => (b.deep ? { x: rig ? DEEP.rig : DEEP.docks[i].x, y
 /** Na faixa o caminhão fica sempre virado para o oeste, o lado da saída. */
 const FACING = Math.PI;
 /** Entra pela rua da frente e para ao lado da plataforma. @param {any} b @param {number} i @param {boolean} [rig] @param {{ x: number, y: number }} [at] onde ele está agora */
-export const dockIn = (b, i, rig, at) => b.deep ? place(b, round([...throughGate(b, at), ...(rig ? /** @type {[number, number][]} */ ([[GATES.in, 0.35], [0.15, -0.05], [0.15, DEEP.docks[i].y]]) : /** @type {[number, number][]} */ ([[GATES.in, DEEP.docks[i].y]])), [stopAt(b, i, rig).x, DEEP.docks[i].y]], 0.42)) : place(b, round([at ? [at.x - b.x - 0.5, at.y - b.y - 0.5] : [0.02, 1], [rig ? 0.3 : 0.12, 0.62], [rig ? 0.3 : 0.12, DOCKS[i].y], [stopX(i, rig), DOCKS[i].y]], 0.48));
+export const dockIn = (b, i, rig, at) => b.deep ? place(b, round([...throughGate(b, at), ...(rig ? /** @type {[number, number][]} */ ([[GATES.in, 0.35], [0.12, -0.05], [0.12, DEEP.docks[i].y]]) : /** @type {[number, number][]} */ ([[GATES.in, 0.3], [0.08, 0], [0.08, DEEP.docks[i].y]])), [stopAt(b, i, rig).x, DEEP.docks[i].y]], 0.42)) : place(b, round([...flip(throughGate(b, at)), [0.17, 0.36], [rig ? 0.28 : 0.19, DOCKS[i].y], [stopX(i, rig), DOCKS[i].y]], 0.48));
 /**
- * Sai sempre para a frente: `oeste` = pela rua do lado, `sul` = pela rua da frente, uma célula adiante,
- * `volta` = sem outra rua por perto, contorna e sai por onde entrou. No pátio fundo, `sul` é o portão de saída
- * direto na rua e `acesso` é o mesmo portão, seguindo pelo acesso próprio até a rua da entrada.
- * @typedef {'oeste' | 'sul' | 'acesso' | 'volta'} Way
+ * Sai sempre para a frente, pelo portão da esquerda: `sul` = direto na rua que passa nele, `acesso` = pelo acesso
+ * próprio até a rua da entrada. `volta` = portão fechado, contorna e sai por onde entrou.
+ * @typedef {'sul' | 'acesso' | 'volta'} Way
  */
 /** @param {any} b @param {number} i @param {Way} way @param {boolean} [rig] */
 export function dockOut(b, i, way, rig) {
@@ -81,13 +82,12 @@ export function dockOut(b, i, way, rig) {
     const s = stopAt(b, i, rig), out = rig ? GATES.in + 0.09 : GATES.in, far = rig ? -1.27 : i ? -1.12 : -1.22;
     return place(b, round(way !== 'volta' ? [[s.x, s.y], [far, s.y], [far, 0.1], [GATES.out, 0.45], ...street(way, rig)] : [[s.x, s.y], [far, s.y], [far, DEEP.lane], [out, DEEP.lane], [out, 0.9]], 0.24));
   }
-  const x = stopX(i, rig), { y } = DOCKS[i], far = i ? 1.2 : 1.44;
-  if (way === 'oeste') return place(b, [{ x: 1.7, y }]);
-  if (way === 'sul') return place(b, round([[x, y], [far, y], [far, 0.8]], 0.24));
+  const x = stopX(i, rig), { y } = DOCKS[i], far = rig ? 1.42 : i ? 1.2 : 1.42;
+  if (way !== 'volta') return place(b, round([[x, y], [far, y], [far, 0.5], ...(way === 'sul' ? /** @type {[number, number][]} */ ([[1.02, 1.1]]) : flip(street(way, rig)))], 0.24));
   return place(b, round([[x, y], i ? [1.3, 0.28] : [1.42, y], [i ? 1.3 : 1.42, 0.5], [0, 0.5], [0, 1]], 0.3));
 }
 /** A rua de cada saída. @param {any} b @param {Way} way */
-export const exitCell = (b, way) => b.deep ? (way === 'volta' || way === 'acesso' ? b.entrance : { x: b.x - 1, y: b.y + 1 }) : (way === 'oeste' ? { x: b.x - 2, y: b.y } : way === 'sul' ? { x: b.x - 1, y: b.y + 1 } : b.entrance);
+export const exitCell = (b, way) => (way === 'sul' ? { x: b.x - 1, y: b.y + 1 } : b.entrance);
 /** Caminhão já parado na faixa. @param {any} v @param {any} b @param {number} i */
 export function setAtDock(v, b, i) {
   const [p] = place(b, [stopAt(b, i, v.rig)]), a = FACING;

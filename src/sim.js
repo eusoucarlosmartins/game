@@ -8,7 +8,7 @@ import { SPOTS, WORK_RATE } from './lots.js';
 import { cities } from './sc.js';
 import { techMod } from './tech.js';
 import { shoppersNow } from './clock.js';
-import { closeWeek } from './economy.js';
+import { closeWeek, used, DEMAND } from './economy.js';
 import { updateOrders } from './orders.js';
 import { stagesOf, stageGoal, giveReward } from './stages.js';
 import { checkMilestones } from './milestones.js';
@@ -69,6 +69,7 @@ function updateCity(dt) {
         f.progress = 0;
         if (fed) f.raw = Math.max(0, f.raw - 0.5);
         f.goods++;
+        used('factory', f);
         emit('fx', { x: f.x, y: f.y, color: '#fbbf24', n: 5 });
       }
     }
@@ -78,7 +79,7 @@ function updateCity(dt) {
     if (f.anim < 1) f.anim = Math.min(1, f.anim + dt * 3);
     if (f.goods >= f.maxGoods) continue;
     f.progress += (dt / FARM_TIME) * (1 + f.lvl * 0.35);
-    if (f.progress >= 1) { f.progress = 0; f.goods++; }
+    if (f.progress >= 1) { f.progress = 0; f.goods++; used('farm', f); }
   }
   for (const d of game.depots) if (d.anim < 1) d.anim = Math.min(1, d.anim + dt * 3);
 
@@ -89,7 +90,7 @@ function updateCity(dt) {
       s.alert = Math.max(0, s.alert - dt * 0.15);
       continue;
     }
-    s.shopperTimer -= dt * shopperFactor() * shoppersNow() * ((game.goal && game.goal.demand) || 1);
+    s.shopperTimer -= dt * shopperFactor() * shoppersNow() * (1 + s.lvl * DEMAND) * ((game.goal && game.goal.demand) || 1);
     if (s.shopperTimer <= 0) {
       s.shopperTimer = Math.max(4.2, (s.type === 'mall' ? 6.5 : 8) - game.week * 0.25) + random() * 2.5;
       if (s.queue < s.maxQueue + 2) s.queue++;

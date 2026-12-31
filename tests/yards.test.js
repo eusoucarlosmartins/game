@@ -15,7 +15,7 @@ function clean() {
   for (const b of works()) for (const c of footprint(b)) {
     const k = cellKey(c.x, c.y);
     if (used.has(k)) bad.push(`${b.id} em cima de ${used.get(k)} em ${k}`);
-    if (b.deep && isWater(c.x, c.y)) bad.push(`${b.id} na água`);
+    if (c.y === b.y && isWater(c.x, c.y)) bad.push(`${b.id} na água`);
     if (game.adj.get(k)?.size) bad.push(`${b.id} na rua ${k}`);
     if (game.homes.some((h) => cellKey(h.x, h.y) === k)) bad.push(`${b.id} em cima de casa ${k}`);
     used.set(k, b.id);

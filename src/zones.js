@@ -16,7 +16,7 @@ import { techMod, addRp, BASE } from './tech.js';
 /** @param {number} x @param {number} y */
 export function addFactory(x, y, anim = 1) {
   /** @type {Factory} */
-  const f = { id: nextId('IND'), x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y), workers: 1, crew: [SHIFT], goods: 1, maxGoods: BASE.factoryCap + techMod('factoryCap'), progress: 0, anim, truck: null, bornAt: game.time, lvl: 0, raw: 4 };
+  const f = { id: nextId('IND'), x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y), workers: 1, crew: [SHIFT], goods: 1, maxGoods: BASE.factoryCap + techMod('factoryCap'), progress: 0, anim, truck: null, bornAt: game.time, lvl: 0, use: 0, raw: 4 };
   f.truck = createTruck(f);
   game.trucks.push(f.truck);
   game.factories.push(f);
@@ -26,7 +26,7 @@ export function addFactory(x, y, anim = 1) {
 /** Fazenda: produz matéria-prima sozinha e tem o próprio caminhão. @param {number} x @param {number} y */
 export function addFarm(x, y, anim = 1) {
   /** @type {import('./state.js').Farm} */
-  const f = { id: nextId('FAZ'), x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y), goods: 2, maxGoods: BASE.farmCap, progress: 0, anim, truck: null, bornAt: game.time, lvl: 0 };
+  const f = { id: nextId('FAZ'), x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y), goods: 2, maxGoods: BASE.farmCap, progress: 0, anim, truck: null, bornAt: game.time, lvl: 0, use: 0 };
   f.truck = createTruck(f, 'farm');
   game.trucks.push(f.truck);
   game.farms.push(f);
@@ -34,13 +34,14 @@ export function addFarm(x, y, anim = 1) {
 }
 /** Fazenda ampliada tem um segundo caminhão. */
 export function farmTrucks() {
-  for (const f of game.farms) if (f.lvl > 0 && !f.truck2) { f.truck2 = createTruck(f, 'farm', 1); game.trucks.push(f.truck2); }
+  for (const f of game.farms) if (f.lvl > 0 && !f.truck2 && !game.trucks.some((t) => t.lot === f && t !== f.truck)) { // espera a visita sair da vaga
+    f.truck2 = createTruck(f, 'farm', 1); game.trucks.push(f.truck2); }
 }
 
 /** Transportadora: dois caminhões que servem qualquer fábrica. @param {number} x @param {number} y */
 export function addDepot(x, y, anim = 1) {
   /** @type {import('./state.js').Depot} */
-  const d = { id: nextId('FROTA'), x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y), anim, trucks: [], bornAt: game.time, lvl: 0 };
+  const d = { id: nextId('FROTA'), x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y), anim, trucks: [], bornAt: game.time, lvl: 0, use: 0 };
   for (const bay of [0, 1]) { const t = createTruck(d, 'depot', bay); d.trucks.push(t); game.trucks.push(t); }
   game.depots.push(d);
   return d;
@@ -95,7 +96,7 @@ export function addShop(type, x, y, anim = 1) {
   const s = {
     id: nextId(mall ? 'SHOP' : 'MERC'), type, x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y),
     goods: mall ? 4 : 3, maxGoods: (mall ? BASE.mallCap : BASE.supermarketCap) + techMod('shopCap'), queue: 2, maxQueue: (mall ? BASE.mallQueue : BASE.supermarketQueue) + techMod('queueCap'),
-    shopperTimer: 5, alert: 0, anim, bornAt: game.time, lvl: 0,
+    shopperTimer: 5, alert: 0, anim, bornAt: game.time, lvl: 0, use: 0,
   };
   game.shops.push(s);
   return s;
@@ -110,6 +111,8 @@ export function addHome(x, y, anim = 1, tier = 1) {
   return h;
 }
 
+/** Terra firme atrás e no portão de saída? Os prédios novos preferem; na beira do rio o pátio avança num aterro. @param {number} x @param {number} y */
+const firm = (x, y) => roomBehind(x, y) && ![[x - 1, y - 1], [x, y - 1], [x + 1, y - 1], [x - 1, y + 1]].some(([a, b]) => isWater(a, b));
 /** Área 5x5 livre de prédios, estradas e com a entrada em terra. @param {number} x @param {number} y */
 function clearArea(x, y) {
   for (let dy = -2; dy <= 2; dy++) {
@@ -129,7 +132,7 @@ export function spawnFactory(minX = 3, maxX = COLS - 4, minY = 3, maxY = ROWS - 
   for (let i = 0; i < 90; i++) {
     const x = Math.floor(minX + random() * (maxX - minX));
     const y = Math.floor(minY + random() * (maxY - minY));
-    if (zonedForOther(x, y, 'I') || !clearArea(x, y) || (i < 60 && !roomBehind(x, y))) continue;
+    if (zonedForOther(x, y, 'I') || !clearArea(x, y) || (i < 60 && !firm(x, y))) continue;
     const f = addFactory(x, y, 0);
     emit('fx', { x, y, color: ZONE_PALETTE.industrial.main, n: 12 });
     emit('sound', 'spawn');
@@ -153,7 +156,7 @@ export function spawnFarm() {
   const f = game.factories[game.farms.length % Math.max(1, game.factories.length)];
   for (let i = 0; i < 140; i++) {
     const near = f && i < 90, x = Math.floor(near ? f.x + (random() * 2 - 1) * 11 : 3 + random() * (COLS - 7)), y = Math.floor(near ? f.y + (random() * 2 - 1) * 9 : 3 + random() * (ROWS - 6));
-    if (game.zones.has(cellKey(x, y)) || !clearArea(x, y) || (i < 60 && !roomBehind(x, y))) continue;
+    if (game.zones.has(cellKey(x, y)) || !clearArea(x, y) || (i < 60 && !firm(x, y))) continue;
     const a = addFarm(x, y, 0);
     emit('fx', { x, y, color: '#84cc16', n: 12 });
     emit('sound', 'spawn');
@@ -170,7 +173,7 @@ export function spawnShop(type, minX = 3, maxX = COLS - 4, minY = 3, maxY = ROWS
   for (let i = 0; i < 90; i++) {
     const x = Math.floor(minX + random() * (maxX - minX));
     const y = Math.floor(minY + random() * (maxY - minY));
-    if (zonedForOther(x, y, 'C') || !clearArea(x, y) || (i < 60 && !roomBehind(x, y))) continue;
+    if (zonedForOther(x, y, 'C') || !clearArea(x, y) || (i < 60 && !firm(x, y))) continue;
     const s = addShop(type, x, y, 0);
     emit('fx', { x, y, color: ZONE_PALETTE[type].main, n: 12 });
     emit('sound', 'spawn');

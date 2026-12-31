@@ -7,7 +7,7 @@ import { population, farmTrucks } from './zones.js';
 
 /** @typedef {'sales' | 'freight' | 'orders' | 'tax' | 'upkeep'} Entry */
 export const EARN = { sale: 10, crate: 3, haul: 3, order: 12, tax: 0.4 };
-const KEEP = { road: 0.6, bridge: 3, avenue: 1.5, motorway: 25, line: 30, depot: 40, level: 15 };
+const KEEP = { road: 0.6, bridge: 3, avenue: 1.5, motorway: 25, line: 30, depot: 40, level: 8 };
 export const START_MONEY = 300;
 
 /** @type {{ k: import('./config.js').StockKey, qty: number, base: number, icon: string, name: string }[]} */
@@ -62,6 +62,36 @@ export function closeWeek() {
   for (const k of Object.keys(game.bought)) game.bought[k] = Math.max(0, game.bought[k] - 1);
 }
 
+// ---------- estágios dos prédios ----------
+// Todo prédio nasce pequeno no terreno marcado e cresce com o uso, em três estágios. Pagar adianta o próximo.
+/** Uso acumulado para chegar ao 2º e ao 3º estágio: vendas, cargas produzidas, caixas colhidas ou entregues. */
+export const NEED = { factory: [30, 100], shop: [25, 80], farm: [30, 100], depot: [20, 60] };
+export const STAGES = { factory: ['Oficina', 'Fábrica', 'Indústria'], supermarket: ['Mercadinho', 'Mercado', 'Supermercado'], mall: ['Lojinha', 'Galeria', 'Shopping'], farm: ['Sítio', 'Fazenda', 'Agroindústria'], depot: ['Garagem', 'Transportadora', 'Central de cargas'] };
+export const USE_LABEL = { factory: 'cargas produzidas', shop: 'vendas', farm: 'caixas colhidas', depot: 'entregas' };
+/** Cada estágio de uma loja atrai mais clientes. */
+export const DEMAND = 0.12;
+/** Nome do estágio atual, ou do estágio `lvl`. @param {Kind} kind @param {any} b @param {number} [lvl] */
+export const stageName = (kind, b, lvl = b.lvl) => STAGES[/** @type {'mall'} */ (kind === 'shop' ? b.type : kind)][lvl];
+/** O prédio trabalhou: soma o uso e, chegando na conta, cresce sozinho. @param {Kind} kind @param {any} b @param {number} [n] */
+export function used(kind, b, n = 1) {
+  b.use = (b.use || 0) + n;
+  if (kind === 'farm' && b.lvl && !b.truck2) farmTrucks();
+  if (b.lvl < MAX_LVL && b.use >= NEED[kind][b.lvl]) { grown(b); emit('toast', `🏗️ ${b.id} cresceu: agora é ${stageName(kind, b)}!`); }
+}
+/** @param {any} b */
+function grown(b) {
+  b.lvl++;
+  applyTech();
+  farmTrucks();
+  emit('fx', { x: b.x, y: b.y, color: '#facc15', n: 18 });
+  emit('sound', 'levelup');
+}
+/** Jogo salvo antes dos estágios: divide o que a cidade já fez entre os prédios. */
+export function guessUse() {
+  const g = game, share = /** @type {[Kind, any[], number][]} */ ([['factory', g.factories, g.goods], ['shop', g.shops, g.sales], ['farm', g.farms, g.goods], ['depot', g.depots, g.depotGoods]]);
+  for (const [kind, list, total] of share) for (const b of list) { b.use = Math.max(b.lvl ? NEED[kind][b.lvl - 1] : 0, Math.floor(total / list.length)); while (b.lvl < MAX_LVL && b.use >= NEED[kind][b.lvl]) b.lvl++; }
+}
+
 // ---------- ampliar prédios ----------
 export const MAX_LVL = 2;
 /** @typedef {'factory' | 'shop' | 'farm' | 'depot'} Kind */
@@ -81,11 +111,8 @@ export function upgradeBuilding(kind, b) {
   const cost = upgradeCost(kind, b);
   if (!cost || !game.economy || game.money < cost) return false;
   game.money -= cost;
-  b.lvl++;
-  applyTech();
-  farmTrucks();
-  emit('fx', { x: b.x, y: b.y, color: '#facc15', n: 18 });
-  emit('sound', 'levelup');
+  /** @type {any} */ (b).use = Math.max(/** @type {any} */ (b).use || 0, NEED[kind][b.lvl]);
+  grown(b);
   return true;
 }
 export const depotBonus = (/** @type {{ lvl: number }} */ d) => d.lvl * 2;
