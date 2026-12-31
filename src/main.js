@@ -5,7 +5,7 @@ import { cam, worldToScreen, setViewport, resetCamera, zoomCenter, follow as fol
 import { render, ui, burst, floatText, updateEffects, thumbnail } from './render.js';
 import { attachInput } from './input.js';
 import { step } from './sim.js';
-import { startGame, weekPackages, choosePackage } from './setup.js';
+import { addPermanent, startGame, weekPackages, choosePackage } from './setup.js';
 import { rerouteAll } from './vehicles.js';
 import { listSlots, saveSlot, loadSlot, deleteSlot, renameSlot, duplicateSlot, exportSlot, importSlot, exportOnlyProgress, current, MAX_SLOTS } from './slots.js';
 import { buildEdge, buildMotorway, beginAction, endAction, undo, canUndo, clearUndo } from './roads.js';
@@ -191,7 +191,7 @@ on('victory', () => {
   const next = world ? nextCityId(game.scenarioId) : game.campaign ? nextPhase(game.scenarioId) : null;
   $('btnNextPhase').textContent = world && next ? `Próxima: ${WORLD_BY_ID[next].name} ▶` : 'Próxima fase ▶';
   const gain = r.best ? r.stars - (r.prev?.stars || 0) : 0;
-  $('winTree').textContent = gain > 0 && game.campaign ? `+${gain} ★ para a árvore permanente (${worldProgress().free} para gastar)` : isDaily(game.scenarioId) ? `🔥 Sequência: ${streak()} ${streak() === 1 ? 'dia' : 'dias seguidos'}. Amanhã tem outro!` : '';
+  $('winTree').textContent = gain > 0 && game.campaign ? `+${gain} ★ para a árvore do Mundo (${worldProgress().free} para gastar)` : isDaily(game.scenarioId) ? `🔥 Sequência: ${streak()} ${streak() === 1 ? 'dia' : 'dias seguidos'}. Amanhã tem outro!` : '';
   $('btnNextPhase').classList.toggle('hidden', !next);
   $('btnWinMenu').textContent = world ? 'Mapa e árvore permanente' : game.campaign ? 'Voltar à campanha' : isDaily(game.scenarioId) ? 'Voltar ao menu' : 'Escolher outro desafio';
   if (world && !r.prev && worldProgress().done) setTimeout(showWorldEnd, 400);
@@ -233,9 +233,10 @@ function refreshSlots() {
 function openSlot(id) {
   unlockAudio();
   if (!loadSlot(id)) { toast('Não foi possível abrir esta cidade.'); return; }
+  const extra = isWorld(game.scenarioId) ? addPermanent(permanent()) : 0;
   session.active = true;
   afterStart();
-  toast(`Bem-vindo de volta! Semana ${game.week}.`);
+  toast(extra ? `Bem-vindo de volta! ${extra === 1 ? 'Uma melhoria nova da árvore já está valendo' : `${extra} melhorias novas da árvore já estão valendo`}.` : `Bem-vindo de volta! Semana ${game.week}.`);
 }
 
 // ---------- partida ----------
@@ -268,10 +269,10 @@ function newCity() {
   } else if (menu.mode === 'daily') {
     const id = dailyId();
     ensureDaily(id);
-    startGame({ mode: 'scenarios', scenarioId: id, perm: permanent() });
+    startGame({ mode: 'scenarios', scenarioId: id }); // igual para todo mundo: sem a árvore permanente
   } else if (menu.mode === 'campaign') {
     if (!phaseUnlocked(phaseIndex(menu.phase))) { toast('Vença a fase anterior para liberar esta.'); return; }
-    startGame({ mode: 'scenarios', scenarioId: menu.phase, tools: phaseTools(menu.phase), campaign: true, perm: permanent() });
+    startGame({ mode: 'scenarios', scenarioId: menu.phase, tools: phaseTools(menu.phase), campaign: true }); // desafio com material contado: a árvore permanente é só do Mundo
   } else {
     startGame({ mode: /** @type {any} */ (menu.mode), map: menu.map, scenarioId: menu.scenario, size: menu.size, seed: menu.map === 'random' ? menu.seed : 1 });
   }

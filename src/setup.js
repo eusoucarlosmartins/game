@@ -7,7 +7,7 @@ import { layPath, refund, edgeBetween, nodeAt, roadsAroundBuildings } from './ro
 import { addFactory, addHome, addShop, spawnFactory, spawnHome, spawnShop, spawnFarm } from './zones.js';
 import { cancelPendingStop, addBusLine } from './transit.js';
 import { stageGoal } from './stages.js';
-import { techMod, giveGrant, TECH_BY_ID } from './tech.js';
+import { techMod, giveGrant, applyTech, TECH_BY_ID } from './tech.js';
 
 /** @typedef {{ mode: 'career'|'creative'|'scenarios', map?: string, scenarioId?: string, size?: string, seed?: number, tools?: string[] | null, campaign?: boolean, perm?: string[] }} StartOptions */
 
@@ -96,6 +96,15 @@ export function startGame(opts) {
   g.campaign = Boolean(opts.campaign);
   for (const id of g.tech) giveGrant(TECH_BY_ID[id]);
   return g;
+}
+
+/** Cidade salva do Mundo: aplica o que foi aberto na árvore depois que ela começou. @param {string[]} perm @returns {number} quantas entraram */
+export function addPermanent(perm) {
+  const fresh = perm.filter((id) => !game.tech.includes(id));
+  if (!fresh.length || game.over) return 0;
+  for (const id of fresh) { game.tech.push(id); giveGrant(TECH_BY_ID[id]); }
+  applyTech();
+  return fresh.length;
 }
 
 /** Em Santa Catarina a cidade nasce em volta do nome dela: Blumenau no mapa inteiro, ou a cidade do recorte. @param {any} g */

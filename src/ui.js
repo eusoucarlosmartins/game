@@ -17,7 +17,7 @@ import { native } from './native.js';
 import { dailyId, ensureDaily, streak } from './daily.js';
 import { WORLD, WORLD_BY_ID } from './world-cities.js';
 import { outline } from './sc.js';
-import { worldProgress, cityOpen, nextCityId, permanent, permStatus, buyPermanent, resetPermanent, STAR_COST, CITIES_FOR } from './world.js';
+import { worldProgress, cityOpen, nextCityId, permanent, permStatus, buyPermanent, resetPermanent, STAR_COST, CITIES_FOR, PHASES_PER_CITY, isWorld } from './world.js';
 import { phaseIndex, phaseUnlocked, campaignProgress, currentPhase } from './campaign.js';
 import { endgameTarget, cityScore, hallOfFame } from './endgame.js';
 import { nextXp, population } from './zones.js';
@@ -466,19 +466,22 @@ function techButton(t, perm) {
   const st = permView ? permStatus(t.id) : techStatus(t.id);
   if (st === 'owned') return `<span class="tech-done">${permView || perm.includes(t.id) ? '★ Permanente' : '✓ Pesquisado'}</span>`;
   if (st === 'locked') return `<span class="tech-lock">🔒 Requer ${TECH_BY_ID[t.req || '']?.name}</span>`;
-  if (st === 'cities') return `<span class="tech-lock">🔒 Conquiste ${CITIES_FOR[t.tier - 1]} ${CITIES_FOR[t.tier - 1] === 1 ? 'cidade' : 'cidades'}</span>`;
+  if (st === 'cities') {
+    const pr = worldProgress(), n = CITIES_FOR[t.tier - 1] - pr.reach, f = n * PHASES_PER_CITY - (pr.phases % PHASES_PER_CITY);
+    return `<span class="tech-lock">🔒 Vença mais ${n} ${n === 1 ? 'cidade' : 'cidades'} ou ${f} ${f === 1 ? 'fase' : 'fases'} da Campanha</span>`;
+  }
   const price = permView ? `★ ${STAR_COST[t.tier - 1]}` : `🔬 ${techCost(t) || 'Grátis'}`;
   return `<button type="button" class="tech-buy" data-tech="${t.id}" ${st === 'ok' ? '' : 'disabled'}>${price}</button>`;
 }
 
 export function renderTech() {
-  const pr = worldProgress(), perm = game.campaign || permView ? permanent() : [];
-  const sig = permView ? `mundo|${perm.join()}|${pr.free}|${pr.won}|${techTab}` : `${techTab}|${game.rp}|${game.tech.join()}|${infinite()}|${game.milestones.join()}|${Math.floor(game.time / 3)}|${JSON.stringify(game.inventory)}`;
+  const pr = worldProgress(), perm = isWorld(game.scenarioId) || permView ? permanent() : [];
+  const sig = permView ? `mundo|${perm.join()}|${pr.free}|${pr.reach}|${techTab}` : `${techTab}|${game.rp}|${game.tech.join()}|${infinite()}|${game.milestones.join()}|${Math.floor(game.time / 3)}|${JSON.stringify(game.inventory)}`;
   if (sig === techSig) return;
   techSig = sig;
   $('techTitle').textContent = permView ? 'Árvore permanente' : 'Árvore tecnológica';
   $('techSub').textContent = permView
-    ? 'Cada estrela do Mundo e da Campanha vale um ponto. O que você abrir aqui já começa pronto em toda cidade do Mundo e em toda fase da Campanha.'
+    ? 'Cada estrela do Mundo e da Campanha vale um ponto. O que você abrir aqui vale em todas as cidades do Mundo, até nas já começadas. A Campanha e o Desafio do dia são sem ajuda.'
     : 'Viagens, cargas entregues e bairros que evoluem geram pontos de pesquisa. Cada tecnologia libera a próxima do ramo.';
   $('techCoin').textContent = permView ? '★' : '🔬';
   $('techRp').textContent = permView ? String(pr.free) : infinite() ? '∞' : String(game.rp);
@@ -672,7 +675,9 @@ export function showBrief(sc, go) {
   $('briefText').textContent = stage ? (game.stage ? stage.text : `${sc.brief} ${stage.text}`) : sc.brief || sc.desc;
   $('briefGoals').innerHTML = [...goalLines(stage ? game.goal : sc.goal), `★★★ ${stage ? 'fase completa ' : ''}em até ${mmss(timeFor3(sc.id))}`].map((l) => `<li>${l}</li>`).join('');
   const inv = Object.entries(game.inventory).filter(([, n]) => n > 0).map(([k, n]) => countLabel(n, /** @type {keyof typeof STOCK_LABEL} */ (k)));
+  const on = isWorld(sc.id) ? game.tech.length : 0;
   $('briefStock').textContent = inv.length ? `Material: ${inv.join(' · ')}` : 'Sem material extra: use o que já está construído.';
+  if (on && !game.time) $('briefStock').textContent += ` · 🌳 ${on} ${on === 1 ? 'melhoria permanente valendo' : 'melhorias permanentes valendo'}`;
   const btn = $('btnBriefGo');
   btn.textContent = game.time > 0 ? 'Continuar' : 'Começar';
   btn.onclick = () => { modal('briefModal', false); go(); };

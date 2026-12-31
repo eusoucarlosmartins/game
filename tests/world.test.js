@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { game, on, setRandom, mulberry32 } from '../src/state.js';
 import { COLS, ROWS, SCENARIO_BY_ID, setMapSize } from '../src/config.js';
 import { WORLD } from '../src/world-cities.js';
-import { startGame, weekPackages, choosePackage } from '../src/setup.js';
+import { startGame, addPermanent, weekPackages, choosePackage } from '../src/setup.js';
 import { step } from '../src/sim.js';
 import { cities } from '../src/sc.js';
 import { isInside, isWater } from '../src/grid.js';
@@ -65,6 +65,17 @@ describe('cidades do Mundo: um jogador simples vence sem nenhuma melhoria perman
 
 describe('árvore permanente', () => {
   beforeEach(() => localStorage.clear());
+  it('três fases da campanha valem uma cidade para abrir níveis', () => {
+    recordWin('c_first', 10); recordWin('c_river', 10); expect(buyPermanent('motores')).toBe(true); expect(permStatus('defensiva')).toBe('cities');
+    recordWin('supply_chain', 10); expect(worldProgress()).toMatchObject({ reach: 1, won: 0, phases: 3 }); expect(permStatus('defensiva')).toBe('ok');
+  });
+  it('cidade salva recebe só o que falta, uma vez', () => {
+    startGame({ mode: 'scenarios', scenarioId: 'w_blumenau', campaign: true, perm: ['motores'] });
+    const road = game.inventory.road, bridge = game.inventory.bridge, cap = game.factories[0].maxGoods;
+    expect(addPermanent(['motores', 'esteira', 'galpao', 'usina', 'premoldado'])).toBe(4);
+    expect(game.inventory.road).toBe(road + 10); expect(game.inventory.bridge).toBe(bridge + 1); expect(game.factories[0].maxGoods).toBe(cap + 3);
+    expect(addPermanent(['motores', 'esteira', 'galpao', 'usina', 'premoldado'])).toBe(0); expect(game.inventory.road).toBe(road + 10);
+  });
   it('estrelas das cidades e da campanha pagam; nível alto pede cidades conquistadas', () => {
     expect(permStatus('motores')).toBe('short');
     recordWin('c_first', 10); expect(worldProgress()).toMatchObject({ won: 0, total: 3, free: 3 });

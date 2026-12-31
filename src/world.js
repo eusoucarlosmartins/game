@@ -9,6 +9,8 @@ const KEY = 'traffic-architect-world';
 /** Estrelas que custa cada nível, e quantas cidades é preciso ter para ele abrir. */
 export const STAR_COST = [1, 1, 2, 2, 3, 3];
 export const CITIES_FOR = [0, 1, 2, 4, 7, 10];
+/** Fases da campanha que valem por uma cidade na hora de abrir os níveis. */
+export const PHASES_PER_CITY = 3;
 
 /** @param {string} id */
 export const isWorld = (id) => Boolean(WORLD_BY_ID[id]);
@@ -36,7 +38,8 @@ export function worldProgress() {
   const sum = (/** @type {{ id: string }[]} */ l) => l.reduce((n, c) => n + (best[c.id]?.stars || 0), 0);
   const won = WORLD.filter((c) => best[c.id]).length, stars = sum(WORLD), total = stars + sum(CAMPAIGN_PHASES);
   const spent = costOf(permanent());
-  return { won, cities: WORLD.length, stars, total, spent, free: Math.max(0, total - spent), done: won === WORLD.length };
+  const phases = CAMPAIGN_PHASES.filter((c) => best[c.id]).length;
+  return { won, reach: won + Math.floor(phases / PHASES_PER_CITY), phases, cities: WORLD.length, stars, total, spent, free: Math.max(0, total - spent), done: won === WORLD.length };
 }
 
 /** A cidade já pode ser jogada? @param {string} id @param {Record<string, any>} [best] */
@@ -55,7 +58,7 @@ export function permStatus(id) {
   const t = TECH_BY_ID[id], own = permanent(), pr = worldProgress();
   if (own.includes(id)) return 'owned';
   if (t.req && !own.includes(t.req)) return 'locked';
-  if (pr.won < CITIES_FOR[t.tier - 1]) return 'cities';
+  if (pr.reach < CITIES_FOR[t.tier - 1]) return 'cities';
   return pr.free >= STAR_COST[t.tier - 1] ? 'ok' : 'short';
 }
 /** @param {string} id */
@@ -79,8 +82,8 @@ export const exportProgress = () => ({ stars: bestStars(), tree: permanent() });
  */
 export function mergeProgress(p) {
   if (!p || typeof p !== 'object') return null;
-  const mine = permanent(), stars = mergeStars(p.stars), { total, won } = worldProgress();
-  const theirs = valid(p.tree).filter((id) => won >= CITIES_FOR[TECH_BY_ID[id].tier - 1]);
+  const mine = permanent(), stars = mergeStars(p.stars), { total, reach } = worldProgress();
+  const theirs = valid(p.tree).filter((id) => reach >= CITIES_FOR[TECH_BY_ID[id].tier - 1]);
   const fits = [valid([...mine, ...theirs]), mine, theirs].filter((t) => costOf(t) <= total).sort((a, b) => costOf(b) - costOf(a));
   const best = fits[0] || mine;
   if (best.join() !== mine.join()) store(best);
