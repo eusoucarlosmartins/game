@@ -7,7 +7,7 @@ import { roadHalf, ringOf, stopSpot, clearOfRoads } from './roads.js';
 import { RIG, GATES } from './lots.js';
 import { COLS, ROWS, ZONE_PALETTE } from './config.js';
 import { game, mulberry32, works } from './state.js';
-import { cellKey, isWater } from './grid.js';
+import { cellKey, isWater, isInside } from './grid.js';
 import { cam, view, worldToScreen } from './camera.js';
 import { drawAbove, drawBends, drawCityNames, drawZones } from './over.js';
 import { curveOf, along } from './express.js';
@@ -130,8 +130,8 @@ function buildTerrain(res) {
     g.arc(rnd() * COLS, rnd() * ROWS, r, 0, Math.PI * 2);
     g.fill();
   }
-  // fora da divisa (Santa Catarina)
-  if (game.outside) { g.fillStyle = ui.dark ? 'rgba(0,0,0,.4)' : 'rgba(60,84,48,.42)'; for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (game.outside[y][x]) g.fillRect(x, y, 1, 1); }
+  // fora da área de obra: mais escuro
+  g.fillStyle = ui.dark ? 'rgba(0,0,0,.4)' : 'rgba(24,52,30,.5)'; for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!isInside(x, y)) g.fillRect(x, y, 1, 1);
   // margem clara e depois a água, com cantos suavizados
   for (const [col, grow] of [[t.shore, 0.12], [t.water, 0]]) {
     g.fillStyle = /** @type {string} */ (col);
@@ -478,7 +478,7 @@ function drawHomes(c) {
       c.fillStyle = ui.dark ? '#cbd5e1' : '#fff7ed';
       rr(c, x + 0.04, y + size * 0.35, size - 0.08, size * 0.65 + height, 0.06);
       c.fill();
-      const roof = h.tier === 1 ? p.main : p.dark;
+      const roof = h.tier === 1 ? '#c4553a' : '#a03f33'; // telha: verde sumia no gramado
       c.fillStyle = roof;
       rr(c, x - 0.03, y, size + 0.06, size * 0.72, 0.06);
       c.fill();
@@ -910,7 +910,7 @@ export function thumbnail() {
     g.beginPath(); for (const p of curveOf(m).pts) g.lineTo(p.x, p.y); g.stroke();
   }
   for (const h of game.homes) {
-    g.fillStyle = h.tier >= 3 ? ZONE_PALETTE.residential.dark : ZONE_PALETTE.residential.main;
+    g.fillStyle = h.tier >= 3 ? '#a03f33' : '#c4553a';
     g.fillRect(h.x + 0.1, h.y + 0.1, 0.8, 0.8);
   }
   g.fillStyle = ZONE_PALETTE.industrial.main;

@@ -321,6 +321,21 @@ function openBrief() {
 // ---------- botões ----------
 $('scenarioBanner').addEventListener('click', () => { if (game.mode === 'scenarios' && !game.over) openBrief(); });
 $('btnStart').addEventListener('click', newCity);
+// ---------- tela cheia ----------
+// O iPhone não deixa uma página comum ocupar a tela toda: só o jogo aberto pela Tela de Início.
+const installed = 'Capacitor' in window || Boolean(/** @type {any} */ (navigator).standalone) || window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+const canFull = Boolean(document.documentElement.requestFullscreen) && document.fullscreenEnabled;
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent);
+$('btnFull').classList.toggle('hidden', installed || (!canFull && !isApple));
+$('btnFull').addEventListener('click', () => {
+  if (canFull) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => toast('Este navegador não liberou a tela cheia.')); return; }
+  const has = listSlots().length > 0 || Object.keys(bestStars()).length > 0;
+  for (const id of ['fullCopy', 'fullBack', 'btnFullSaves']) $(id).classList.toggle('hidden', !has);
+  modal('fullModal', true);
+});
+document.addEventListener('fullscreenchange', () => { $('btnFull').textContent = document.fullscreenElement ? '⛶ Sair da tela cheia' : '⛶ Jogar em tela cheia'; });
+$('btnFullOk').addEventListener('click', () => modal('fullModal', false));
+$('btnFullSaves').addEventListener('click', () => { modal('fullModal', false); document.body.classList.remove('newcomer'); menuTab('saves'); });
 $('btnMore').addEventListener('click', () => { document.body.classList.remove('newcomer'); refreshMenu(); });
 $('btnContinue').addEventListener('click', continueCity);
 $('btnResume').addEventListener('click', () => { modal('startModal', false); game.speed = 1; updateSpeed(); });

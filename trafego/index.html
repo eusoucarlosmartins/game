@@ -6,13 +6,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>Engarrafou: Cidade e Trânsito</title>
   <meta name="description" content="Ligue bairros, fábricas e comércios com estradas e faça a cidade prosperar." />
-  <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="manifest" href="../engarrafou.webmanifest" />
   <meta name="theme-color" content="#2563eb" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Engarrafou" />
   <link rel="icon" href="../icon-192.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="../icon-192.svg" />
+  <link rel="apple-touch-icon" href="../engarrafou/icone-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -237,6 +237,7 @@
       <button type="button" class="secondary-btn" id="btnMore">Ver todas as fases e modos</button>
       <button type="button" class="secondary-btn hidden" id="btnResume">Voltar ao jogo</button>
       <button type="button" class="secondary-btn btn-img"></button>
+      <button type="button" class="secondary-btn" id="btnFull">⛶ Jogar em tela cheia</button>
       <a class="secondary-btn exit-btn" href="../" id="exitBtn">🏠 Sair para a tela de jogos</a>
       <p class="slot-hint" id="versao">Versão %VERSAO%</p>
     </div>
@@ -305,6 +306,23 @@
       <div class="win-stars" id="campaignEndStars"></div>
       <p class="win-time" id="campaignEndInfo"></p>
       <button type="button" class="primary-btn" id="btnCampaignEnd">Voltar ao menu</button>
+    </div>
+  </div>
+
+  <!-- Tela cheia no iPhone -->
+  <div class="modal-backdrop hidden" id="fullModal">
+    <div class="modal-card narrow brief-card">
+      <h2>Tela cheia no iPhone</h2>
+      <p class="brand-subtitle">O Safari só esconde as barras quando o jogo é aberto pela Tela de Início. Leva um minuto:</p>
+      <ol class="full-steps">
+        <li id="fullCopy"><b>Guarde sua cidade antes.</b> O jogo da Tela de Início começa vazio. Em <b>Cidades salvas</b>, baixe a cidade com ⬇️ (as estrelas e a árvore vão junto). Sem cidade salva, use <b>Copiar só estrelas e árvore</b>.</li>
+        <li>Toque em <b>Compartilhar</b> <span class="share-ico" aria-hidden="true">⬆</span> na barra do Safari (em alguns iPhones fica dentro do botão <b>⋯</b>).</li>
+        <li>Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.</li>
+        <li>Abra o <b>Engarrafou</b> pelo ícone novo.</li>
+        <li id="fullBack">Lá, em <b>Cidades salvas</b>, toque em <b>Importar arquivo</b> e escolha o que você baixou.</li>
+      </ol>
+      <button type="button" class="secondary-btn" id="btnFullSaves">Ir para Cidades salvas</button>
+      <button type="button" class="primary-btn" id="btnFullOk">Entendi</button>
     </div>
   </div>
 

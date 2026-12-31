@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { stage, look, land, waterMat, many, wipe, drawn } from '../comum/cena.js';
 import { COLS, ROWS } from './config.js';
 import { game, mulberry32, works } from './state.js';
-import { cellKey, isWater, underExpress, onYard } from './grid.js';
+import { cellKey, isWater, isInside, underExpress, onYard } from './grid.js';
 import { cam, view, focal, pitch, freeCenter } from './camera.js';
 import { eventOn, incidentEdge } from './events.js';
 import { ui, trees, plantTrees, mapKey, occupiedCells, heatColor, smoke } from './render.js';
@@ -175,6 +175,21 @@ export function createCity(canvas, quality) {
     const P = []; for (let y = 2; y < ROWS - 2; y++) for (let x = 1; x < COLS - 1; x++) { if (isWater(x, y) || abroad(x, y)) continue; P.push(x, 0.012, y, x + 1, 0.012, y, x, 0.012, y, x, 0.012, y + 1); }
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     grid = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: 0xd8ecc8, transparent: true, opacity: 0.13, depthWrite: false })); grid.frustumCulled = false; ground.add(grid);
+    // fora da área de obra: tudo mais escuro (terra e água), com um risco claro no limite
+    const Q = /** @type {number[]} */ ([]), L = /** @type {number[]} */ ([]), quad = (/** @type {number[]} */ to, /** @type {number} */ x0, /** @type {number} */ z0, /** @type {number} */ x1, /** @type {number} */ z1, /** @type {number} */ y) => to.push(x0, y, z0, x0, y, z1, x1, y, z0, x1, y, z0, x0, y, z1, x1, y, z1);
+    const R0 = 260, xa = 1, xb = COLS - 1, za = 2, zb = ROWS - 2, e = 0.045;
+    quad(Q, -R0, -R0, COLS + R0, za, 0.02); quad(Q, -R0, zb, COLS + R0, ROWS + R0, 0.02); quad(Q, -R0, za, xa, zb, 0.02); quad(Q, xb, za, COLS + R0, zb, 0.02);
+    for (let y = za; y < zb; y++) for (let x = xa; x < xb; x++) {
+      if (!isInside(x, y)) { quad(Q, x, y, x + 1, y + 1, 0.02); continue; }
+      if (!isInside(x - 1, y)) quad(L, x - e, y - e, x + e, y + 1 + e, 0.024);
+      if (!isInside(x + 1, y)) quad(L, x + 1 - e, y - e, x + 1 + e, y + 1 + e, 0.024);
+      if (!isInside(x, y - 1)) quad(L, x - e, y - e, x + 1 + e, y + e, 0.024);
+      if (!isInside(x, y + 1)) quad(L, x - e, y + 1 - e, x + 1 + e, y + 1 + e, 0.024);
+    }
+    for (const [pts, color, opacity] of /** @type {[number[], number, number][]} */ ([[Q, 0x12301c, 0.5], [L, 0xf4f0d8, 0.6]])) {
+      const og = new THREE.BufferGeometry(); og.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const om = new THREE.Mesh(og, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })); om.frustumCulled = false; om.renderOrder = 1; ground.add(om);
+    }
     // mata em volta do mapa
     const r = mulberry32(COLS * 7 + game.seed), A = [], B = [];
     for (let i = 0; i < 2600 && A.length + B.length < 460; i++) {
