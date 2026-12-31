@@ -15,11 +15,12 @@ export function setMapSize(cols, rows) {
   ROWS = rows;
 }
 
+/** `old` é a grade de antes dos pátios de duas fileiras: ainda vale nas fases prontas e nos jogos salvos naquela época. @type {{ id: string, name: string, desc: string, cols: number, rows: number, old?: [number, number] }[]} */
 export const MAP_SIZES = [
-  { id: 'small', name: 'Pequeno', desc: '24 × 16 — partidas rápidas.', cols: 24, rows: 16 },
-  { id: 'medium', name: 'Médio', desc: '34 × 22 — o tamanho clássico.', cols: 34, rows: 22 },
-  { id: 'large', name: 'Grande', desc: '48 × 32 — metrópole, para jogar com calma.', cols: 48, rows: 32 },
-  { id: 'huge', name: 'Gigante', desc: '64 × 44 — o maior de todos, quase o dobro do Grande.', cols: 64, rows: 44 },
+  { id: 'small', name: 'Pequeno', desc: '30 × 20 — partidas rápidas.', cols: 30, rows: 20, old: [24, 16] },
+  { id: 'medium', name: 'Médio', desc: '42 × 28 — o tamanho clássico.', cols: 42, rows: 28, old: [34, 22] },
+  { id: 'large', name: 'Grande', desc: '56 × 38 — metrópole, para jogar com calma.', cols: 56, rows: 38, old: [48, 32] },
+  { id: 'huge', name: 'Gigante', desc: '64 × 44 — o maior de todos.', cols: 64, rows: 44 },
 ];
 export const SIZE_BY_ID = Object.fromEntries(MAP_SIZES.map((s) => [s.id, s]));
 
@@ -185,9 +186,9 @@ export const SCENARIOS = [
   },
   {
     id: 'fix_oneway', kind: 'fix', name: '🔧 Mão Errada', map: 'plain', par: 210,
-    desc: 'A avenida principal ficou em mão única para o lado errado. Meta: 40 vendas sem o shopping colapsar.',
+    desc: 'A avenida principal ficou em mão única para o lado errado. Meta: 46 vendas sem o shopping colapsar.',
     brief: 'Pintaram as setas da avenida principal ao contrário: os caminhões da fábrica dão uma volta enorme até o shopping. Toque nas avenidas com a ferramenta Avenida para mudar o sentido.',
-    goal: { goods: 0, sales: 40, pop: 0, maxCongestion: 100, minBusShare: 0, timeLimit: 600, collapse: true, demand: 1.35 },
+    goal: { goods: 0, sales: 46, pop: 0, maxCongestion: 100, minBusShare: 0, timeLimit: 600, collapse: true, demand: 1.5 },
     inventory: { road: 6, avenue: 0, bridge: 0, roundabout: 0, light: 0, bus: 0, motorway: 0 },
     factories: [[5, 10]], supermarkets: [], malls: [[29, 10]],
     homes: [[26, 15, 4], [30, 15, 4], [24, 7, 4], [9, 15, 4]],
@@ -200,9 +201,9 @@ export const SCENARIOS = [
   },
   {
     id: 'fix_isolated', kind: 'fix', name: '🔧 Bairro Esquecido', map: 'plain', par: 360,
-    desc: 'Cinco casas no nordeste nunca foram ligadas à cidade. Meta: população 380 em 7 minutos.',
+    desc: 'Cinco casas no nordeste nunca foram ligadas à cidade. Meta: população 380 em 8 minutos.',
     brief: 'Um loteamento inteiro ficou sem rua. Com pouco asfalto, ligue as casas esquecidas à cidade para elas crescerem.',
-    goal: { goods: 0, sales: 0, pop: 380, maxCongestion: 100, minBusShare: 0, timeLimit: 420 },
+    goal: { goods: 0, sales: 0, pop: 380, maxCongestion: 100, minBusShare: 0, timeLimit: 480 },
     inventory: { road: 30, avenue: 2, bridge: 0, roundabout: 0, light: 0, bus: 0, motorway: 0 },
     factories: [[6, 14]], supermarkets: [[14, 17]], malls: [],
     homes: [[4, 8, 4], [8, 8, 4], [11, 12, 4], [4, 18, 4], [24, 4], [27, 6], [30, 4], [25, 9], [29, 9]],

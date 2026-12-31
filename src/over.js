@@ -12,6 +12,7 @@ import { BASE } from './tech.js';
 import { fitsYard } from './zones.js';
 import { drawWhere, nearestYard } from './where.js';
 import { ZONE_KINDS } from './zoning.js';
+import { roomBehind } from './grid.js';
 
 /** @param {CanvasRenderingContext2D} c @param {[number, number][]} pts @param {boolean} [close] */
 function path(c, pts, close = false) {
@@ -51,8 +52,10 @@ export function drawZones(c) {
   path(c, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], true);
   c.fillStyle = col; c.globalAlpha = 0.4; c.fill(); c.globalAlpha = 1; c.strokeStyle = '#ffffff'; c.lineWidth = 2.5; c.stroke();
 }
+/** Onde ficam as barrinhas, em cima do telhado. @param {any} b @returns {[number, number]} */
+const tag = (b) => (b.deep ? [b.x + 0.5, b.y - 0.7] : [b.x + 0.04, b.y + 0.2]);
 /** Onde a transportadora vai ficar. @param {{ x: number, y: number }} hv @returns {[number, number][]} */
-const lotAt = (hv) => [[hv.x - 1, hv.y], [hv.x + 2, hv.y], [hv.x + 2, hv.y + 1], [hv.x - 1, hv.y + 1]];
+const lotAt = (hv) => { const y = hv.y - (roomBehind(hv.x, hv.y) ? 1 : 0); return [[hv.x - 1, y], [hv.x + 2, y], [hv.x + 2, hv.y + 1], [hv.x - 1, hv.y + 1]]; };
 
 /** Nomes das cidades no mapa de Santa Catarina: de longe, todos; de perto, só as marcas discretas. @param {CanvasRenderingContext2D} c */
 export function drawCityNames(c) {
@@ -122,14 +125,14 @@ export function drawAbove(c, particles) {
     const moving = 'kind' in b;
     c.strokeStyle = '#facc15'; c.lineWidth = Math.max(2, z * 0.07);
     if (!moving) c.setLineDash([z * 0.15, z * 0.12]);
-    ring(c, moving ? b.x : b.x + 0.5, moving ? b.y : b.y + 0.5, moving ? (b.kind === 'car' ? 0.32 : 0.5) : 'entrance' in b ? 1.6 : 0.6);
+    ring(c, moving ? b.x : b.x + 0.5, moving ? b.y : b.y + ('deep' in b && b.deep ? 0.03 : 0.5), moving ? (b.kind === 'car' ? 0.32 : 0.5) : 'entrance' in b ? ('deep' in b && b.deep ? 1.85 : 1.6) : 0.6);
     c.stroke(); c.setLineDash([]);
   }
   // destaque do tutorial
   const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
   for (const t of tutorialTargets()) {
     c.strokeStyle = `rgba(37,99,235,${0.5 + 0.5 * pulse})`; c.lineWidth = Math.max(2.5, z * 0.09);
-    ring(c, t.x + 0.5, t.y + 0.5, ('entrance' in t ? 1.6 : 0.7) + pulse * 0.12); c.stroke();
+    ring(c, t.x + 0.5, t.y + ('deep' in t && t.deep ? 0.03 : 0.5), ('entrance' in t ? ('deep' in t && t.deep ? 1.85 : 1.6) : 0.7) + pulse * 0.12); c.stroke();
     if ('entrance' in t) { c.fillStyle = `rgba(37,99,235,${0.4 + 0.4 * pulse})`; ring(c, t.entrance.x + 0.5, t.entrance.y + 0.5, 0.24); c.fill(); }
   }
   drawBends(c);
@@ -147,13 +150,13 @@ export function drawAbove(c, particles) {
     }
   }
   // produção e estoque
-  for (const f of game.factories) if (f.progress > 0 && f.anim > 0.9) bar(c, f.x + 0.04, f.y + 0.2, 0.78, 1.2, f.progress, '#ffffff');
-  if (game.chain) for (const f of game.factories) if (f.anim > 0.9) bar(c, f.x + 0.04, f.y + 0.2, 1, 1.2, f.raw / BASE.rawCap, '#84cc16');
+  for (const f of game.factories) if (f.progress > 0 && f.anim > 0.9) bar(c, ...tag(f), 0.78, 1.2, f.progress, '#ffffff');
+  if (game.chain) for (const f of game.factories) if (f.anim > 0.9) bar(c, ...tag(f), 1, 1.2, f.raw / BASE.rawCap, '#84cc16');
   for (const s of game.shops) {
     if (s.anim < 0.9) continue;
-    const k = s.goods / s.maxGoods; bar(c, s.x + 0.04, s.y + 0.2, 0.78, 1.3, k, k > 0.25 ? '#facc15' : '#ef4444');
+    const k = s.goods / s.maxGoods; bar(c, ...tag(s), s.deep ? 1.15 : 0.78, 1.3, k, k > 0.25 ? '#facc15' : '#ef4444');
     if (s.alert <= 0) continue;
-    const p = worldToScreen(s.x + 0.5, s.y + 0.4, 1.35), r = Math.max(11, z * 0.38);
+    const p = worldToScreen(s.x + 0.5, s.y + (s.deep ? -0.5 : 0.4), s.deep ? 1.6 : 1.35), r = Math.max(11, z * 0.38);
     c.fillStyle = ui.dark ? '#1e293b' : '#ffffff'; c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2); c.fill();
     c.strokeStyle = '#ef4444'; c.lineWidth = r * 0.28; c.beginPath(); c.arc(p.x, p.y, r * 0.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.alert); c.stroke();
     c.fillStyle = '#ef4444'; c.fillRect(p.x - r * 0.08, p.y - r * 0.42, r * 0.16, r * 0.5); c.fillRect(p.x - r * 0.08, p.y + r * 0.2, r * 0.16, r * 0.16);

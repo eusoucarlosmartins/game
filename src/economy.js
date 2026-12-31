@@ -6,7 +6,7 @@ import { applyTech } from './tech.js';
 import { population, farmTrucks } from './zones.js';
 
 /** @typedef {'sales' | 'freight' | 'orders' | 'tax' | 'upkeep'} Entry */
-export const EARN = { sale: 10, crate: 3, order: 12, tax: 0.4 };
+export const EARN = { sale: 10, crate: 3, haul: 3, order: 12, tax: 0.4 };
 const KEEP = { road: 0.6, bridge: 3, avenue: 1.5, motorway: 25, line: 30, depot: 40, level: 15 };
 export const START_MONEY = 300;
 

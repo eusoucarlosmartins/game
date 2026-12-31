@@ -3,13 +3,13 @@
 import { game, newGame, setGame } from './state.js';
 import { setTerrain } from './grid.js';
 import { insertEdge, nodeAt, roadsAroundBuildings } from './roads.js';
-import { addFactory, addHome, addShop, addFarm, addDepot, farmTrucks } from './zones.js';
+import { addFactory, addHome, addShop, addFarm, addDepot, farmTrucks, settleYards } from './zones.js';
 import { createBus } from './vehicles.js';
 import { findPath } from './pathfind.js';
 import { applySize } from './setup.js';
 import { SHIFT, SPOTS } from './lots.js';
 import { restoreIncident } from './events.js';
-import { COLS, ROWS, SCENARIO_BY_ID } from './config.js';
+import { COLS, ROWS, SCENARIO_BY_ID, SIZE_BY_ID } from './config.js';
 import { applyTech } from './tech.js';
 import { MAX_BENDS } from './express.js';
 import { ensureDaily } from './daily.js';
@@ -27,7 +27,7 @@ export function serialize() {
   return {
     v: VERSION,
     savedAt: Date.now(),
-    mode: g.mode, map: g.map, scenarioId: g.scenarioId, size: g.size, seed: g.seed,
+    mode: g.mode, map: g.map, scenarioId: g.scenarioId, size: g.size, cols: g.cols, seed: g.seed,
     time: g.time, week: g.week, weekTimer: g.weekTimer, spawnTimer: g.spawnTimer, spawnInterval: g.spawnInterval,
     nextId: g.nextId, tech: g.tech, rp: g.rp, milestones: g.milestones, rpBuys: g.rpBuys, event: g.event, eventTimer: g.eventTimer, eventCount: g.eventCount, goods: g.goods, sales: g.sales, busTrips: g.busTrips, carTrips: g.carTrips, goal: g.goal, tools: g.tools, campaign: g.campaign, endgameDone: g.endgameDone, goalHeld: g.goalHeld, scriptIdx: g.scriptIdx,
     inventory: Object.fromEntries(Object.entries(g.inventory).map(([k, n]) => [k, num(n)])),
@@ -76,7 +76,7 @@ export function deserialize(d) {
   g.inventory = /** @type {any} */ (Object.fromEntries(Object.entries(d.inventory).map(([k, n]) => [k, unnum(n)])));
   if (g.inventory.depot === undefined) g.inventory.depot = !old || !free ? 0 : d.mode === 'creative' ? Infinity : 1;
   g.seed = d.seed || 1;
-  applySize(g, d.size || 'medium');
+  applySize(g, d.size || 'medium', d.cols !== SIZE_BY_ID[d.size || 'medium']?.cols); // sem `cols`: salvo antes de os mapas crescerem
   setTerrain(g, g.map, g.seed);
   for (const [ax, ay, bx, by, br, av, ow, paid, fl] of d.edges) {
     insertEdge({ a: { x: ax, y: ay }, b: { x: bx, y: by }, isBridge: !!br, isAvenue: !!av, oneWay: ow, heat: 0, paid: paid || null, flooded: Boolean(fl) });
@@ -110,6 +110,7 @@ export function deserialize(d) {
     g.buses.push(createBus(line, findPath(stopA, stopB) || [stopA]));
   }
   farmTrucks();
+  settleYards();
   applyTech(); // capacidades conforme a pesquisa e o tamanho de cada prédio
   restoreIncident();
   g.nextId = d.nextId; // depois de recriar os prédios, que consumiram ids

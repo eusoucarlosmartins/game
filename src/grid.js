@@ -150,12 +150,25 @@ export function randomTerrain(seed, tries = 0) {
 export const newSeed = () => 10000 + Math.floor(Math.random() * 90000);
 
 /** Células cobertas pelo prédio de uma fábrica ou comércio (a fileira do meio). @param {{x:number,y:number}} b */
-export const footprint = (b) => [{ x: b.x - 1, y: b.y }, { x: b.x, y: b.y }, { x: b.x + 1, y: b.y }];
+export const footprint = (b) => (/** @type {any} */ (b).deep ? [0, -1] : [0]).flatMap((dy) => [-1, 0, 1].map((dx) => ({ x: b.x + dx, y: b.y + dy })));
+/** O ponto (medido no mapa) cai no terreno deste prédio, com esta folga? O pátio fundo ocupa também a fileira de trás. @param {any} b @param {number} x @param {number} y @param {number} mx @param {number} my */
+export const onYard = (b, x, y, mx, my) => Math.abs(x - b.x - 0.5) < mx && y - b.y - 0.5 < my && y - b.y - 0.5 > -my - (b.deep ? 1 : 0);
+/**
+ * Há espaço livre atrás para o pátio fundo (dois quadrados), sem rua, água, casa nem o terreno de outro prédio?
+ * @param {number} x @param {number} y @param {any} [self]
+ */
+export function roomBehind(x, y, self) {
+  for (const cx of [x - 1, x, x + 1]) {
+    if (!isInside(cx, y - 1) || isWater(cx, y - 1) || game.adj.get(cellKey(cx, y - 1))?.size || game.zones.get(cellKey(cx, y - 1)) === 'R' || underExpress(cx + 0.5, y - 0.5, 0.95)) return false;
+    if (game.homes.some((h) => h.x === cx && h.y === y - 1)) return false;
+  }
+  return !works().some((b) => b !== self && Math.abs(b.x - x) <= 2 && (b.y === y - 1 || b.y === y - 2)); // a rua de quem está atrás também conta
+}
 
 /** Estrada não pode passar por cima de fábrica nem de comércio. @param {number} x @param {number} y */
 export function blocksRoad(x, y) {
   for (const b of works()) {
-    if (b.y === y && Math.abs(b.x - x) <= 1) return true;
+    if ((b.y === y || (b.deep && b.y - 1 === y)) && Math.abs(b.x - x) <= 1) return true;
   }
   return false;
 }
@@ -170,7 +183,7 @@ export function isOccupied(x, y) {
   if (underExpress(x + 0.5, y + 0.5, 0.85)) return true;
   for (const r of game.homes) if (r.x === x && r.y === y) return true;
   for (const b of works()) {
-    if (Math.abs(b.x - x) <= 1 && Math.abs(b.y - y) <= 1) return true;
+    if (Math.abs(b.x - x) <= 1 && y - b.y <= 1 && y - b.y >= (b.deep ? -2 : -1)) return true;
   }
   return false;
 }

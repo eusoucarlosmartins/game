@@ -3,7 +3,7 @@
 import { TOOLS, TOOL_BY_ID, MODES, MAPS, MAP_SIZES, SIZE_BY_ID, SCENARIOS, RESIDENTIAL_TIERS, ZONE_PALETTE, STOCK_LABEL, WEEK_DURATION } from './config.js';
 import { game, infinite } from './state.js';
 import { hasStock } from './roads.js';
-import { newSeed } from './grid.js';
+import { newSeed, onYard } from './grid.js';
 import { busShare, tripsPerMinute, expansionProgress, goalStatus } from './sim.js';
 import { cancelPendingStop } from './transit.js';
 import { ui } from './render.js';
@@ -25,7 +25,7 @@ import { ZONE_KINDS } from './zoning.js';
 import { orderLeft } from './orders.js';
 import { MARKET, price, buy, upkeep, EARN, upgradeCost, upgradeBuilding, GAIN, gainOf, MAX_LVL } from './economy.js';
 import { hour, rush } from './clock.js';
-import { truckCap } from './vehicles.js';
+import { truckCap, exitOpen } from './vehicles.js';
 
 /** @param {string} id */
 export const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -225,10 +225,10 @@ export function pick(wx, wy) {
   for (const t of game.trucks) if (!t.lot && t.state !== 'IDLE' && near(t.x, t.y, 0.55)) return { kind: 'truck', ref: t };
   for (const b of game.buses) if (near(b.x, b.y, 0.55)) return { kind: 'bus', ref: b };
   for (const c of game.cars) if (!c.lot && c.state !== 'IDLE' && near(c.x, c.y, 0.45)) return { kind: 'car', ref: c };
-  for (const f of game.factories) if (near(f.x + 0.5, f.y + 0.5, 1)) return { kind: 'factory', ref: f };
-  for (const f of game.farms) if (near(f.x + 0.5, f.y + 0.5, 1)) return { kind: 'farm', ref: f };
-  for (const d of game.depots) if (near(d.x + 0.5, d.y + 0.5, 1)) return { kind: 'depot', ref: d };
-  for (const s of game.shops) if (near(s.x + 0.5, s.y + 0.5, 1.05)) return { kind: 'shop', ref: s };
+  for (const f of game.factories) if (near(f.x + 0.5, f.y + 0.5, 1) || (f.deep && onYard(f, wx, wy, 1.5, 0.5))) return { kind: 'factory', ref: f };
+  for (const f of game.farms) if (near(f.x + 0.5, f.y + 0.5, 1) || (f.deep && onYard(f, wx, wy, 1.5, 0.5))) return { kind: 'farm', ref: f };
+  for (const d of game.depots) if (near(d.x + 0.5, d.y + 0.5, 1) || (d.deep && onYard(d, wx, wy, 1.5, 0.5))) return { kind: 'depot', ref: d };
+  for (const s of game.shops) if (near(s.x + 0.5, s.y + 0.5, 1.05) || (s.deep && onYard(s, wx, wy, 1.5, 0.5))) return { kind: 'shop', ref: s };
   for (const h of game.homes) if (near(h.x + 0.5, h.y + 0.5, 0.55)) return { kind: 'home', ref: h };
   return null;
 }
@@ -290,7 +290,7 @@ export function updateInspector() {
   } else if (inspected.kind === 'farm') {
     html = row('Colheita pronta', `${r.goods} / ${r.maxGoods}`) + row(r.truck2 ? 'Caminhão 1' : 'Caminhão', r.truck.status) + (r.truck2 ? row('Caminhão 2', r.truck2.status) : '');
   } else if (inspected.kind === 'depot') {
-    html = r.trucks.map((/** @type {any} */ t, /** @type {number} */ i) => row(`Caminhão ${i + 1}`, t.status)).join('') + row('Cargas levadas pela frota', String(game.depotGoods));
+    html = r.trucks.map((/** @type {any} */ t, /** @type {number} */ i) => row(`Caminhão ${i + 1}`, t.status)).join('') + row('Cargas levadas pela frota', String(game.depotGoods)) + (game.economy ? row('Frete da frota', `$ ${EARN.haul} por caixa`) : '');
   } else if (inspected.kind === 'shop') {
     html = row('Estoque na loja', `${r.goods} / ${r.maxGoods}`) + row('Clientes na fila', `${r.queue} / ${r.maxQueue}`)
       + (orderLeft(r) && game.order ? row('Pedido', `${game.order.got} / ${game.order.need} em ${Math.ceil(game.order.left)} s`) : '')
@@ -303,6 +303,7 @@ export function updateInspector() {
   } else if (inspected.kind === 'bus') {
     html = row('Lotação', `${r.passengers.length} / ${r.capacity}`) + row('Situação', r.status);
   }
+  if (r.deep && !exitOpen(r)) html += row('Portão de saída', 'fechado: não há terra livre na frente');
   if (inspected.ref.state === 'IDLE' && ['car', 'truck'].includes(inspected.kind)) closeInspector();
   else $('inspectorBody').innerHTML = html;
 }

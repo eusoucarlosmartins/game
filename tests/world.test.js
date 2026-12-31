@@ -89,7 +89,7 @@ describe('árvore permanente', () => {
     deserialize(JSON.parse(JSON.stringify(serialize()))); expect(game.tech).toEqual(['usina', 'esteira', 'galpao']); setMapSize(34, 22);
   });
   it('com a árvore toda aberta a última cidade sai bem mais rápido', () => {
-    const all = TECHS.map((t) => t.id), sum = (/** @type {string[]} */ perm) => [2, 4].map((s) => play('w_miguel', s, perm)), A = sum([]), B = sum(all), a = { t: A[0].t + A[1].t }, b = { t: B[0].t + B[1].t }; setMapSize(34, 22);
+    const all = TECHS.map((t) => t.id), sum = (/** @type {string[]} */ perm) => [2, 3].map((s) => play('w_miguel', s, perm)), A = sum([]), B = sum(all), a = { t: A[0].t + A[1].t }, b = { t: B[0].t + B[1].t }; setMapSize(34, 22);
     process.stdout.write(`W árvore: ${a.t}s -> ${b.t}s\n`); expect([...A, ...B].every((r) => r.result === 'venceu')).toBe(true); expect(b.t).toBeLessThan(a.t * 0.9);
   });
   it('cidades abrem pelas vizinhas, e dá para chegar a todas', () => {

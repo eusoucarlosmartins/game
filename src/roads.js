@@ -3,7 +3,7 @@
 // vizinhos não precise varrer a rede inteira.
 import { curveOf, along, nearest, smooth, knots, tooSharp } from './express.js';
 import { truckHome } from './vehicles.js';
-import { cellKey, edgeKey, isInside, isWater, blocksRoad, footprint } from './grid.js';
+import { cellKey, edgeKey, isInside, isWater, blocksRoad, footprint, onYard } from './grid.js';
 import { game, infinite, emit, nextId, works } from './state.js';
 
 /** @typedef {import('./state.js').Edge} Edge */
@@ -545,7 +545,7 @@ export function eraseAt(x, y) {
     removed = true;
   }
 
-  const dep = game.depots.find((d) => Math.abs(d.x - x) <= 1 && d.y === y);
+  const dep = game.depots.find((d) => Math.abs(d.x - x) <= 1 && (d.y === y || (d.deep && d.y - 1 === y)));
   if (dep) {
     for (const t of dep.trucks) if (t.lot !== dep || t.state !== 'IDLE') truckHome(t);
     removeDepot(dep);
@@ -637,7 +637,7 @@ export function ringOf(x, y) {
   let avenue = false;
   for (const k of game.adj.get(cellKey(x, y)) || []) if (game.edges.get(k)?.isAvenue) avenue = true;
   if (!avenue) return { r: 0.59, lanes: [0.405], island: 1 };
-  const tight = game.homes.some((h) => Math.abs(h.x - x) + Math.abs(h.y - y) === 1) || works().some((b) => Math.abs(b.x - x) <= 2 && Math.abs(b.y - y) <= 1);
+  const tight = game.homes.some((h) => Math.abs(h.x - x) + Math.abs(h.y - y) === 1) || works().some((b) => Math.abs(b.x - x) <= 2 && y - b.y <= 1 && y - b.y >= (b.deep ? -2 : -1));
   return tight ? { r: 0.62, lanes: [0.43], island: 1.1 } : { r: 0.73, lanes: [0.375, 0.57], island: 1.15 };
 }
 
@@ -684,7 +684,7 @@ export function expressHits(a, b, via = []) {
   for (let i = 0; i <= n; i++) {
     const p = along(c, (c.len * i) / n), x = p.x - 0.5, y = p.y - 0.5;
     if (game.homes.some((h) => Math.abs(h.x - x) < 0.72 && Math.abs(h.y - y) < 0.72)) return true;
-    if (works().some((q) => Math.abs(q.x - x) < 1.85 && Math.abs(q.y - y) < 0.85)) return true;
+    if (works().some((q) => onYard(q, p.x, p.y, 1.85, 0.85))) return true;
   }
   return false;
 }
@@ -710,7 +710,7 @@ export function stopSpot(s, posts = []) {
   /** @param {number} x @param {number} y */
   const taken = (x, y) => isWater(Math.floor(x), Math.floor(y)) || !isInside(Math.floor(x), Math.floor(y))
     || game.homes.some((h) => Math.abs(x - h.x - 0.5) < 0.5 && Math.abs(y - h.y - 0.5) < 0.52)
-    || works().some((b) => Math.abs(x - b.x - 0.5) < 1.66 && Math.abs(y - b.y - 0.5) < 0.68);
+    || works().some((b) => onYard(b, x, y, 1.66, 0.68));
   let best = { x: cx, y: cy - 0.46, a: 0, free: -9 }, score = -Infinity;
   for (const k of game.adj.get(cellKey(s.x, s.y)) || []) {
     const e = /** @type {Edge} */ (game.edges.get(k)), o = e.a.x === s.x && e.a.y === s.y ? e.b : e.a, len = Math.hypot(o.x - s.x, o.y - s.y), ux = (o.x - s.x) / len, uy = (o.y - s.y) / len;

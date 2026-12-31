@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { game } from '../src/state.js';
-import { addFactory, addHome, addShop, addFarm, addDepot } from '../src/zones.js';
+import { addFactory, addHome, addShop, addFarm, addDepot, settleYards } from '../src/zones.js';
 import { buildEdge } from '../src/roads.js';
 import { updateVehicles } from '../src/vehicles.js';
 import { step } from '../src/sim.js';
 import { serialize, deserialize } from '../src/save.js';
-import { SHIFT, SPOTS, DOCKS, RIG, parkIn, dockIn } from '../src/lots.js';
+import { SHIFT, SPOTS, DOCKS, RIG, GATES, parkIn, dockIn } from '../src/lots.js';
 import { blankGame } from './helpers.js';
 
 /** Casa em (4,8), fábrica em (10,7) e mercado em (17,7), todos na mesma rua. */
@@ -96,12 +96,41 @@ describe('drive-thru', () => {
       for (const p of game.trucks) {
         if (p.lot && p.moves.length) { if (p.state === 'LEAVING') ways.add(p.way); const o = last.get(p); if (o && o.lot === p.lot) { const go = (p.x - o.x) * Math.cos(p.angle) + (p.y - o.y) * Math.sin(p.angle), d = Math.hypot(p.x - o.x, p.y - o.y); if (d > 0.02 && go < d * 0.55) back++; } }
         last.set(p, { x: p.x, y: p.y, lot: p.lot });
-        if (!p.lot) continue;
+        if (!p.lot || p.lot.deep) continue; // os que nascem durante o teste têm pátio fundo
         const b = [p.lot.x + 0.5 - 0.72, p.lot.y + 0.5 - 0.33, 0, 0.76, 0.22]; for (const r of boxes(p)) wall = Math.max(wall, depth(r, b));
         for (const q of game.trucks) if (q !== p && q.lot === p.lot && game.trucks.indexOf(p) < game.trucks.indexOf(q)) { pairs++; for (const r of boxes(p)) for (const w of boxes(q)) { const k = depth(r, w); if (k > hit) hit = k; } }
       }
     }
     done = game.goods; process.stdout.write(`DT ${side} ${tech} batida ${hit.toFixed(3)} parede ${wall.toFixed(3)} ré ${back} pares ${pairs} cargas ${done} saídas ${[...ways]}\n`);
     expect(hit).toBeLessThan(0.03); expect(wall).toBeLessThan(0.05); expect(back).toBe(0); expect(pairs).toBeGreaterThan(50); expect(done).toBeGreaterThan(20); expect(ways).toContain(side);
+  });
+
+  // pátio fundo: entrada à direita, saída à esquerda, casa dos dois lados e embaixo
+  const P = (/** @type {any} */ b, /** @type {number} */ x0, /** @type {number} */ x1, /** @type {number} */ y0, /** @type {number} */ y1) => [b.x + 0.5 + (x0 + x1) / 2, b.y + 0.5 + (y0 + y1) / 2, 0, (x1 - x0) / 2, (y1 - y0) / 2];
+  for (const side of ['sul', 'acesso', 'volta']) for (const tech of [[], ['bitrem']]) it(`dois portões, saída "${side}"${tech.length ? ' com carreta' : ''}: ninguém bate no prédio, no muro nem em outro veículo`, () => {
+    busy(side); addHome(29, 12); buildEdge(29, 12, 28, side === 'sul' ? 11 : 11); if (side === 'sul') for (let y = 8; y < 11; y++) buildEdge(28, y, 28, y + 1); else buildEdge(28, 10, 28, 11);
+    game.tech.push(...tech); if (side === 'volta') for (const b of [4, 10, 16, 22, 28]) game.water[8][b - 1] = true; settleYards(); for (const b of [...game.factories, ...game.shops, ...game.farms, ...game.depots]) expect(b.deep).toBe(true);
+    const ways = new Set(), last = new Map(); let hit = -1, wall = -1, fence = -1, mix = -1, back = 0, cars = 0, wrong = 0;
+    for (let t = 0; t < 300; t += 0.05) {
+      game.running = true; game.over = false; for (const s of game.shops) { s.alert = 0; if (s.goods > 6) s.goods = 2; } step(0.05);
+      const inside = [...game.trucks, ...game.cars].filter((v) => v.lot?.deep);
+      for (const p of inside) {
+        const o = last.get(p), b = p.lot, gx = p.x - b.x - 0.5, gy = p.y - b.y - 0.5;
+        if (o && o.lot === b && p.moves.length) {
+          if (p.kind === 'truck') { const go = (p.x - o.x) * Math.cos(p.angle) + (p.y - o.y) * Math.sin(p.angle), d = Math.hypot(p.x - o.x, p.y - o.y); if (d > 0.02 && go < d * 0.5) back++; }
+          if (Math.abs(gy - 0.53) < 0.06) { const g = p.state === 'LEAVING' && side !== 'volta' ? GATES.out : GATES.in; if (Math.abs(gx - g) > 0.12) wrong++; }
+        }
+        if (p.state === 'LEAVING') { ways.add(p.way); if (p.kind === 'car') cars++; }
+        const mine = p.kind === 'car' ? [[p.x, p.y, p.angle, 0.19, 0.09]] : boxes(p);
+        for (const r of mine) {
+          wall = Math.max(wall, depth(r, P(b, -1.46, 1.46, -1.44, -0.76)));
+          for (const w of [P(b, 0.51, 1.5, 0.51, 0.55), P(b, -0.89, 0.09, 0.51, 0.55), P(b, -1.5, -1.31, 0.51, 0.55), P(b, -1.54, -1.49, -1.4, 0.5), P(b, 1.49, 1.54, -1.4, 0.5)]) { const k = depth(r, w); fence = Math.max(fence, k); }
+        }
+        for (const q of inside) if (q !== p && q.lot === b && p.kind === 'truck') for (const r of boxes(p)) for (const w of q.kind === 'car' ? [[q.x, q.y, q.angle, 0.19, 0.09]] : boxes(q)) { const k = depth(r, w); if (q.kind === 'car') mix = Math.max(mix, k); else hit = Math.max(hit, k); }
+      }
+      last.clear(); for (const p of inside) last.set(p, { x: p.x, y: p.y, lot: p.lot });
+    }
+    process.stdout.write(`DP ${side} ${tech} batida ${hit.toFixed(3)} carro ${mix.toFixed(3)} prédio ${wall.toFixed(3)} muro ${fence.toFixed(3)} ré ${back} portão ${wrong} cargas ${game.goods} vendas ${game.sales} saídas ${[...ways]}\n`);
+    expect(hit).toBeLessThan(0.06); expect(mix).toBeLessThan(0.15); expect(wall).toBeLessThan(0.03); expect(fence).toBeLessThan(0.06); expect(back).toBe(0); expect(wrong).toBe(0); expect(cars).toBeGreaterThan(10); expect(game.goods).toBeGreaterThan(20); expect(ways).toContain(side);
   });
 });

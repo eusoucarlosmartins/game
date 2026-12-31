@@ -4,20 +4,19 @@ import { game, newGame, setGame, random, works } from './state.js';
 import { cities, isSC } from './sc.js';
 import { setTerrain } from './grid.js';
 import { layPath, refund, edgeBetween, nodeAt, roadsAroundBuildings } from './roads.js';
-import { addFactory, addHome, addShop, spawnFactory, spawnHome, spawnShop, spawnFarm } from './zones.js';
+import { addFactory, addHome, addShop, spawnFactory, spawnHome, spawnShop, spawnFarm, settleYards } from './zones.js';
 import { cancelPendingStop, addBusLine } from './transit.js';
 import { stageGoal } from './stages.js';
 import { techMod, giveGrant, applyTech, TECH_BY_ID } from './tech.js';
 
 /** @typedef {{ mode: 'career'|'creative'|'scenarios', map?: string, scenarioId?: string, size?: string, seed?: number, tools?: string[] | null, campaign?: boolean, perm?: string[] }} StartOptions */
 
-/** Ajusta o tamanho do mapa (estado + grade). @param {import('./state.js').Game} g @param {string} sizeId */
-export function applySize(g, sizeId) {
+/** Ajusta o tamanho do mapa (estado + grade). @param {import('./state.js').Game} g @param {string} sizeId @param {boolean} [old] fase pronta ou jogo salvo na grade antiga */
+export function applySize(g, sizeId, old = false) {
   const sz = SIZE_BY_ID[sizeId] || SIZE_BY_ID.medium;
   g.size = sz.id;
-  g.cols = sz.cols;
-  g.rows = sz.rows;
-  setMapSize(sz.cols, sz.rows);
+  [g.cols, g.rows] = old && sz.old ? sz.old : [sz.cols, sz.rows];
+  setMapSize(g.cols, g.rows);
 }
 
 /** @type {import('./config.js').Inventory} */
@@ -34,7 +33,7 @@ export function startGame(opts) {
   g.seed = opts.seed || 1;
   const sc = opts.mode === 'scenarios' ? SCENARIO_BY_ID[opts.scenarioId || 'supply_chain'] : null;
   // cenários definem o próprio tamanho (o padrão é o médio)
-  applySize(g, sc ? sc.size || 'medium' : opts.map === 'sc' ? 'huge' : opts.size || 'medium');
+  applySize(g, sc ? sc.size || 'medium' : opts.map === 'sc' ? 'huge' : opts.size || 'medium', Boolean(sc));
   if (sc && sc.startLike === 'career') {
     // fase que cresce como a carreira, mas com metas
     g.scenarioId = sc.id;
@@ -94,6 +93,7 @@ export function startGame(opts) {
   }
   if (opts.tools !== undefined && opts.tools !== null) g.tools = opts.tools;
   g.campaign = Boolean(opts.campaign);
+  settleYards();
   for (const id of g.tech) giveGrant(TECH_BY_ID[id]);
   return g;
 }

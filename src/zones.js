@@ -1,9 +1,9 @@
 // zones.js — as três zonas da cidade: residências (evoluem do nível 1 ao 4),
 // fábricas (operários → cargas) e comércios (cargas + clientes → vendas).
-import { SHIFT } from './lots.js';
+import { SHIFT, setAtDock } from './lots.js';
 import { COLS, ROWS, RESIDENTIAL_TIERS, ZONE_PALETTE } from './config.js';
 import { game, emit, nextId, random, works } from './state.js';
-import { isInside, isOccupied, isWater, cellKey, underExpress } from './grid.js';
+import { isInside, isOccupied, isWater, cellKey, underExpress, roomBehind } from './grid.js';
 import { inZone, zonedForOther, zonedSpot } from './zoning.js';
 import { hasRoadAt, hasStock, useStock, rec } from './roads.js';
 import { createCar, createTruck } from './vehicles.js';
@@ -16,7 +16,7 @@ import { techMod, addRp, BASE } from './tech.js';
 /** @param {number} x @param {number} y */
 export function addFactory(x, y, anim = 1) {
   /** @type {Factory} */
-  const f = { id: nextId('IND'), x, y, entrance: { x, y: y + 1 }, workers: 1, crew: [SHIFT], goods: 1, maxGoods: BASE.factoryCap + techMod('factoryCap'), progress: 0, anim, truck: null, bornAt: game.time, lvl: 0, raw: 4 };
+  const f = { id: nextId('IND'), x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y), workers: 1, crew: [SHIFT], goods: 1, maxGoods: BASE.factoryCap + techMod('factoryCap'), progress: 0, anim, truck: null, bornAt: game.time, lvl: 0, raw: 4 };
   f.truck = createTruck(f);
   game.trucks.push(f.truck);
   game.factories.push(f);
@@ -26,7 +26,7 @@ export function addFactory(x, y, anim = 1) {
 /** Fazenda: produz matéria-prima sozinha e tem o próprio caminhão. @param {number} x @param {number} y */
 export function addFarm(x, y, anim = 1) {
   /** @type {import('./state.js').Farm} */
-  const f = { id: nextId('FAZ'), x, y, entrance: { x, y: y + 1 }, goods: 2, maxGoods: BASE.farmCap, progress: 0, anim, truck: null, bornAt: game.time, lvl: 0 };
+  const f = { id: nextId('FAZ'), x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y), goods: 2, maxGoods: BASE.farmCap, progress: 0, anim, truck: null, bornAt: game.time, lvl: 0 };
   f.truck = createTruck(f, 'farm');
   game.trucks.push(f.truck);
   game.farms.push(f);
@@ -40,7 +40,7 @@ export function farmTrucks() {
 /** Transportadora: dois caminhões que servem qualquer fábrica. @param {number} x @param {number} y */
 export function addDepot(x, y, anim = 1) {
   /** @type {import('./state.js').Depot} */
-  const d = { id: nextId('FROTA'), x, y, entrance: { x, y: y + 1 }, anim, trucks: [], bornAt: game.time, lvl: 0 };
+  const d = { id: nextId('FROTA'), x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y), anim, trucks: [], bornAt: game.time, lvl: 0 };
   for (const bay of [0, 1]) { const t = createTruck(d, 'depot', bay); d.trucks.push(t); game.trucks.push(t); }
   game.depots.push(d);
   return d;
@@ -50,7 +50,17 @@ export function addDepot(x, y, anim = 1) {
 export function fitsYard(x, y) {
   for (const [cx, cy] of [[x - 1, y], [x, y], [x + 1, y], [x, y + 1]]) if (!isInside(cx, cy) || isWater(cx, cy) || game.homes.some((h) => h.x === cx && h.y === cy)) return false;
   for (const cx of [x - 1, x, x + 1]) if (game.adj.get(cellKey(cx, y))?.size || underExpress(cx + 0.5, y + 0.5, 0.95)) return false;
-  return !works().some((b) => Math.abs(b.x - x) < 4 && Math.abs(b.y - y) < 2) && !works().some((b) => b.x === x && b.y === y + 2);
+  return !works().some((b) => (Math.abs(b.x - x) < 4 && Math.abs(b.y - y) < 2) || (b.y === y + 2 && (b.x === x || (b.deep && Math.abs(b.x - x) <= 2))));
+}
+/** Fase pronta ou cidade aberta: quem tem espaço livre atrás ganha o pátio fundo, com entrada e saída separadas. */
+export function settleYards() {
+  for (const b of works()) {
+    const deep = roomBehind(b.x, b.y, b);
+    if (deep === Boolean(b.deep)) continue;
+    b.deep = deep;
+    for (const t of game.trucks) if (t.lot === b) setAtDock(t, b, t.spot);
+  }
+  game.graphVersion++;
 }
 /** Por que não cabe aqui? @param {number} x @param {number} y */
 export function yardProblem(x, y) {
@@ -83,7 +93,7 @@ export function addShop(type, x, y, anim = 1) {
   const mall = type === 'mall';
   /** @type {Shop} */
   const s = {
-    id: nextId(mall ? 'SHOP' : 'MERC'), type, x, y, entrance: { x, y: y + 1 },
+    id: nextId(mall ? 'SHOP' : 'MERC'), type, x, y, entrance: { x, y: y + 1 }, deep: anim === 0 && roomBehind(x, y),
     goods: mall ? 4 : 3, maxGoods: (mall ? BASE.mallCap : BASE.supermarketCap) + techMod('shopCap'), queue: 2, maxQueue: (mall ? BASE.mallQueue : BASE.supermarketQueue) + techMod('queueCap'),
     shopperTimer: 5, alert: 0, anim, bornAt: game.time, lvl: 0,
   };

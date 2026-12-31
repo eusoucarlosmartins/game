@@ -4,15 +4,17 @@ import * as THREE from 'three';
 import { stage, look, land, waterMat, many, wipe, drawn } from '../comum/cena.js';
 import { COLS, ROWS } from './config.js';
 import { game, mulberry32, works } from './state.js';
-import { cellKey, isWater, underExpress } from './grid.js';
+import { cellKey, isWater, underExpress, onYard } from './grid.js';
 import { cam, view, focal, pitch, freeCenter } from './camera.js';
 import { eventOn, incidentEdge } from './events.js';
 import { ui, trees, plantTrees, mapKey, occupiedCells, heatColor, smoke } from './render.js';
 import { curveOf, along, nearest, expressY, EXPRESS } from './express.js';
 import { roadHalf, ringOf, stopSpot, clearOfRoads, expressEnds } from './roads.js';
 import { highland, isSC } from './sc.js';
-import { RIG } from './lots.js';
+import { RIG, GATES } from './lots.js';
+import { exitOpen } from './vehicles.js';
 import * as M from './city-models.js';
+import * as Y from './city-yards.js';
 
 const DAY = look({ top: 0x6ea8dc, mid: 0xbcd6e8, low: 0xe8e4d0, hill: 0x8fae88, fog: 0xc6d6d4, far: 0.0012, sun: 0xfff0d2, sunK: 3.3, amb: 1.35, env: 0.55, expo: 1.08, tint: [1.02, 1, 0.97], shade: [0.96, 0.99, 1.06], sat: 1.16 });
 const NIGHT = look({ top: 0x0c1630, mid: 0x1c2c50, low: 0x34406a, hill: 0x18223a, fog: 0x141e38, far: 0.0014, sun: 0xb8c8f4, sunK: 1.25, amb: 1.15, env: 0.34, expo: 1.2, tint: [1.04, 1, 0.98], shade: [0.97, 0.99, 1.08], sat: 0.96, night: true });
@@ -106,6 +108,8 @@ export function createCity(canvas, quality) {
   const lampMat = new THREE.MeshBasicMaterial({ toneMapped: false });
   const T = {
     h1: pair(M.home(1)), h2: pair(M.home(2)), h3: pair(M.home(3)), h4: pair(M.home(4)), factory: pair(M.factory()), market: pair(M.market()), mall: pair(M.mall()), farm: pair(M.farm()), depot: pair(M.depot()),
+    // pátio fundo: entrada à direita, saída à esquerda
+    Yfactory: pair(Y.factory()), Ymarket: pair(Y.market()), Ymall: pair(Y.mall()), Yfarm: pair(Y.farm()), Ydepot: pair(Y.depot()),
     car: crowd(M.car(), paint), truck: crowd(M.truck(), paint), farmTruck: crowd(M.truck(0x4d9a2c), paint), depotTruck: crowd(M.truck(0x2563eb), paint), tractor: crowd(M.tractor(), paint), trailer: crowd(M.trailer(), paint), bus: crowd(M.bus(), paint),
     crate: crowd(M.crate(), solid), person: crowd(M.person(), solid), stop: crowd(M.stop(), solid), signal: crowd(M.signal(), solid), lamp: crowd(new THREE.IcosahedronGeometry(0.05, 1), lampMat, false),
     island: crowd(M.island(), solid), barrier: crowd(M.barrier(), solid),
@@ -203,7 +207,7 @@ export function createCity(canvas, quality) {
       if (o === own) return false;
       const ax = o.a.x + 0.5, az = o.a.y + 0.5, dx = o.b.x - o.a.x, dz = o.b.y - o.a.y, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
       return Math.hypot(x - ax - dx * t, z - az - dz * t) < half(o) + 0.04;
-    }) || doors.some((d) => Math.abs(x - d.x - 0.5) < 0.33 && z > d.y + 1 && z < d.entrance.y + 0.5);
+    }) || doors.some((d) => (d.deep ? Math.abs(x - d.x - 0.5 - GATES.in) < 0.27 || Math.abs(x - d.x - 0.5 - GATES.out) < 0.27 : Math.abs(x - d.x - 0.5) < 0.33) && z > d.y + 1 && z < d.entrance.y + 0.5);
     /** @param {number[]} p @param {number[]} q @param {number} off @param {import('./state.js').Edge} e */
     const rail = (p, q, off, e) => {
       const l = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1, x = (p[0] + q[0]) / 2 - ((q[2] - p[2]) / l) * off, z = (p[2] + q[2]) / 2 + ((q[0] - p[0]) / l) * off;
@@ -235,7 +239,7 @@ export function createCity(canvas, quality) {
       if (!ui.heatmap) for (const [n, r, c] of /** @type {[number, number, { x: number, y: number }][]} */ ([[na, wa + 0.03, e.a], [nb, len - wb - 0.13, e.b]])) if (n > 2 && !(c === e.b && na > 2 && len < 1.5 && !big(e.a)) && !big(c) && !isWater(c.x, c.y) && r > 0 && r < len - 0.1) for (let k = -bars; k <= bars; k++) run(line, r / len, (r + 0.1) / len, 0.027, 0.024, WHITE, (k * (w - 0.05)) / bars);
       if (e.oneWay) for (const c of [0.38, 0.66]) { const d = e.oneWay, m = at(c, 0.028), ux = ((b.x - a.x) / len) * d, uz = ((b.y - a.y) / len) * d, tip = [m[0] + ux * 0.13, m[1], m[2] + uz * 0.13], l = [m[0] - ux * 0.06 + uz * 0.11, m[1], m[2] - uz * 0.06 - ux * 0.11], r = [m[0] - ux * 0.06 - uz * 0.11, m[1], m[2] - uz * 0.06 + ux * 0.11]; line.quad(tip, l, r, r, 0xfacc15); }
       // postes de luz
-      const s = (e.a.x + e.a.y) % 3; if (!e.isBridge && s === 0 && !big(e.a) && !big(e.b)) { const nx = -(b.y - a.y) / len, nz = (b.x - a.x) / len, o = w + 0.1, x = (a.x + b.x) / 2 + nx * o, z = (a.y + b.y) / 2 + nz * o; if (!works().some((q) => Math.abs(x - q.x - 0.5) < 1.6 && Math.abs(z - q.y - 0.5) < 0.62) && !underExpress(x, z, 0.45)) { lampList.push({ x, z, a: Math.atan2(nx, nz) }); pools.push({ x: x - nx * 0.15, z: z - nz * 0.15 }); } }
+      const s = (e.a.x + e.a.y) % 3; if (!e.isBridge && s === 0 && !big(e.a) && !big(e.b)) { const nx = -(b.y - a.y) / len, nz = (b.x - a.x) / len, o = w + 0.1, x = (a.x + b.x) / 2 + nx * o, z = (a.y + b.y) / 2 + nz * o; if (!works().some((q) => onYard(q, x, z, 1.6, 0.62)) && !underExpress(x, z, 0.45)) { lampList.push({ x, z, a: Math.atan2(nx, nz) }); pools.push({ x: x - nx * 0.15, z: z - nz * 0.15 }); } }
     }
     for (const [k, n] of nodes) {
       if (gated.has(k)) continue;
@@ -252,7 +256,10 @@ export function createCity(canvas, quality) {
       }
     }
     kerb.wet = road.wet = true;
-    for (const b of works()) { const x = b.x + 0.5, z0 = b.y + 1.04, z1 = b.entrance.y + 0.5; kerb.strip(x, 0.016, z0, x, 0.016, z1, 0.33, KERB); road.strip(x, 0.022, z0, x, 0.022, z1, 0.28, ASPH); road.disc(x, 0.022, z1, 0.28, ASPH); kerb.disc(x, 0.016, z1, 0.33, KERB); }
+    for (const b of works()) if (b.deep) { // um acesso para cada portão, ligado à rua
+      const z = b.y + 1.5, near = b.y + 1.07, link = (/** @type {number} */ g, /** @type {number} */ c) => { const x = b.x + 0.5 + g; for (const [s, y, w, r] of /** @type {const} */ ([[kerb, 0.016, 0.27, KERB], [road, 0.022, 0.22, ASPH]])) { s.strip(x, y, near, x, y, z, w, r); s.disc(x, y, z, w, r); s.strip(x, y, z, c + 0.5, y, z, w, r); s.disc(c + 0.5, y, z, w, r); } };
+      link(GATES.in, b.x); if (exitOpen(b)) link(GATES.out, b.x); // sem rua ali, é o acesso próprio até a entrada
+    } else { const x = b.x + 0.5, z0 = b.y + 1.04, z1 = b.entrance.y + 0.5; kerb.strip(x, 0.016, z0, x, 0.016, z1, 0.33, KERB); road.strip(x, 0.022, z0, x, 0.022, z1, 0.28, ASPH); road.disc(x, 0.022, z1, 0.28, ASPH); kerb.disc(x, 0.016, z1, 0.33, KERB); }
     // vias expressas: rampa, tabuleiro, muretas e pilares
     for (const m of game.motorways) {
       const v = curveOf(m), len = v.len, N = Math.ceil(len * 8), ends = expressEnds(m), ground = (/** @type {number} */ d) => along(v, d);
@@ -301,14 +308,17 @@ export function createCity(canvas, quality) {
   function fill() {
     for (const l of lists) l.begin();
     const night = ui.night > 0.3;
+    /** Caixas à vista: em cima da plataforma (compacto) ou junto das docas (pátio fundo). @param {any} b @param {number} max @param {number} n por fileira @param {number} gap @param {number} k */
+    const stock = (b, max, n, gap, k) => { for (let i = 0; i < Math.min(b.goods, max); i++) { const c = i % n, r = Math.floor(i / n); if (b.deep) T.crate.put(b.x + 0.5 - 1.36 + (i % 8) * 0.135, 0.026 + Math.floor(i / 8) * 0.09, b.y + 0.5 - 0.665, 0, 0.6 * b.anim); else T.crate.put(b.x + 0.5 + (n > 4 ? 0.7 : 0.72) + c * gap, 0.12 + r * (n > 4 ? 0.105 : 0.12), b.y + 0.5 - 0.48, 0, k * b.anim); } };
+    for (const b of works()) if (b.deep && b.anim > 0.9 && !exitOpen(b)) T.barrier.put(b.x + 0.5 + GATES.out, 0.02, b.y + 1.03, 0, 0.82);
     for (const h of game.homes) T[/** @type {'h1'} */ (`h${h.tier}`)].put(h.x + 0.5, h.y + 0.5, h.anim * 1.12, [0xffffff, 0xfff0e0, 0xf0f6ff, 0xfff6d8][(h.x * 7 + h.y * 3) % 4]);
-    for (const f of game.factories) { T.factory.put(f.x + 0.5, f.y + 0.5, f.anim, 0xffffff); for (let i = 0; i < Math.min(f.goods, 15); i++) T.crate.put(f.x + 0.5 + 0.7 + (i % 5) * 0.17, 0.12 + Math.floor(i / 5) * 0.105, f.y + 0.5 - 0.48, 0, 0.7 * f.anim); }
-    for (const f of game.farms) { T.farm.put(f.x + 0.5, f.y + 0.5, f.anim, 0xffffff); for (let i = 0; i < Math.min(f.goods, 10); i++) T.crate.put(f.x + 0.5 + 0.7 + (i % 5) * 0.17, 0.12 + Math.floor(i / 5) * 0.105, f.y + 0.5 - 0.48, 0, 0.7 * f.anim); }
-    for (const d of game.depots) T.depot.put(d.x + 0.5, d.y + 0.5, d.anim, 0xffffff);
+    for (const f of game.factories) { T[f.deep ? 'Yfactory' : 'factory'].put(f.x + 0.5, f.y + 0.5, f.anim, 0xffffff); stock(f, 15, 5, 0.17, 0.7); }
+    for (const f of game.farms) { T[f.deep ? 'Yfarm' : 'farm'].put(f.x + 0.5, f.y + 0.5, f.anim, 0xffffff); stock(f, 10, 5, 0.17, 0.7); }
+    for (const d of game.depots) T[d.deep ? 'Ydepot' : 'depot'].put(d.x + 0.5, d.y + 0.5, d.anim, 0xffffff);
     for (const s of game.shops) {
-      const m = s.type === 'mall'; T[m ? 'mall' : 'market'].put(s.x + 0.5, s.y + 0.5, s.anim, 0xffffff);
-      for (let i = 0; i < Math.min(s.queue, m ? 10 : 8); i++) T.person.put(s.x + 0.5 - 1.34 + i * (m ? 0.185 : 0.23), 0.034 + Math.abs(Math.sin(S.time.value * 3 + i * 1.7)) * 0.018, s.y + 0.5 + 0.005 + (i % 2) * 0.02 - 0.09, i, 1, PEOPLE[(i + s.x) % 6]);
-      for (let i = 0; i < Math.min(s.goods, 8); i++) T.crate.put(s.x + 0.5 + 0.72 + (i % 4) * 0.2, 0.12 + Math.floor(i / 4) * 0.12, s.y + 0.5 - 0.48, 0, 0.75 * s.anim);
+      const m = s.type === 'mall'; T[s.deep ? (m ? 'Ymall' : 'Ymarket') : m ? 'mall' : 'market'].put(s.x + 0.5, s.y + 0.5, s.anim, 0xffffff);
+      for (let i = 0; i < Math.min(s.queue, m ? 10 : 8); i++) T.person.put(s.x + 0.5 + (s.deep ? 1.4 - i * (m ? 0.16 : 0.17) : -1.34 + i * (m ? 0.185 : 0.23)), 0.034 + Math.abs(Math.sin(S.time.value * 3 + i * 1.7)) * 0.018, s.y + 0.5 - (s.deep ? 0.6 : 0.085) + (i % 2) * 0.02, i, 1, PEOPLE[(i + s.x) % 6]);
+      stock(s, 8, 4, 0.2, 0.75);
     }
     const beam = (/** @type {any} */ v, /** @type {number} */ y, /** @type {number} */ d) => { if (night) T.beam.put(v.x + Math.cos(v.angle) * d, y + 0.012, v.y + Math.sin(v.angle) * d, 0, 0.62); };
     for (const c of game.cars) if (c.state !== 'IDLE') { const y = lift(c); T.car.put(c.x, y, c.y, -c.angle, 1, c.purpose === 'WORK' ? 0xf59e0b : 0x38a8f8); if (!c.lot || c.moves.length) beam(c, y, 0.36); }
@@ -332,7 +342,7 @@ export function createCity(canvas, quality) {
       const dx = inc.b.x - inc.a.x, dy = inc.b.y - inc.a.y, a = Math.atan2(dx, dy); for (const t of [0.24, 0.76]) { const x = inc.a.x + 0.5 + dx * t, z = inc.a.y + 0.5 + dy * t; T.barrier.put(x, roadY(x, z) + 0.02, z, a); }
       if (inc.blocked !== 'ponte') { const x = inc.a.x + 0.5 + dx * 0.5, z = inc.a.y + 0.5 + dy * 0.5, y = roadY(x, z) + 0.03; T.car.put(x - 0.12, y, z - 0.05, 0.6, 1, 0xd8dce0); T.car.put(x + 0.13, y + 0.03, z + 0.05, 2.3, 1, 0xd84040, 0.12); }
     }
-    for (const s of smoke) T.puff.put(s.x - 0.92, 1 + (1 - s.life) * 0.85, s.y + 0.02 + (1 - s.life) * 0.3, s.x * 9, s.r * (0.5 + s.life * 0.5), night ? 0x59647c : 0xf2f2f0);
+    for (const s of smoke) T.puff.put(s.deep ? s.x : s.x - 0.92, (s.deep ? 1.14 : 1) + (1 - s.life) * 0.85, s.y + 0.02 + (1 - s.life) * 0.3, s.x * 9, s.r * (0.5 + s.life * 0.5), night ? 0x59647c : 0xf2f2f0);
     for (const l of lists) l.end();
   }
 

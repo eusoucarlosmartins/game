@@ -4,7 +4,7 @@
 import { drawWhere, nearestYard } from './where.js';
 import { highland, isSC } from './sc.js';
 import { roadHalf, ringOf, stopSpot, clearOfRoads } from './roads.js';
-import { RIG } from './lots.js';
+import { RIG, GATES } from './lots.js';
 import { COLS, ROWS, ZONE_PALETTE } from './config.js';
 import { game, mulberry32, works } from './state.js';
 import { cellKey, isWater } from './grid.js';
@@ -55,7 +55,7 @@ export const theme = () => (ui.dark ? THEMES.dark : THEMES.light);
 const particles = [];
 /** @type {{x:number,y:number,text:string,color:string,life:number}[]} */
 const texts = [];
-/** @type {{x:number,y:number,r:number,life:number}[]} */
+/** @type {{x:number,y:number,r:number,life:number,deep?:boolean}[]} */
 export const smoke = [];
 
 /** @param {number} gx @param {number} gy @param {string} color @param {number} n */
@@ -101,7 +101,7 @@ export function updateEffects(dt) {
   if (game.running && game.speed > 0) {
     for (const f of game.factories) {
       if ((f.workers > 0 || f.progress > 0) && Math.random() < dt * 2.2) {
-        smoke.push({ x: f.x + 0.5 - 0.42 + Math.random() * 0.1, y: f.y + 0.5 - 0.55, r: 0.08, life: 1 });
+        smoke.push(f.deep ? { x: f.x + 0.5 + (Math.random() < 0.5 ? 1.3 : 1.05), y: f.y + 0.5 - 1.3, r: 0.08, life: 1, deep: true } : { x: f.x + 0.5 - 0.42 + Math.random() * 0.1, y: f.y + 0.5 - 0.55, r: 0.08, life: 1 });
       }
     }
   }
@@ -190,7 +190,7 @@ export function occupiedCells() {
   const s = new Set(game.adj.keys());
   for (const h of game.homes) s.add(cellKey(h.x, h.y));
   for (const b of works()) {
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s.add(cellKey(b.x + dx, b.y + dy));
+    for (let dy = b.deep ? -2 : -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s.add(cellKey(b.x + dx, b.y + dy));
   }
   for (const m of game.motorways) { // nada de árvore debaixo da via expressa
     const v = curveOf(m);
@@ -330,6 +330,13 @@ function drawJunctions(c) {
 /** Trecho de rua do prédio até a entrada. @param {Ctx} c @param {any} b @param {string} col */
 function driveway(c, b, col) {
   const t = theme();
+  if (b.deep) { // pátio fundo: terreno cinza com entrada à direita e saída à esquerda; o prédio fica atrás
+    c.fillStyle = '#8b929c'; rr(c, b.x - 1, b.y - 1, 3, 2.05, 0.08); c.fill();
+    c.lineCap = 'butt'; c.lineWidth = 0.3;
+    for (const [g, k] of /** @type {const} */ ([[GATES.in, '#22a05a'], [GATES.out, '#d9483b']])) { c.strokeStyle = t.casing; c.beginPath(); c.moveTo(b.x + 0.5 + g, b.y + 1); c.lineTo(b.x + 0.5 + g, b.y + 1.5); c.stroke(); c.strokeStyle = k; c.beginPath(); c.moveTo(b.x + 0.5 + g, b.y + 0.98); c.lineTo(b.x + 0.5 + g, b.y + 1.06); c.stroke(); }
+    c.translate(0, -0.75);
+    return;
+  }
   c.lineCap = 'round';
   c.strokeStyle = t.casing;
   c.lineWidth = 0.34;
@@ -654,7 +661,7 @@ function drawOverlay(c) {
   const px = Math.max(16, Math.min(26, cam.z * 0.6));
   for (const b of [...game.homes, ...works()]) {
     if (isConnected(b) || game.time - b.bornAt < 4 || !blink) continue;
-    const s = view.tilt ? worldToScreen(b.x + 0.5, b.y + 0.4, 'entrance' in b ? 1.3 : 1.05) : worldToScreen(b.x + 0.5, b.y - ('entrance' in b ? 0.55 : 0.15));
+    const s = view.tilt ? worldToScreen(b.x + 0.5, b.y + 0.4 - ('deep' in b && b.deep ? 0.8 : 0), 'entrance' in b ? 1.3 : 1.05) : worldToScreen(b.x + 0.5, b.y - ('entrance' in b ? 0.55 : 0.15));
     c.fillStyle = '#ef4444';
     c.beginPath(); c.arc(s.x, s.y, px / 2, 0, Math.PI * 2); c.fill();
     c.strokeStyle = '#ffffff';
@@ -682,8 +689,8 @@ function drawOverlay(c) {
     c.font = `${Math.round(r * 1.15)}px system-ui, sans-serif`;
     c.fillText(icon, s.x, s.y + 1);
   };
-  for (const f of game.factories) if (onStrike(f)) badge(f.x + 0.5, f.y - 0.6, '✊', '#ef4444');
-  if (game.chain > 1 && blink) for (const f of game.factories) if (f.raw <= 0 && f.goods < f.maxGoods) badge(f.x + 0.5, f.y - 0.6, '🌾', '#f59e0b');
+  for (const f of game.factories) if (onStrike(f)) badge(f.x + 0.5, f.y - (f.deep ? 1.4 : 0.6), '✊', '#ef4444');
+  if (game.chain > 1 && blink) for (const f of game.factories) if (f.raw <= 0 && f.goods < f.maxGoods) badge(f.x + 0.5, f.y - (f.deep ? 1.4 : 0.6), '🌾', '#f59e0b');
   if (game.economy) for (const b of works()) { // prédio ampliado: estrelas na placa
     if (!b.lvl || cam.z < 16) continue;
     const s = worldToScreen(b.x + 0.04, b.y + 0.86, 0.05);
@@ -806,7 +813,7 @@ export function render(c) {
     c.strokeStyle = '#facc15';
     c.lineWidth = 0.07;
     c.setLineDash([0.15, 0.1]);
-    c.beginPath(); c.arc(b.x + 0.5, b.y + 0.5, 'entrance' in b ? 1.25 : 0.55, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(b.x + 0.5, b.y + ('deep' in b && b.deep ? 0 : 0.5), 'entrance' in b ? ('deep' in b && b.deep ? 1.7 : 1.25) : 0.55, 0, Math.PI * 2); c.stroke();
     c.setLineDash([]);
   }
   // ruas alagadas: lâmina d'água sobre o asfalto, com reflexo que ondula

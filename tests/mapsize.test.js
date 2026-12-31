@@ -22,7 +22,7 @@ describe('tamanhos de mapa', () => {
     }
   });
 
-  it('cenários sempre usam o mapa médio', () => {
+  it('cenários sempre usam o mapa médio de antes', () => {
     startGame({ mode: 'scenarios', scenarioId: 'island', size: 'large' });
     expect([COLS, ROWS]).toEqual([34, 22]);
   });
@@ -33,8 +33,10 @@ describe('tamanhos de mapa', () => {
     const d = JSON.parse(JSON.stringify(serialize()));
     setMapSize(34, 22);
     deserialize(d);
-    expect([COLS, ROWS, game.size, game.seed]).toEqual([48, 32, 'large', 4242]);
+    expect([COLS, ROWS, game.size, game.seed]).toEqual([56, 38, 'large', 4242]);
     expect(JSON.stringify(game.water)).toBe(water);
+    delete d.cols; deserialize(d); expect([COLS, ROWS, game.water.length]).toEqual([48, 32, 32]); // jogo salvo antes de os mapas crescerem
+    deserialize(JSON.parse(JSON.stringify(serialize()))); expect([COLS, ROWS]).toEqual([48, 32]);
   });
 });
 
