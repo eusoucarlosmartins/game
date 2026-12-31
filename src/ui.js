@@ -46,12 +46,13 @@ const ICONS = {
 
 // ---------- aviso rápido ----------
 let toastTimer = 0;
+/** Altura logo abaixo de um cartão visível, para um aviso não cobrir o outro. @param {string} id */
+const below = (id) => { const r = $(id).getBoundingClientRect(); return r.height ? `${Math.round(r.bottom + 8)}px` : ''; };
 /** @param {string} text */
 export function toast(text) {
   const el = $('toastMsg');
   el.textContent = text;
-  const goal = $('scenarioBanner').getBoundingClientRect(); // o aviso fica embaixo da meta, sem cobrir
-  el.style.top = goal.height ? `${Math.round(goal.bottom + 8)}px` : '';
+  el.style.top = below('eventBanner') || below('scenarioBanner');
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el.classList.remove('show'), 2800);
@@ -241,17 +242,18 @@ export function openInspector(ent) {
   ui.selected = ent.ref;
   follow.on = false;
   const r = ent.ref;
+  // cada título só é montado para o seu tipo: casa e caminhão não têm estágio
   const titles = {
-    truck: [`${r.role === 'depot' ? 'Caminhão da frota' : r.role === 'farm' ? 'Caminhão da fazenda' : 'Caminhão'} · ${r.factory?.id}`, r.role === 'depot' ? '#2563eb' : r.role === 'farm' ? '#65a30d' : '#ea580c'],
-    farm: [`${stageName('farm', r)} ${r.id}`, '#84cc16'],
-    depot: [`${stageName('depot', r)} ${r.id}`, '#2563eb'],
-    bus: [`Ônibus da linha ${r.line?.id}`, r.line?.color],
-    car: [`Carro de ${r.home?.id}`, r.purpose === 'WORK' ? '#f59e0b' : '#38bdf8'],
-    factory: [`${stageName('factory', r)} ${r.id}`, ZONE_PALETTE.industrial.main],
-    shop: [`${stageName('shop', r)} ${r.id}`, r.type === 'mall' ? ZONE_PALETTE.mall.main : ZONE_PALETTE.supermarket.main],
-    home: [`Residência ${r.id}`, ZONE_PALETTE.residential.main],
+    truck: () => [`${r.role === 'depot' ? 'Caminhão da frota' : r.role === 'farm' ? 'Caminhão da fazenda' : 'Caminhão'} · ${r.factory?.id}`, r.role === 'depot' ? '#2563eb' : r.role === 'farm' ? '#65a30d' : '#ea580c'],
+    farm: () => [`${stageName('farm', r)} ${r.id}`, '#84cc16'],
+    depot: () => [`${stageName('depot', r)} ${r.id}`, '#2563eb'],
+    bus: () => [`Ônibus da linha ${r.line?.id}`, r.line?.color],
+    car: () => [`Carro de ${r.home?.id}`, r.purpose === 'WORK' ? '#f59e0b' : '#38bdf8'],
+    factory: () => [`${stageName('factory', r)} ${r.id}`, ZONE_PALETTE.industrial.main],
+    shop: () => [`${stageName('shop', r)} ${r.id}`, r.type === 'mall' ? ZONE_PALETTE.mall.main : ZONE_PALETTE.supermarket.main],
+    home: () => [`Residência ${r.id}`, ZONE_PALETTE.residential.main],
   };
-  const [title, color] = titles[/** @type {keyof typeof titles} */ (ent.kind)];
+  const [title, color] = titles[/** @type {keyof typeof titles} */ (ent.kind)]();
   $('inspTitle').textContent = title;
   $('inspDot').style.background = color;
   const moving = ['car', 'truck', 'bus'].includes(ent.kind);
@@ -623,6 +625,7 @@ function updateEventBanner() {
   if (!ev || !game.running) { box.classList.add('hidden'); return; }
   const def = EVENT_BY_ID[ev.id];
   box.classList.remove('hidden');
+  box.style.top = below('scenarioBanner');
   box.classList.toggle('good', def.good);
   $('evIcon').textContent = def.icon;
   $('evName').textContent = def.name;

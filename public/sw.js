@@ -3,7 +3,7 @@
 // - Arquivos com código no nome (assets/): nunca mudam, saem direto do guardado
 // - O resto: sai do guardado e se atualiza por trás
 // IMPORTANTE: suba o número a cada publicação (é a versão que aparece no menu).
-const CACHE = 'jogos-v74';
+const CACHE = 'jogos-v75';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './trafego/', './futebol/', './fabrica/', './tampinha/', './taco/', './freada/', './chupao/', './tempestade/'];
 
 /** Arquivos que não mudaram passam da versão anterior para esta, sem baixar de novo. @param {Cache} c @param {string} u */
