@@ -1,11 +1,30 @@
 // city-yards.js — os prédios de trabalho com pátio fechado: portão de entrada, portão de
 // saída, duas faixas de carga na frente das docas e vagas de carro. Medidas em células a
-// partir do centro da fileira da frente; o terreno vai de -1.5 a 0.55 no eixo z.
+// partir do centro da fileira da frente; o terreno vai de -1.5 a 0.55 no eixo z. As peças são
+// escritas com a entrada à esquerda e espelhadas no fim: no jogo entra-se pela direita.
 import * as THREE from 'three';
 import { kit } from '../tempestade/src/models.js';
 
-const WHITE = 0xffffff, DARK = 0x2a3340, GRAY = 0x8b929c, YEL = 0xf2c230, CREAM = 0xf3efe6, CONC = 0xb9b6ac, WOOD = 0xc99455;
+const WHITE = 0xffffff, DARK = 0x2a3340, GRAY = 0x8b929c, YEL = 0xf2c230, CREAM = 0xf3efe6, CONC = 0xb9b6ac;
 /** @typedef {ReturnType<typeof kit>} Kit */
+/** Espelha a peça de leste para oeste. @param {THREE.BufferGeometry} g */
+export function mirror(g) {
+  for (const key of ['position', 'normal']) { const a = g.attributes[key]; for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i)); }
+  for (const a of Object.values(g.attributes)) { // inverte o lado de cada triângulo
+    const v = /** @type {THREE.BufferAttribute} */ (a), n = v.itemSize, d = v.array;
+    for (let i = 0; i + 2 < v.count; i += 3) for (let k = 0; k < n; k++) { const t = d[(i + 1) * n + k]; d[(i + 1) * n + k] = d[(i + 2) * n + k]; d[(i + 2) * n + k] = t; }
+  }
+  return g;
+}
+/** @param {Kit} K @param {Kit} G */
+export const done = (K, G) => ({ body: mirror(K.geometry()), glass: mirror(G.geometry()) });
+/** Letras de quadradinhos, 3 por 5. */
+const LET = { M: ['10001', '11011', '10101', '10001', '10001'], E: ['111', '100', '110', '100', '111'], R: ['110', '101', '110', '101', '101'], C: ['111', '100', '100', '100', '111'], A: ['010', '101', '111', '101', '101'], D: ['110', '101', '101', '101', '110'], O: ['111', '101', '101', '101', '111'], S: ['111', '100', '111', '001', '111'], H: ['101', '101', '111', '101', '101'], P: ['111', '101', '111', '100', '100'], I: ['1', '1', '1', '1', '1'], N: ['1001', '1101', '1011', '1001', '1001'], G: ['111', '100', '101', '101', '111'], L: ['100', '100', '100', '100', '111'] };
+/** Letreiro de frente para a rua (escrito ao contrário, porque a peça é espelhada). @param {Kit} K @param {string} text @param {number} color @param {number} x centro @param {number} y base @param {number} z @param {number} u lado do quadradinho */
+function sign(K, text, color, x, y, z, u) {
+  const cols = [...text].reduce((n, ch) => n + LET[/** @type {'M'} */ (ch)][0].length + 1, -1); let at = x + (cols * u) / 2;
+  for (const ch of text) { const g = LET[/** @type {'M'} */ (ch)]; g.forEach((row, j) => [...row].forEach((c, i) => { if (c === '1') K.box(color, at - (i + 0.5) * u, y + (4.5 - j) * u, z, u * 1.02, u * 1.02, 0.02); })); at -= (g[0].length + 1) * u; }
+}
 /** Portões (centro) e largura livre. */
 export const GATE = { in: -0.3, out: 1.1, w: 0.42 };
 /** Vagas de carro e faixas de carga. */
@@ -89,7 +108,7 @@ export function factory() {
   dock(K, -0.12, OR); dock(K, 0.34, OR, true); dock(K, 0.8, OR); dock(K, 1.24, OR, true);
   container(K, -1.2, 0.022, 0.4, 0xf2b61c); container(K, -1.2, 0.174, 0.4, 0xd8432f); container(K, -0.72, 0.022, 0.4, 0xf2b61c, 0.4);
   guard(K, G, OR); rack(K, 0.36, 0.41); pallet(K, 0.62, 0.41, 7); forklift(K, 0.62, 0.2, 1); worker(K, 0.3, 0.27, 0xf08a24); worker(K, 0.84, 0.26, 0x9ad02c); bush(K, 1.42, 0.44, 0.045);
-  return { body: K.geometry(), glass: G.geometry() };
+  return done(K, G);
 }
 export function depot() {
   const K = kit(), G = kit(), B = 0x2563eb; yard(K, { trim: B });
@@ -101,7 +120,7 @@ export function depot() {
   container(K, -1.22, 0.022, 0.4, 0x2fa56a); container(K, -0.76, 0.022, 0.4, 0xd8432f); container(K, -1.0, 0.174, 0.4, 0xf2b61c);
   guard(K, G, B); K.box(CONC, 0.5, 0.03, 0.4, 0.42, 0.02, 0.14); for (const x of [0.4, 0.6]) { K.box(0xe5383b, x, 0.11, 0.4, 0.07, 0.15, 0.06); K.box(WHITE, x, 0.145, 0.432, 0.045, 0.04, 0.004); } K.box(WHITE, 0.5, 0.32, 0.4, 0.5, 0.03, 0.19); K.box(B, 0.5, 0.32, 0.4, 0.51, 0.014, 0.2); for (const x of [0.3, 0.7]) K.bar(GRAY, [x, 0.02, 0.4], [x, 0.31, 0.4], 0.012, 0.012, 6);
   forklift(K, 0.2, 0.22, -1); worker(K, -0.05, 0.22, 0xf08a24);
-  return { body: K.geometry(), glass: G.geometry() };
+  return done(K, G);
 }
 export function farm() {
   const K = kit(), G = kit(), R = 0xb8382e; yard(K, { trim: R });
@@ -117,24 +136,70 @@ export function farm() {
   // tratorzinho
   K.box(0x3f9a3a, 0.62, 0.1, 0.4, 0.16, 0.07, 0.075); K.box(0x3f9a3a, 0.57, 0.2, 0.4, 0.09, 0.012, 0.09); for (const z of [0.365, 0.435]) K.box(DARK, 0.57, 0.16, z, 0.07, 0.07, 0.006); for (const z of [0.35, 0.45]) { K.add(new THREE.CylinderGeometry(0.055, 0.055, 0.025, 12).rotateX(Math.PI / 2).translate(0.56, 0.077, z), 0x20242a); K.add(new THREE.CylinderGeometry(0.032, 0.032, 0.022, 10).rotateX(Math.PI / 2).translate(0.68, 0.054, z), 0x20242a); }
   pallet(K, 0.05, 0.41, 4); worker(K, 0.4, 0.28, 0x3f9a3a); bush(K, 1.42, 0.44, 0.045);
-  return { body: K.geometry(), glass: G.geometry() };
+  return done(K, G);
 }
-/** Loja: fachada com vitrine e clientes à esquerda, armazém com docas à direita. */
+/** Palmeira. @param {Kit} K @param {number} x @param {number} z @param {number} [h] */
+function palm(K, x, z, h = 0.34) {
+  K.bar(0x9a7446, [x, 0.02, z], [x + 0.015, h, z], 0.017, 0.011, 6); for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; K.box(i % 2 ? 0x4f9a48 : 0x3f8a42, x + 0.015 + Math.cos(a) * 0.062, h - 0.008, z + Math.sin(a) * 0.062, 0.14, 0.01, 0.036, [0, -a, -0.32]); }
+}
+/** Carrinho de compras. @param {Kit} K @param {number} x @param {number} z @param {number} [k] @param {number} [y] @param {number} [color] */
+function cart(K, x, z, k = 1, y = 0.022, color = 0xb8c2cc) {
+  K.box(color, x, y + 0.06 * k, z, 0.075 * k, 0.04 * k, 0.05 * k); K.box(color, x + 0.052 * k, y + 0.088 * k, z, 0.036 * k, 0.008 * k, 0.05 * k); K.box(color, x + 0.034 * k, y + 0.025 * k, z, 0.008 * k, 0.05 * k, 0.04 * k); K.box(color, x, y + 0.02 * k, z, 0.07 * k, 0.006 * k, 0.04 * k);
+  for (const a of [-0.028, 0.03]) K.ball(DARK, x + a * k, y + 0.01 * k, z, 0.012 * k);
+}
+/** Banca de frutas inclinada. @param {Kit} K @param {number} x @param {number} z @param {number[]} colors */
+function stall(K, x, z, colors) {
+  K.box(0x9a6a34, x, 0.06, z, 0.09 * colors.length + 0.02, 0.075, 0.1); colors.forEach((c, i) => { const a = x + (i - (colors.length - 1) / 2) * 0.09; for (let j = 0; j < 6; j++) K.ball(c, a - 0.025 + (j % 3) * 0.025, 0.105 + (j < 3 ? 0.012 : 0), z - 0.022 + (j < 3 ? 0 : 0.042), 0.017); });
+}
+/** Supermercado: fachada larga com letreiro, vitrine com prateleiras, frutas e carrinhos; docas ao lado. */
 export function market() {
-  const K = kit(), G = kit(), B = 0x0284c7; yard(K, { cars: true, trim: B });
-  block(K, 0xf6f8fa, -1.46, -0.34, 0.44); K.box(B, -0.9, 0.45, (FRONT + BACK) / 2, 1.16, 0.06, 0.72); K.box(0xdfe6ec, -0.9, 0.482, (FRONT + BACK) / 2, 1.06, 0.008, 0.62); G.box(WHITE, -0.9, 0.14, FRONT + 0.004, 1.0, 0.2, 0.01);
-  for (const x of [-1.15, -0.9, -0.65]) K.box(0x0369a1, x, 0.14, FRONT + 0.01, 0.014, 0.2, 0.008);
-  for (let i = 0; i < 9; i++) K.box(i % 2 ? WHITE : 0xe5383b, -1.46 + (i + 0.5) * (1.12 / 9), 0.285, FRONT + 0.06, 1.12 / 9, 0.02, 0.14, [0.4, 0, 0]);
-  K.box(0xffc53d, -0.9, 0.58, FRONT - 0.04, 0.36, 0.15, 0.05); for (const x of [-1.0, -0.8]) K.ball(DARK, x, 0.505, FRONT - 0.04, 0.028); K.box(0xffc53d, -1.11, 0.66, FRONT - 0.04, 0.1, 0.025, 0.05); for (const x of [-1.25, -0.6]) K.box(GRAY, x, 0.53, -1.2, 0.22, 0.09, 0.18);
-  block(K, 0xeef0ef, -0.34, 1.46, 0.42); roof(K, G, 0x3a3f49, -0.34, 1.46, 0.42, 0.2, 6); K.box(B, 0.56, 0.385, FRONT + 0.006, 1.8, 0.055, 0.014); dock(K, -0.08, B); dock(K, 0.36, B, true); dock(K, 0.8, B); dock(K, 1.22, B, true);
-  pallet(K, 0.12, 0.41, 6); pallet(K, 0.34, 0.41, 4); forklift(K, 0.62, 0.4, -1); worker(K, 0.44, 0.27, 0x0284c7); for (const x of [-1.38, -1.05, -0.72]) bush(K, x, 0.42);
-  return { body: K.geometry(), glass: G.geometry() };
+  const K = kit(), G = kit(), B = 0x0284c7, RED = 0xe5383b, x0 = -1.46, x1 = 0.12, xc = (x0 + x1) / 2, w = x1 - x0, zm = (FRONT + BACK) / 2; yard(K, { cars: true, trim: B });
+  block(K, 0xf6f8fa, x0, x1, 0.4, FRONT - 0.07); K.box(0xe4e8ec, xc, 0.404, zm - 0.03, w, 0.012, 0.6); for (const a of [-1.2, -0.75, -0.3]) K.box(GRAY, a, 0.45, -1.22, 0.24, 0.09, 0.18); for (const a of [-1.2, -0.75, -0.3]) K.bar(0x5a6470, [a, 0.495, -1.22], [a, 0.502, -1.22], 0.07, 0.07, 12);
+  // vitrine: prateleiras cheias por trás do vidro
+  K.box(0xffe9b8, xc, 0.14, FRONT - 0.066, w - 0.08, 0.25, 0.006); const P = [0xe5383b, 0xf5b82e, 0x2fa56a, 0x3b82f6, 0xf47bb0, 0xf08a24];
+  for (let i = 0; i < 22; i++) for (const y of [0.075, 0.145, 0.215]) if (Math.abs(i - 10.5) > 3) K.box(P[(i * 5 + Math.round(y * 100)) % 6], x0 + 0.09 + i * 0.0668, y, FRONT - 0.052, 0.045, 0.045, 0.018);
+  for (const y of [0.05, 0.12, 0.19]) K.box(0x8a6a48, xc, y, FRONT - 0.052, w - 0.1, 0.007, 0.026);
+  for (const e of [-1, 1]) K.box(0x59616c, xc + e * 0.215, 0.15, FRONT - 0.02, 0.02, 0.28, 0.05); G.box(WHITE, xc - 0.1, 0.13, FRONT - 0.02, 0.19, 0.24, 0.008); G.box(WHITE, xc + 0.1, 0.13, FRONT - 0.02, 0.19, 0.24, 0.008); // portas de correr
+  // testeira azul com o nome e pórtico vermelho na entrada
+  K.box(B, xc, 0.385, FRONT - 0.03, w + 0.03, 0.17, 0.09); K.box(0xffd23a, xc, 0.292, FRONT - 0.026, w + 0.032, 0.018, 0.1); K.box(RED, xc, 0.42, FRONT - 0.005, 0.98, 0.25, 0.1); K.box(WHITE, xc, 0.42, FRONT + 0.046, 0.93, 0.2, 0.006); sign(K, 'MERCADO', RED, xc, 0.35, FRONT + 0.052, 0.028);
+  // carrinho gigante em cima do letreiro
+  cart(K, xc, FRONT - 0.03, 3.2, 0.54, 0xffc53d);
+  for (let i = 0; i < 12; i++) { const a = x0 + (i + 0.5) * (w / 12); if (Math.abs(a - xc) > 0.24) K.box(i % 2 ? WHITE : RED, a, 0.262, FRONT + 0.05, w / 12, 0.014, 0.16, [0.38, 0, 0]); }
+  stall(K, -1.24, FRONT + 0.075, [0xe5383b, 0xf08a24, 0x7cc142]); stall(K, -0.12, FRONT + 0.075, [0xf5d033, 0x8e4fb0, 0xe5383b]);
+  // abrigo de carrinhos na frente das vagas
+  K.box(CONC, -1.03, 0.026, 0.38, 0.7, 0.008, 0.14); for (let i = 0; i < 7; i++) cart(K, -1.3 + i * 0.085, 0.38, 1, 0.03); K.box(B, -1.03, 0.225, 0.38, 0.74, 0.016, 0.18); for (const a of [-1.37, -0.69]) K.bar(GRAY, [a, 0.02, 0.44], [a, 0.22, 0.44], 0.009, 0.009, 5);
+  // armazém
+  block(K, 0xeef0ef, x1, 1.46, 0.38); roof(K, G, 0x3a3f49, x1, 1.46, 0.38, 0.17, 4); K.box(B, 0.79, 0.35, FRONT + 0.006, 1.34, 0.05, 0.014); dock(K, 0.36, B, true); dock(K, 0.8, B); dock(K, 1.24, B, true);
+  pallet(K, 0.12, 0.41, 6); pallet(K, 0.34, 0.41, 4); forklift(K, 0.62, 0.4, -1); worker(K, 0.44, 0.27, 0x0284c7);
+  return done(K, G);
 }
+/** Shopping: átrio de vidro no meio, lojas coloridas em dois andares, cinema, fonte e palmeiras; docas ao lado. */
 export function mall() {
-  const K = kit(), G = kit(), P = 0x6366f1; yard(K, { cars: true, trim: P });
-  block(K, 0xeceafd, -1.46, -0.98, 0.72); block(K, 0xeceafd, -0.72, -0.24, 0.66); for (const [x, h] of [[-1.22, 0.72], [-0.48, 0.66]]) { K.box(P, x, h, (FRONT + BACK) / 2, 0.52, 0.07, 0.72); for (const y of [0.34, 0.5]) G.box(WHITE, x, y, FRONT + 0.004, 0.36, 0.09, 0.008); G.box(WHITE, x, 0.13, FRONT + 0.004, 0.38, 0.17, 0.01); K.box(0xf472b6, x, 0.245, FRONT + 0.03, 0.42, 0.03, 0.08); K.box(GRAY, x, h + 0.08, -1.2, 0.2, 0.09, 0.2); }
-  G.box(WHITE, -0.85, 0.35, (FRONT + BACK) / 2 + 0.02, 0.28, 0.7, 0.66); G.add(new THREE.CylinderGeometry(0.16, 0.16, 0.68, 18, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(-0.85, 0.7, (FRONT + BACK) / 2 + 0.02), WHITE); for (const y of [0.24, 0.46, 0.69]) K.box(P, -0.85, y, FRONT + 0.012, 0.3, 0.018, 0.02);
-  block(K, 0xeef0ef, -0.24, 1.46, 0.46); roof(K, G, 0x4a4585, -0.24, 1.46, 0.46, 0.22, 6); K.box(P, 0.61, 0.425, FRONT + 0.006, 1.7, 0.06, 0.014); dock(K, 0.02, P); dock(K, 0.44, P, true); dock(K, 0.86, P); dock(K, 1.25, P, true);
-  pallet(K, 0.12, 0.41, 8); rack(K, 0.4, 0.41); forklift(K, 0.7, 0.4, -1); worker(K, 0.54, 0.26, 0xf472b6); for (const x of [-1.38, -1.05, -0.72]) bush(K, x, 0.42);
-  return { body: K.geometry(), glass: G.geometry() };
+  const K = kit(), G = kit(), P = 0x6366f1, PK = 0xf04c9a, x0 = -1.46, x1 = 0.34, zm = (FRONT + BACK) / 2, d = FRONT - BACK, xa = -0.56; yard(K, { cars: true, trim: P });
+  for (const [a, b, h] of [[x0, xa - 0.2, 0.62], [xa + 0.2, x1, 0.62]]) {
+    block(K, 0xf4f1fb, a, b, h, FRONT - 0.04); const c = (a + b) / 2, w = b - a; K.box(P, c, h + 0.005, zm - 0.02, w + 0.02, 0.05, d - 0.02); K.box(0xdcd7f0, c, h + 0.034, zm - 0.02, w - 0.06, 0.008, d - 0.1); K.box(GRAY, c, h + 0.08, -1.24, 0.24, 0.09, 0.2);
+    // térreo: uma loja de cada cor, com toldo; em cima, varanda de vidro com cartazes
+    const shops = [[0xf04c9a, 0xffd3e6], [0x14b8a6, 0xc8f3ec], [0xf59e0b, 0xffe6b0], [0x3b82f6, 0xcfe2ff]], n = 3, first = a < -1 ? 0 : 1;
+    for (let i = 0; i < n; i++) {
+      const x = a + (w * (i + 0.5)) / n, q = shops[(i + first * 2) % 4]; K.box(q[1], x, 0.13, FRONT - 0.034, w / n - 0.03, 0.22, 0.01); G.box(WHITE, x - 0.03, 0.115, FRONT - 0.024, w / n - 0.12, 0.17, 0.006); K.box(0x3a3550, x + w / n / 2 - 0.05, 0.1, FRONT - 0.024, 0.05, 0.16, 0.008);
+      K.box(q[0], x, 0.245, FRONT + 0.01, w / n - 0.025, 0.02, 0.1, [0.3, 0, 0]); K.box(q[0], x, 0.285, FRONT - 0.03, w / n - 0.03, 0.05, 0.02); K.box(WHITE, x, 0.286, FRONT - 0.018, w / n - 0.12, 0.014, 0.006);
+    }
+    K.box(CREAM, c, 0.335, FRONT + 0.0, w, 0.022, 0.1); G.box(WHITE, c, 0.375, FRONT + 0.044, w - 0.02, 0.055, 0.006); G.box(WHITE, c, 0.455, FRONT - 0.036, w - 0.06, 0.18, 0.008);
+  }
+  // cartazes de promoção no segundo andar
+  K.box(PK, -1.14, 0.47, FRONT - 0.026, 0.2, 0.17, 0.012); K.box(WHITE, -1.14, 0.49, FRONT - 0.018, 0.13, 0.03, 0.006); K.box(0xffd23a, -1.14, 0.44, FRONT - 0.018, 0.09, 0.03, 0.006);
+  // cinema: letreiro com luzes
+  K.box(0x2b2450, 0.0, 0.47, FRONT - 0.012, 0.44, 0.19, 0.04); sign(K, 'CINEMA', 0xffd23a, 0.0, 0.434, FRONT + 0.012, 0.0145); for (let i = 0; i < 11; i++) for (const y of [0.388, 0.552]) K.ball(0xfff0b0, -0.2 + i * 0.04, y, FRONT + 0.012, 0.008);
+  // átrio de vidro com arco
+  G.box(WHITE, xa, 0.36, zm + 0.03, 0.38, 0.72, d); G.add(new THREE.CylinderGeometry(0.19, 0.19, d, 20, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(xa, 0.72, zm + 0.03), WHITE);
+  for (const z of [FRONT + 0.032, zm, BACK + 0.05]) { K.add(new THREE.TorusGeometry(0.192, 0.012, 6, 18, Math.PI).translate(xa, 0.72, z), WHITE); for (const e of [-1, 1]) K.box(WHITE, xa + e * 0.192, 0.36, z, 0.024, 0.72, 0.024); }
+  for (const y of [0.33, 0.52]) K.box(WHITE, xa, y, FRONT + 0.034, 0.38, 0.012, 0.012); K.box(WHITE, xa, 0.62, FRONT + 0.034, 0.012, 0.56, 0.012); K.box(PK, xa, 0.27, FRONT + 0.075, 0.44, 0.035, 0.12); K.box(0x3a3550, xa, 0.12, FRONT + 0.034, 0.26, 0.22, 0.008); G.box(WHITE, xa, 0.115, FRONT + 0.04, 0.22, 0.2, 0.006);
+  // nome no telhado, com estrutura atrás
+  K.box(0x3f3aa8, -0.56, 0.99, FRONT - 0.06, 1.3, 0.24, 0.04); for (const a of [-1.12, 0.0]) K.box(GRAY, a, 0.78, FRONT - 0.08, 0.025, 0.28, 0.025); sign(K, 'SHOPPING', WHITE, -0.56, 0.905, FRONT - 0.03, 0.034); K.box(PK, -0.56, 1.115, FRONT - 0.06, 1.32, 0.018, 0.05);
+  // jardim da frente: palmeiras, fonte e bandeiras
+  K.box(0x7fb25a, -1.0, 0.03, 0.4, 0.86, 0.02, 0.16); for (const a of [-1.36, -1.18, -0.82, -0.64]) palm(K, a, 0.4); K.bar(0xe9e4d8, [-1.0, 0.02, 0.4], [-1.0, 0.075, 0.4], 0.078, 0.078, 18); K.bar(0x6ec6e8, [-1.0, 0.07, 0.4], [-1.0, 0.079, 0.4], 0.064, 0.064, 18); K.bar(0xe9e4d8, [-1.0, 0.07, 0.4], [-1.0, 0.13, 0.4], 0.012, 0.03, 10); for (let i = 0; i < 6; i++) K.ball(0xbfe9f7, -1.0 + Math.cos(i) * 0.03, 0.15 - (i % 2) * 0.02, 0.4 + Math.sin(i) * 0.03, 0.012);
+  for (const [i, a] of [0.28, 0.42, 0.56].entries()) { K.bar(0xc8ccd2, [a, 0.02, 0.43], [a, 0.42, 0.43], 0.006, 0.006, 5); K.box([PK, 0xffd23a, 0x14b8a6][i], a + 0.055, 0.375, 0.43, 0.1, 0.07, 0.005); }
+  // docas
+  block(K, 0xeef0ef, x1, 1.46, 0.42); roof(K, G, 0x4a4585, x1, 1.46, 0.42, 0.18, 4); K.box(P, 0.9, 0.39, FRONT + 0.006, 1.12, 0.055, 0.014); dock(K, 0.52, P, true); dock(K, 0.9, P); dock(K, 1.27, P, true); pallet(K, 0.74, 0.41, 6); worker(K, 0.62, 0.28, 0xf472b6);
+  return done(K, G);
 }
