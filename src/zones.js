@@ -129,7 +129,7 @@ export function spawnFactory(minX = 3, maxX = COLS - 4, minY = 3, maxY = ROWS - 
   for (let i = 0; i < 90; i++) {
     const x = Math.floor(minX + random() * (maxX - minX));
     const y = Math.floor(minY + random() * (maxY - minY));
-    if (zonedForOther(x, y, 'I') || !clearArea(x, y)) continue;
+    if (zonedForOther(x, y, 'I') || !clearArea(x, y) || (i < 60 && !roomBehind(x, y))) continue;
     const f = addFactory(x, y, 0);
     emit('fx', { x, y, color: ZONE_PALETTE.industrial.main, n: 12 });
     emit('sound', 'spawn');
@@ -153,7 +153,7 @@ export function spawnFarm() {
   const f = game.factories[game.farms.length % Math.max(1, game.factories.length)];
   for (let i = 0; i < 140; i++) {
     const near = f && i < 90, x = Math.floor(near ? f.x + (random() * 2 - 1) * 11 : 3 + random() * (COLS - 7)), y = Math.floor(near ? f.y + (random() * 2 - 1) * 9 : 3 + random() * (ROWS - 6));
-    if (game.zones.has(cellKey(x, y)) || !clearArea(x, y)) continue;
+    if (game.zones.has(cellKey(x, y)) || !clearArea(x, y) || (i < 60 && !roomBehind(x, y))) continue;
     const a = addFarm(x, y, 0);
     emit('fx', { x, y, color: '#84cc16', n: 12 });
     emit('sound', 'spawn');
@@ -170,7 +170,7 @@ export function spawnShop(type, minX = 3, maxX = COLS - 4, minY = 3, maxY = ROWS
   for (let i = 0; i < 90; i++) {
     const x = Math.floor(minX + random() * (maxX - minX));
     const y = Math.floor(minY + random() * (maxY - minY));
-    if (zonedForOther(x, y, 'C') || !clearArea(x, y)) continue;
+    if (zonedForOther(x, y, 'C') || !clearArea(x, y) || (i < 60 && !roomBehind(x, y))) continue;
     const s = addShop(type, x, y, 0);
     emit('fx', { x, y, color: ZONE_PALETTE[type].main, n: 12 });
     emit('sound', 'spawn');

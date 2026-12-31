@@ -50,6 +50,8 @@ let toastTimer = 0;
 export function toast(text) {
   const el = $('toastMsg');
   el.textContent = text;
+  const goal = $('scenarioBanner').getBoundingClientRect(); // o aviso fica embaixo da meta, sem cobrir
+  el.style.top = goal.height ? `${Math.round(goal.bottom + 8)}px` : '';
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el.classList.remove('show'), 2800);

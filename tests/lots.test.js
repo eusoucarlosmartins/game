@@ -63,7 +63,7 @@ describe('turnos e pátios', () => {
       const hx = tr.x - Math.cos(tr.angle) * RIG.pin, hy = tr.y - Math.sin(tr.angle) * RIG.pin;
       expect(Math.hypot(hx - tr.wheel.x, hy - tr.wheel.y)).toBeCloseTo(RIG.axle, 3); // o baú nunca se solta nem estica
       bent = Math.max(bent, Math.abs(Math.sin(tr.angle - tr.tow)));
-      if (tr.state === 'UNLOADING' || tr.state === 'IDLE') { expect(Math.cos(tr.tow)).toBeCloseTo(1, 4); expect(Math.cos(tr.angle)).toBeCloseTo(1, 4); if (tr.lot === s) docked++; }
+      if (tr.state === 'UNLOADING' || tr.state === 'IDLE') { expect(Math.cos(tr.tow)).toBeCloseTo(-1, 4); expect(Math.cos(tr.angle)).toBeCloseTo(-1, 4); if (tr.lot === s) docked++; }
     }
     expect(docked).toBeGreaterThan(10); expect(bent).toBeGreaterThan(0.2);
   });
@@ -86,10 +86,10 @@ describe('drive-thru', () => {
     addFarm(4, 7); addFactory(10, 7); addShop('mall', 16, 7); addDepot(22, 7); addFactory(28, 7); addHome(7, 13); buildEdge(7, 13, 7, 12);
     if (side === 'sul') { for (let x = 3; x < 31; x++) buildEdge(x, 8, x + 1, 8); for (let y = 8; y < 12; y++) buildEdge(7, y, 7, y + 1); return; }
     for (let x = 4; x < 31; x++) buildEdge(x, 10, x + 1, 10);
-    for (const b of [4, 10, 16, 22, 28]) { buildEdge(b, 8, b, 9); buildEdge(b, 9, b, 10); if (side === 'leste') for (let y = 7; y < 10; y++) buildEdge(b + 2, y, b + 2, y + 1); }
+    for (const b of [4, 10, 16, 22, 28]) { buildEdge(b, 8, b, 9); buildEdge(b, 9, b, 10); if (side === 'oeste') for (let y = 7; y < 10; y++) buildEdge(b - 2, y, b - 2, y + 1); }
     buildEdge(7, 10, 7, 11); buildEdge(7, 11, 7, 12);
   };
-  for (const side of ['sul', 'leste', 'volta']) for (const tech of [[], ['bitrem']]) it(`saída "${side}"${tech.length ? ' com carreta' : ''}: ninguém encosta em ninguém, nem no prédio, nem anda de ré`, () => {
+  for (const side of ['sul', 'oeste', 'volta']) for (const tech of [[], ['bitrem']]) it(`saída "${side}"${tech.length ? ' com carreta' : ''}: ninguém encosta em ninguém, nem no prédio, nem anda de ré`, () => {
     busy(side); game.tech.push(...tech); const ways = new Set(); let hit = -1, wall = -1, back = 0, pairs = 0, done = 0; const last = new Map();
     for (let t = 0; t < 300; t += 0.05) {
       game.running = true; game.over = false; for (const s of game.shops) { s.alert = 0; if (s.goods > 6) s.goods = 2; } step(0.05);
@@ -97,7 +97,7 @@ describe('drive-thru', () => {
         if (p.lot && p.moves.length) { if (p.state === 'LEAVING') ways.add(p.way); const o = last.get(p); if (o && o.lot === p.lot) { const go = (p.x - o.x) * Math.cos(p.angle) + (p.y - o.y) * Math.sin(p.angle), d = Math.hypot(p.x - o.x, p.y - o.y); if (d > 0.02 && go < d * 0.55) back++; } }
         last.set(p, { x: p.x, y: p.y, lot: p.lot });
         if (!p.lot || p.lot.deep) continue; // os que nascem durante o teste têm pátio fundo
-        const b = [p.lot.x + 0.5 - 0.72, p.lot.y + 0.5 - 0.33, 0, 0.76, 0.22]; for (const r of boxes(p)) wall = Math.max(wall, depth(r, b));
+        const b = [p.lot.x + 0.5 + 0.72, p.lot.y + 0.5 - 0.33, 0, 0.76, 0.22]; for (const r of boxes(p)) wall = Math.max(wall, depth(r, b));
         for (const q of game.trucks) if (q !== p && q.lot === p.lot && game.trucks.indexOf(p) < game.trucks.indexOf(q)) { pairs++; for (const r of boxes(p)) for (const w of boxes(q)) { const k = depth(r, w); if (k > hit) hit = k; } }
       }
     }

@@ -53,7 +53,7 @@ export function drawZones(c) {
   c.fillStyle = col; c.globalAlpha = 0.4; c.fill(); c.globalAlpha = 1; c.strokeStyle = '#ffffff'; c.lineWidth = 2.5; c.stroke();
 }
 /** Onde ficam as barrinhas, em cima do telhado. @param {any} b @returns {[number, number]} */
-const tag = (b) => (b.deep ? [b.x + 0.5, b.y - 0.7] : [b.x + 0.04, b.y + 0.2]);
+const tag = (b) => (b.deep ? [b.x + 0.5, b.y - 0.7] : [b.x + 0.96, b.y + 0.2]);
 /** Onde a transportadora vai ficar. @param {{ x: number, y: number }} hv @returns {[number, number][]} */
 const lotAt = (hv) => { const y = hv.y - (roomBehind(hv.x, hv.y) ? 1 : 0); return [[hv.x - 1, y], [hv.x + 2, y], [hv.x + 2, hv.y + 1], [hv.x - 1, hv.y + 1]]; };
 

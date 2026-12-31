@@ -987,7 +987,7 @@ body.compact .tool-name { font-size: 0.6rem; }
 body.compact .tool-hotkey { display: none; }
 body.compact .dock-divider { display: none; }
 body.compact .tool-hint-pill { font-size: 0.68rem; white-space: normal; text-align: center; line-height: 1.25; }
-body.compact .zoom-controls { right: max(8px, env(safe-area-inset-right)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 104px); gap: 6px; }
+body.compact .zoom-controls { right: max(8px, env(safe-area-inset-right)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 124px); gap: 6px; }
 body.compact .zoom-btn { width: 40px; height: 40px; }
 body.compact .inspector-card { left: 8px; right: 8px; width: auto; bottom: calc(max(6px, env(safe-area-inset-bottom)) + 104px); max-width: 360px; }
 body.compact .stats-drawer { left: 8px; right: 8px; width: auto; top: calc(max(6px, env(safe-area-inset-top)) + 52px); }

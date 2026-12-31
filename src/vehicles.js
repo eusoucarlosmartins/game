@@ -77,8 +77,8 @@ export function exitOpen(b) { const c = exitCell(b, 'sul'); return isInside(c.x,
 function wayOut(lot, goal) {
   const back = cachedPath(lot.entrance, goal), limit = back ? pathLength(back) + 5 : Infinity;
   let best = /** @type {import('./lots.js').Way} */ (lot.deep && exitOpen(lot) ? 'acesso' : 'volta'), len = limit;
-  for (const way of /** @type {const} */ (['leste', 'sul'])) {
-    if (lot.deep && way === 'leste') continue; // no pátio fundo só existe o portão da frente
+  for (const way of /** @type {const} */ (['oeste', 'sul'])) {
+    if (lot.deep && way === 'oeste') continue; // no pátio fundo só existe o portão da frente
     const c = exitCell(lot, way);
     if (!game.adj.get(cellKey(c.x, c.y))?.size || game.homes.some((h) => h.x === c.x && h.y === c.y)) continue;
     const path = cachedPath(c, goal);

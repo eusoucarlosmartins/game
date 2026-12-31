@@ -309,7 +309,7 @@ export function createCity(canvas, quality) {
     for (const l of lists) l.begin();
     const night = ui.night > 0.3;
     /** Caixas à vista: em cima da plataforma (compacto) ou junto das docas (pátio fundo). @param {any} b @param {number} max @param {number} n por fileira @param {number} gap @param {number} k */
-    const stock = (b, max, n, gap, k) => { for (let i = 0; i < Math.min(b.goods, max); i++) { const c = i % n, r = Math.floor(i / n); if (b.deep) T.crate.put(b.x + 0.5 - 1.36 + (i % 8) * 0.135, 0.026 + Math.floor(i / 8) * 0.09, b.y + 0.5 - 0.665, 0, 0.6 * b.anim); else T.crate.put(b.x + 0.5 + (n > 4 ? 0.7 : 0.72) + c * gap, 0.12 + r * (n > 4 ? 0.105 : 0.12), b.y + 0.5 - 0.48, 0, k * b.anim); } };
+    const stock = (b, max, n, gap, k) => { for (let i = 0; i < Math.min(b.goods, max); i++) { const c = i % n, r = Math.floor(i / n); if (b.deep) T.crate.put(b.x + 0.5 - 1.36 + (i % 8) * 0.135, 0.026 + Math.floor(i / 8) * 0.09, b.y + 0.5 - 0.665, 0, 0.6 * b.anim); else T.crate.put(b.x + 0.5 - (n > 4 ? 0.7 : 0.72) - c * gap, 0.12 + r * (n > 4 ? 0.105 : 0.12), b.y + 0.5 - 0.48, 0, k * b.anim); } };
     for (const b of works()) if (b.deep && b.anim > 0.9 && !exitOpen(b)) T.barrier.put(b.x + 0.5 + GATES.out, 0.02, b.y + 1.03, 0, 0.82);
     for (const h of game.homes) T[/** @type {'h1'} */ (`h${h.tier}`)].put(h.x + 0.5, h.y + 0.5, h.anim * 1.12, [0xffffff, 0xfff0e0, 0xf0f6ff, 0xfff6d8][(h.x * 7 + h.y * 3) % 4]);
     for (const f of game.factories) { T[f.deep ? 'Yfactory' : 'factory'].put(f.x + 0.5, f.y + 0.5, f.anim, 0xffffff); stock(f, 15, 5, 0.17, 0.7); }
@@ -317,7 +317,7 @@ export function createCity(canvas, quality) {
     for (const d of game.depots) T[d.deep ? 'Ydepot' : 'depot'].put(d.x + 0.5, d.y + 0.5, d.anim, 0xffffff);
     for (const s of game.shops) {
       const m = s.type === 'mall'; T[s.deep ? (m ? 'Ymall' : 'Ymarket') : m ? 'mall' : 'market'].put(s.x + 0.5, s.y + 0.5, s.anim, 0xffffff);
-      for (let i = 0; i < Math.min(s.queue, m ? 10 : 8); i++) T.person.put(s.x + 0.5 + (s.deep ? 1.4 - i * (m ? 0.16 : 0.17) : -1.34 + i * (m ? 0.185 : 0.23)), 0.034 + Math.abs(Math.sin(S.time.value * 3 + i * 1.7)) * 0.018, s.y + 0.5 - (s.deep ? 0.6 : 0.085) + (i % 2) * 0.02, i, 1, PEOPLE[(i + s.x) % 6]);
+      for (let i = 0; i < Math.min(s.queue, m ? 10 : 8); i++) T.person.put(s.x + 0.5 + (s.deep ? 1.4 - i * (m ? 0.16 : 0.17) : 1.34 - i * (m ? 0.185 : 0.23)), 0.034 + Math.abs(Math.sin(S.time.value * 3 + i * 1.7)) * 0.018, s.y + 0.5 - (s.deep ? 0.6 : 0.085) + (i % 2) * 0.02, i, 1, PEOPLE[(i + s.x) % 6]);
       stock(s, 8, 4, 0.2, 0.75);
     }
     const beam = (/** @type {any} */ v, /** @type {number} */ y, /** @type {number} */ d) => { if (night) T.beam.put(v.x + Math.cos(v.angle) * d, y + 0.012, v.y + Math.sin(v.angle) * d, 0, 0.62); };
@@ -342,7 +342,7 @@ export function createCity(canvas, quality) {
       const dx = inc.b.x - inc.a.x, dy = inc.b.y - inc.a.y, a = Math.atan2(dx, dy); for (const t of [0.24, 0.76]) { const x = inc.a.x + 0.5 + dx * t, z = inc.a.y + 0.5 + dy * t; T.barrier.put(x, roadY(x, z) + 0.02, z, a); }
       if (inc.blocked !== 'ponte') { const x = inc.a.x + 0.5 + dx * 0.5, z = inc.a.y + 0.5 + dy * 0.5, y = roadY(x, z) + 0.03; T.car.put(x - 0.12, y, z - 0.05, 0.6, 1, 0xd8dce0); T.car.put(x + 0.13, y + 0.03, z + 0.05, 2.3, 1, 0xd84040, 0.12); }
     }
-    for (const s of smoke) T.puff.put(s.deep ? s.x : s.x - 0.92, (s.deep ? 1.14 : 1) + (1 - s.life) * 0.85, s.y + 0.02 + (1 - s.life) * 0.3, s.x * 9, s.r * (0.5 + s.life * 0.5), night ? 0x59647c : 0xf2f2f0);
+    for (const s of smoke) T.puff.put(s.deep ? s.x : s.x + 1.54, (s.deep ? 1.14 : 1) + (1 - s.life) * 0.85, s.y + 0.02 + (1 - s.life) * 0.3, s.x * 9, s.r * (0.5 + s.life * 0.5), night ? 0x59647c : 0xf2f2f0);
     for (const l of lists) l.end();
   }
 
