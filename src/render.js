@@ -1,6 +1,7 @@
 // render.js — desenha a cidade. Tudo em unidades de célula, com a câmera aplicada
 // como transformação; textos flutuantes e avisos são desenhados em pixels de tela
 // para ficarem nítidos em qualquer zoom.
+import { loose } from './arrivals.js';
 import { drawWhere, nearestYard } from './where.js';
 import { highland, isSC } from './sc.js';
 import { roadHalf, ringOf, stopSpot, clearOfRoads } from './roads.js';
@@ -726,6 +727,7 @@ function drawOverlay(c) {
     c.fillText(ft.text, s.x, s.y);
   }
   c.globalAlpha = 1;
+  drawPointers(c);
   drawHand(c);
 }
 
@@ -744,6 +746,27 @@ function drawHand(c) {
   c.fillStyle = 'rgba(37,99,235,.4)'; c.beginPath(); c.arc(x, y, 15, 0, Math.PI * 2); c.fill();
   c.font = '34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = '#000'; c.fillText('👆', x + 2, y - 3);
   c.restore();
+}
+
+/** Prédio esperando rua fora da tela: uma seta na borda mostra para que lado ele está. @param {Ctx} c */
+function drawPointers(c) {
+  if (game.mode !== 'scenarios' || !game.running) return;
+  const m = 30, top = view.top + m + 34, bottom = view.h - view.bottom - m, cx = view.w / 2, cy = (top + bottom) / 2;
+  for (const b of loose()) {
+    const p = worldToScreen(b.x + 0.5, b.y + 0.5);
+    if (p.x > 6 && p.x < view.w - 6 && p.y > view.top && p.y < view.h - view.bottom) continue;
+    const dx = p.x - cx, dy = p.y - cy, k = Math.min((view.w / 2 - m) / Math.max(1, Math.abs(dx)), (bottom - top) / 2 / Math.max(1, Math.abs(dy))), x = cx + dx * k, y = cy + dy * k;
+    c.save();
+    c.translate(x, y);
+    c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 8;
+    c.fillStyle = '#2563eb'; c.beginPath(); c.arc(0, 0, 19, 0, Math.PI * 2); c.fill();
+    c.shadowBlur = 0; c.rotate(Math.atan2(dy, dx));
+    c.beginPath(); c.moveTo(29, 0); c.lineTo(17, -9); c.lineTo(17, 9); c.closePath(); c.fill();
+    c.rotate(-Math.atan2(dy, dx));
+    c.font = '18px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000';
+    c.fillText('tier' in b ? '🏠' : 'maxQueue' in b ? '🏪' : '🏭', 0, 1);
+    c.restore();
+  }
 }
 
 // gotas de chuva em pixels de tela

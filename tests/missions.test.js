@@ -5,7 +5,7 @@ import { startGame } from '../src/setup.js';
 import { step } from '../src/sim.js';
 import { buildEdge, edgeBetween, eraseAt, upgradeAvenue } from '../src/roads.js';
 import { busClick } from '../src/transit.js';
-import { connect } from './helpers.js';
+import { connect, linkNext } from './helpers.js';
 
 /** Constrói em linha reta, cobrando estoque. @param {[number, number][]} pts */
 function road(pts) {
@@ -53,7 +53,7 @@ function play(id, fix) {
   on('victory', () => { result = 'venceu'; });
   on('gameover', () => { if (result === 'tempo') result = 'perdeu'; });
   let t = 0;
-  for (; t < 650 && !game.over; t += 0.05) step(0.05);
+  for (; t < 650 && !game.over; t += 0.05) { if (fix && Math.round(t * 20) % 80 === 0) linkNext(); step(0.05); }
   return { result, t: Math.round(t), inv: game.inventory };
 }
 

@@ -15,6 +15,7 @@ import {
   updateInspector, inspected, follow, updateStats, buildMenu, menu, modal, summary, showWeek, insets, bindTech, openTech, bindMoney, openMoney,
   renderSlots, menuTab, download, showBrief, refreshMenu,
   mmss,
+  hurry,
 } from './ui.js';
 import { SCENARIO_BY_ID } from './config.js';
 import { endgameTarget } from './endgame.js';
@@ -100,6 +101,11 @@ on('levelup', (h) => {
 });
 on('spawned', (b) => {
   if (game.running && game.time > 1 && 'entrance' in b) toast(b.type ? `Novo ${b.type === 'mall' ? 'Shopping' : 'Supermercado'}: ligue a entrada à rede!` : 'Nova fábrica: ligue a entrada à rede!');
+});
+on('arrival', ({ text, give }) => {
+  const gift = Object.entries(give).map(([k, n]) => `+${n} ${STOCK_LABEL[/** @type {keyof typeof STOCK_LABEL} */ (k)].toLowerCase()}`).join(', ');
+  toast(`${text} ${gift}`);
+  updateHud();
 });
 let graphDirty = false;
 on('graph', () => { graphDirty = true; updateInventory(); });
@@ -260,6 +266,7 @@ function afterStart() {
   resize();
   resetCamera(cityCenter(), true);
   if (game.mode === 'scenarios' && game.time === 0) frameAll([...game.homes, ...works()]);
+  hurry.told = false;
 }
 
 function newCity() {

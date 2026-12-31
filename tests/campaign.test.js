@@ -6,7 +6,7 @@ import { step, goalStatus } from '../src/sim.js';
 import { repairIncident } from '../src/events.js';
 import { onNetwork } from '../src/pathfind.js';
 import { isConnected, accessCell } from '../src/zones.js';
-import { connect } from './helpers.js';
+import { connect, linkNext } from './helpers.js';
 import { research, techStatus } from '../src/tech.js';
 
 // ordem de pesquisa de um jogador que cuida do abastecimento
@@ -55,6 +55,7 @@ function playPhase(id, seed = 8) {
   }
   let t = 0;
   for (; t < 1600 && !game.over; t += 0.05) {
+    if (sc.startLike !== 'career' && Math.round(t * 20) % 80 === 0) linkNext();
     step(0.05);
     if (process.env.DBG2 && t > 200 && Math.round(t * 20) % 300 === 0) console.log(id, Math.round(t), 'lojas', game.shops.map((x) => `${x.id} g${x.goods}/${x.maxGoods} q${x.queue}/${x.maxQueue} a${x.alert.toFixed(2)} lig${isConnected(x) ? 1 : 0}`).join(' | '), '| fáb', game.factories.map((f) => `${f.id} g${f.goods} w${f.workers} ${f.truck.state} lig${isConnected(f) ? 1 : 0}`).join(' | '), '| evento', game.event?.id);
     if (process.env.DBG && sc.startLike === 'career' && Math.round(t * 20) % 3000 === 0) console.log(id, Math.round(t), goalStatus().text, '| prédios', game.homes.length, game.factories.length, game.shops.length, 'estoque estrada', game.inventory.road, 'ligados', [...game.homes, ...game.factories, ...game.shops].filter((b) => isConnected(b)).length);

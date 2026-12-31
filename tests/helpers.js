@@ -1,5 +1,7 @@
 // helpers.js — partida vazia e determinística para os testes.
-import { newGame, setGame, setRandom, mulberry32 } from '../src/state.js';
+import { loose } from '../src/arrivals.js';
+import { accessCell } from '../src/zones.js';
+import { game, newGame, setGame, setRandom, mulberry32 } from '../src/state.js';
 import { generateTerrain, isWater } from '../src/grid.js';
 import { buildEdge, canBuildEdge, hasRoadAt } from '../src/roads.js';
 
@@ -53,3 +55,10 @@ export function connect(a, b) {
   for (let i = 1; i < p.length; i++) buildEdge(p[i - 1].x, p[i - 1].y, p[i].x, p[i].y);
 }
 
+
+/** O jogador atento: liga à rede um prédio que ainda está solto. @returns {boolean} ligou alguém? */
+export function linkNext() {
+  const b = loose()[0], hub = (game.shops[0] || game.factories[0])?.entrance;
+  if (b && hub) connect(accessCell(b), hub);
+  return Boolean(b);
+}

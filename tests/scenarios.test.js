@@ -5,7 +5,7 @@ import { SCENARIOS } from '../src/config.js';
 import { startGame } from '../src/setup.js';
 import { step } from '../src/sim.js';
 import { edgeBetween, upgradeAvenue } from '../src/roads.js';
-import { connect, route } from './helpers.js';
+import { connect, route, linkNext } from './helpers.js';
 import { busClick } from '../src/transit.js';
 import { starsFor, timeFor3, recordWin, bestStars, starText } from '../src/stars.js';
 
@@ -39,7 +39,7 @@ describe('cenários', () => {
       let won = false;
       on('victory', () => { won = true; });
       let t = 0;
-      for (; t < 1200 && !won; t += 0.05) step(0.05);
+      for (; t < 1200 && !won; t += 0.05) { if (Math.round(t * 20) % 80 === 0) linkNext(); step(0.05); }
       expect(won).toBe(true);
       console.log(`${sc.id}: venceu em ${Math.round(t)}s (${starsFor(sc.id, t)}★, par ${sc.par}s)`);
     });

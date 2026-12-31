@@ -11,6 +11,7 @@ import { shoppersNow } from './clock.js';
 import { closeWeek, used, DEMAND } from './economy.js';
 import { updateOrders } from './orders.js';
 import { stagesOf, stageGoal, giveReward } from './stages.js';
+import { updateArrivals, arrivalsOf, linkedCount, cityDone } from './arrivals.js';
 import { checkMilestones } from './milestones.js';
 import { checkEndgame } from './endgame.js';
 import { updateEvents, onStrike, shopperFactor, calmShoppers } from './events.js';
@@ -120,6 +121,7 @@ function updateCity(dt) {
   }
 
   if (game.mode === 'scenarios') {
+    updateArrivals(dt);
     checkGoal(dt);
     if (!game.running) return;
     // fases que crescem como a carreira (campanha)
@@ -184,6 +186,7 @@ export function goalChips() {
   const add = (/** @type {string} */ icon, /** @type {number} */ now, /** @type {number | undefined} */ need) => { if (need) out.push({ icon, text: `${Math.min(now, need)}/${need}`, ok: now >= need }); };
   add('🛍️', game.sales, g.sales); add('🚛', game.goods, g.goods); add('🏠', population(), g.pop); add('🗺️', game.planned, g.planned);
   add('🌾', game.rawMoved, g.raw); add('🚚', game.depotGoods, g.fleet); add('📦', game.ordersDone, g.orders);
+  if (arrivalsOf().length) { const l = linkedCount(); out.push({ icon: '🔗', text: `${l.now}/${l.total}`, ok: cityDone() }); }
   if (g.minBusShare) out.push({ icon: '🚌', text: `${busShare()}/${g.minBusShare}%`, ok: busShare() >= g.minBusShare });
   if (g.maxCongestion < 100) out.push({ icon: '🚦', text: `${game.congestion}% < ${g.maxCongestion}%`, ok: game.congestion < g.maxCongestion });
   if (g.survive) out.push({ icon: '🛡️', text: `${clock(Math.min(game.time, g.survive))}/${clock(g.survive)}`, ok: game.time >= g.survive });
@@ -205,11 +208,12 @@ export function goalStatus() {
   if (g.raw) parts.push(`Matéria-prima ${game.rawMoved}/${g.raw}`);
   if (g.fleet) parts.push(`Cargas da frota ${game.depotGoods}/${g.fleet}`);
   if (g.orders) parts.push(`Pedidos ${game.ordersDone}/${g.orders}`);
+  if (arrivalsOf().length) { const l = linkedCount(); parts.push(`Prédios ligados ${l.now}/${l.total}`); }
   if (g.minBusShare) parts.push(`Ônibus ${bus}%/${g.minBusShare}%`);
   if (g.maxCongestion < 100) parts.push(`Trânsito ${game.congestion}% (máx ${g.maxCongestion}%)`);
   if (g.survive) parts.push(`Aguente até ${clock(g.survive)} (${clock(game.time)})`);
   if (g.timeLimit) parts.push(`Prazo ${clock(Math.max(0, g.timeLimit - game.time))}`);
-  const met = game.goods >= g.goods && game.sales >= g.sales && pop >= g.pop && game.congestion < g.maxCongestion
+  const met = cityDone() && game.goods >= g.goods && game.sales >= g.sales && pop >= g.pop && game.congestion < g.maxCongestion
     && game.planned >= (g.planned || 0) && game.rawMoved >= (g.raw || 0) && game.depotGoods >= (g.fleet || 0) && game.ordersDone >= (g.orders || 0)
     && bus >= g.minBusShare && game.time >= (g.survive || 0);
   if (g.hold) parts.push(`Segure ${Math.floor(game.goalHeld)}/${g.hold}s`);

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { blankGame, run } from './helpers.js';
+import { blankGame, run, linkNext } from './helpers.js';
 import { game, on, setRandom, mulberry32 } from '../src/state.js';
 import { layPath } from '../src/roads.js';
 import { addFactory, addHome, addShop, grantXp, population } from '../src/zones.js';
@@ -62,13 +62,13 @@ describe('partida', () => {
     expect(game.homes.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('cenário 1 pode ser vencido ligando a fábrica ao shopping', () => {
+  it('cenário 1 pode ser vencido ligando a fábrica ao shopping e quem chega depois', () => {
     setRandom(mulberry32(5));
     startGame({ mode: 'scenarios', scenarioId: 'supply_chain' });
     layPath([[24, 11], [7, 11]]);
     let won = false;
     on('victory', () => { won = true; });
-    run(step, 600);
+    for (let t = 0; t < 600 && !won; t += 4) { linkNext(); run(step, 4); }
     expect(won).toBe(true);
   });
 

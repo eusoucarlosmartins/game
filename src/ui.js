@@ -1,5 +1,6 @@
 // ui.js — tudo o que é HTML: barra de ferramentas, placar, inspetor, painel de
 // estatísticas, menus e avisos.
+import { arrivalsOf, cityDone } from './arrivals.js';
 import { TOOLS, TOOL_BY_ID, MODES, MAPS, MAP_SIZES, SIZE_BY_ID, SCENARIOS, RESIDENTIAL_TIERS, ZONE_PALETTE, STOCK_LABEL, WEEK_DURATION } from './config.js';
 import { game, infinite } from './state.js';
 import { hasStock } from './roads.js';
@@ -219,6 +220,15 @@ export function updateHud() {
     const chips = goalChips().map((q) => `<span class="goal-chip${q.ok ? ' ok' : ''}">${q.ok ? '✅' : q.icon} ${q.text}</span>`).join('');
     if ($('scenarioProgress').innerHTML !== chips) $('scenarioProgress').innerHTML = chips;
   }
+  updateHurry();
+}
+
+/** Tudo ligado e ninguém mais para chegar: só falta o contador. Aí o 3x aparece também no celular. */
+export const hurry = { told: false };
+function updateHurry() {
+  const only = game.mode === 'scenarios' && game.running && arrivalsOf().length > 0 && cityDone();
+  document.body.classList.toggle('hurry', only);
+  if (only && !hurry.told) { hurry.told = true; toast('✅ Cidade completa! Toque em 3x para terminar mais rápido.'); }
 }
 
 export function updateSpeed() {

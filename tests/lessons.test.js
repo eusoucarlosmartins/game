@@ -3,6 +3,7 @@ import { game } from '../src/state.js';
 import { startGame } from '../src/setup.js';
 import { step } from '../src/sim.js';
 import { buildEdge } from '../src/roads.js';
+import { linkNext } from './helpers.js';
 import { phaseTools } from '../src/campaign.js';
 import { tutorial, startTutorial, advanceTutorial, tutorialDrag } from '../src/tutorial.js';
 
@@ -15,7 +16,7 @@ function follow(id) {
     for (let i = 1; i < way.length; i++) { let { x, y } = way[i - 1]; while (x !== way[i].x || y !== way[i].y) { const nx = x + Math.sign(way[i].x - x), ny = y + Math.sign(way[i].y - y); buildEdge(x, y, nx, ny); x = nx; y = ny; } }
     advanceTutorial();
   }
-  for (let t = 0; t < 400 && !game.over; t += 0.05) step(0.05);
+  for (let t = 0; t < 400 && !game.over; t += 0.05) { if (Math.round(t * 20) % 80 === 0) linkNext(); step(0.05); }
   advanceTutorial();
   return drags;
 }

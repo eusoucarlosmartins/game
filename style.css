@@ -1360,3 +1360,8 @@ body.compact.ordering .tool-hint-pill { bottom: calc(100% + 48px); }
 .full-steps .hidden { display: none; }
 .share-ico { display: inline-block; border: 1.5px solid currentColor; border-radius: 5px; padding: 0 4px; font-size: 0.72rem; }
 #fullModal { z-index: 200; }
+
+/* ===== cidade completa: só falta o contador ===== */
+@media (max-width: 480px) { body.compact.hurry .speed-btn[data-speed="2"] { display: none; } body.compact.hurry .speed-btn[data-speed="3"] { display: block; } }
+body.hurry .speed-btn[data-speed="3"]:not(.active) { background: #f59e0b; color: #fff; animation: hurry 1.1s ease-in-out infinite alternate; }
+@keyframes hurry { to { box-shadow: 0 0 0 5px rgba(245, 158, 11, .35); } }
