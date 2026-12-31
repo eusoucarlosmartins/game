@@ -10,6 +10,7 @@ import { tutorialTargets } from './tutorial.js';
 import { ui } from './render.js';
 import { BASE } from './tech.js';
 import { fitsYard } from './zones.js';
+import { drawWhere, nearestYard } from './where.js';
 import { ZONE_KINDS } from './zoning.js';
 
 /** @param {CanvasRenderingContext2D} c @param {[number, number][]} pts @param {boolean} [close] */
@@ -104,6 +105,7 @@ export function drawAbove(c, particles) {
   const z = cam.z;
   drawCityNames(c);
   drawZones(c);
+  drawWhere(c, ui.tool, ui.hover, worldToScreen, z);
   c.lineCap = 'round'; c.lineJoin = 'round';
   // linhas de ônibus
   for (const line of game.busLines) {
@@ -132,7 +134,7 @@ export function drawAbove(c, particles) {
   }
   drawBends(c);
   // célula sob o dedo ou o mouse
-  const hv = ui.hover;
+  const hv = ui.tool === 'depot' && ui.hover ? nearestYard(ui.hover.x, ui.hover.y) || ui.hover : ui.hover;
   if (hv && game.running && ui.tool !== 'pan' && !ui.bend) {
     const erase = ui.tool === 'erase' || (ui.tool === 'depot' && !fitsYard(hv.x, hv.y)), a = 0.06, e = 0.94;
     path(c, ui.tool === 'depot' ? lotAt(hv) : [[hv.x + a, hv.y + a], [hv.x + e, hv.y + a], [hv.x + e, hv.y + e], [hv.x + a, hv.y + e]], true);

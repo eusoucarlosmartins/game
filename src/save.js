@@ -3,7 +3,7 @@
 import { game, newGame, setGame } from './state.js';
 import { setTerrain } from './grid.js';
 import { insertEdge, nodeAt, roadsAroundBuildings } from './roads.js';
-import { addFactory, addHome, addShop, addFarm, addDepot } from './zones.js';
+import { addFactory, addHome, addShop, addFarm, addDepot, farmTrucks } from './zones.js';
 import { createBus } from './vehicles.js';
 import { findPath } from './pathfind.js';
 import { applySize } from './setup.js';
@@ -37,8 +37,8 @@ export function serialize() {
     stops: g.busStops.map((s) => [s.id, s.x, s.y]),
     lines: g.busLines.map((l) => [l.id, l.color, l.stopA.id, l.stopB.id]),
     homes: g.homes.map((h) => [h.id, h.x, h.y, h.tier, h.xp]),
-    factories: g.factories.map((f) => [f.id, f.x, f.y, f.workers, f.goods + (f.truck ? f.truck.cargo : 0) + g.trucks.reduce((n, t) => n + (t.role === 'depot' && t.cargo && (t.src || g.factories[0]) === f ? t.cargo : 0), 0), f.progress, f.raw, f.lvl]),
-    farms: g.farms.map((f) => [f.id, f.x, f.y, f.goods + f.truck.cargo, f.progress, f.lvl]),
+    factories: g.factories.map((f) => [f.id, f.x, f.y, f.workers, f.goods + (f.truck ? f.truck.cargo : 0) + g.trucks.reduce((n, t) => n + (t.role === 'depot' && !t.hay && t.cargo && (t.src || g.factories[0]) === f ? t.cargo : 0), 0), f.progress, f.raw, f.lvl]),
+    farms: g.farms.map((f) => [f.id, f.x, f.y, f.goods + g.trucks.reduce((n, t) => n + (t.hay && (t.role === 'farm' ? t.factory : t.src || g.farms[0]) === f ? t.cargo : 0), 0), f.progress, f.lvl]),
     depots: g.depots.map((d) => [d.id, d.x, d.y, d.lvl]),
     zones: [...g.zones].map(([k, z]) => `${k},${z}`).join(' '),
     chain: g.chain, planned: g.planned, rawMoved: g.rawMoved, depotGoods: g.depotGoods, orders: g.orders, order: g.order, orderTimer: g.orderTimer, ordersDone: g.ordersDone, stage: g.stage,
@@ -109,6 +109,7 @@ export function deserialize(d) {
     stopB.lineIds.push(id);
     g.buses.push(createBus(line, findPath(stopA, stopB) || [stopA]));
   }
+  farmTrucks();
   applyTech(); // capacidades conforme a pesquisa e o tamanho de cada prédio
   restoreIncident();
   g.nextId = d.nextId; // depois de recriar os prédios, que consumiram ids

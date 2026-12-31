@@ -1,6 +1,7 @@
 // render.js — desenha a cidade. Tudo em unidades de célula, com a câmera aplicada
 // como transformação; textos flutuantes e avisos são desenhados em pixels de tela
 // para ficarem nítidos em qualquer zoom.
+import { drawWhere, nearestYard } from './where.js';
 import { highland, isSC } from './sc.js';
 import { roadHalf, ringOf, stopSpot, clearOfRoads } from './roads.js';
 import { RIG } from './lots.js';
@@ -626,7 +627,8 @@ function drawVehicles(c) {
 
 /** @param {Ctx} c */
 function drawCursor(c) {
-  const hv = ui.hover;
+  drawWhere(c, ui.tool, ui.hover, (x, y) => ({ x, y }), 1);
+  const hv = ui.tool === 'depot' && ui.hover ? nearestYard(ui.hover.x, ui.hover.y) || ui.hover : ui.hover;
   if (!hv || !game.running || ui.tool === 'pan') return;
   const erase = ui.tool === 'erase';
   c.strokeStyle = erase ? '#ef4444' : '#2563eb';

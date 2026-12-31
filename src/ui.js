@@ -1,13 +1,13 @@
 // ui.js — tudo o que é HTML: barra de ferramentas, placar, inspetor, painel de
 // estatísticas, menus e avisos.
-import { TOOLS, TOOL_BY_ID, MODES, MAPS, MAP_SIZES, SIZE_BY_ID, SCENARIOS, RESIDENTIAL_TIERS, ZONE_PALETTE, STOCK_LABEL, WEEK_DURATION, TRUCK_LOAD } from './config.js';
+import { TOOLS, TOOL_BY_ID, MODES, MAPS, MAP_SIZES, SIZE_BY_ID, SCENARIOS, RESIDENTIAL_TIERS, ZONE_PALETTE, STOCK_LABEL, WEEK_DURATION } from './config.js';
 import { game, infinite } from './state.js';
 import { hasStock } from './roads.js';
 import { newSeed } from './grid.js';
 import { busShare, tripsPerMinute, expansionProgress, goalStatus } from './sim.js';
 import { cancelPendingStop } from './transit.js';
 import { ui } from './render.js';
-import { TECH_BY_ID, BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp, techMod, BASE } from './tech.js';
+import { TECH_BY_ID, BRANCHES, TECHS, techStatus, techCost, research, RP_SHOP, shopCost, buyWithRp, BASE } from './tech.js';
 import { MILESTONES, progress as milestoneProgress } from './milestones.js';
 import { EVENT_BY_ID } from './events.js';
 import { bestStars, starText, timeFor3 } from './stars.js';
@@ -23,9 +23,9 @@ import { endgameTarget, cityScore, hallOfFame } from './endgame.js';
 import { nextXp, population } from './zones.js';
 import { ZONE_KINDS } from './zoning.js';
 import { orderLeft } from './orders.js';
-import { MARKET, price, buy, upkeep, EARN, upgradeCost, upgradeBuilding, GAIN, MAX_LVL } from './economy.js';
+import { MARKET, price, buy, upkeep, EARN, upgradeCost, upgradeBuilding, GAIN, gainOf, MAX_LVL } from './economy.js';
 import { hour, rush } from './clock.js';
-import { FARM_LOAD } from './vehicles.js';
+import { truckCap } from './vehicles.js';
 
 /** @param {string} id */
 export const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -172,7 +172,7 @@ function updateUpgrade() {
   btn.classList.toggle('hidden', !can);
   if (!can || !inspected) return;
   const r = inspected.ref, top = r.lvl >= MAX_LVL, cost = upgradeCost(/** @type {any} */ (kind), r);
-  const text = top ? '⭐⭐ Tamanho máximo' : `⬆️ Ampliar por $ ${cost} · ${GAIN[/** @type {keyof typeof GAIN} */ (kind)]}`;
+  const text = top ? '⭐⭐ Tamanho máximo' : `⬆️ Ampliar por $ ${cost} · ${gainOf(/** @type {any} */ (kind), r)}`;
   if (btn.textContent !== text) btn.textContent = text;
   btn.classList.toggle('off', top || game.money < cost);
 }
@@ -288,7 +288,7 @@ export function updateInspector() {
       + (game.chain ? row('Matéria-prima', `${Math.ceil(r.raw)} / ${BASE.rawCap}${r.raw <= 0 && game.chain > 1 ? ' <b class="bad">parada!</b>' : ''}`) : '')
       + row('Caminhão', r.truck ? r.truck.status : '—');
   } else if (inspected.kind === 'farm') {
-    html = row('Colheita pronta', `${r.goods} / ${r.maxGoods}`) + row('Caminhão', r.truck.status);
+    html = row('Colheita pronta', `${r.goods} / ${r.maxGoods}`) + row(r.truck2 ? 'Caminhão 1' : 'Caminhão', r.truck.status) + (r.truck2 ? row('Caminhão 2', r.truck2.status) : '');
   } else if (inspected.kind === 'depot') {
     html = r.trucks.map((/** @type {any} */ t, /** @type {number} */ i) => row(`Caminhão ${i + 1}`, t.status)).join('') + row('Cargas levadas pela frota', String(game.depotGoods));
   } else if (inspected.kind === 'shop') {
@@ -296,7 +296,7 @@ export function updateInspector() {
       + (orderLeft(r) && game.order ? row('Pedido', `${game.order.got} / ${game.order.need} em ${Math.ceil(game.order.left)} s`) : '')
       + (r.alert > 0 ? row('Situação', `<b class="bad">${r.goods === 0 ? 'sem mercadoria!' : 'fila crescendo!'}</b>`) : '');
   } else if (inspected.kind === 'truck') {
-    html = row('Carga', `${r.cargo} / ${r.role === 'farm' ? FARM_LOAD : TRUCK_LOAD + techMod('truckLoad')}`) + row('Situação', r.status);
+    html = row('Carga', `${r.cargo} / ${truckCap(r)}${r.hay && r.cargo ? ' 🌾' : ''}`) + row('Situação', r.status);
   } else if (inspected.kind === 'car') {
     html = row('Motivo', r.purpose === 'WORK' ? 'Trabalho (fábrica)' : 'Compras (comércio)') + row('Situação', r.status)
       + (r.state === 'WORKING' ? row('Fim do turno em', `${Math.ceil(r.wait)} s`) : '');

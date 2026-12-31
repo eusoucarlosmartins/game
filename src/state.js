@@ -12,7 +12,7 @@ import { START_INVENTORY } from './config.js';
  * @typedef {{ id: string, color: string, stopA: BusStop, stopB: BusStop }} BusLine
  * @typedef {{ id: string, x: number, y: number, tier: number, xp: number, anim: number, cars: any[], bornAt: number }} Home
  * @typedef {{ id: string, x: number, y: number, entrance: Cell, workers: number, crew: number[], goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number, raw: number, lvl: number }} Factory
- * @typedef {{ id: string, x: number, y: number, entrance: Cell, goods: number, maxGoods: number, progress: number, anim: number, truck: any, bornAt: number, lvl: number }} Farm
+ * @typedef {{ id: string, x: number, y: number, entrance: Cell, goods: number, maxGoods: number, progress: number, anim: number, truck: any, truck2?: any, bornAt: number, lvl: number }} Farm
  * @typedef {{ id: string, x: number, y: number, entrance: Cell, anim: number, trucks: any[], bornAt: number, lvl: number }} Depot
  * @typedef {{ id: string, type: 'supermarket' | 'mall', x: number, y: number, entrance: Cell, goods: number, maxGoods: number, queue: number, maxQueue: number, shopperTimer: number, alert: number, anim: number, bornAt: number, lvl: number }} Shop
  */

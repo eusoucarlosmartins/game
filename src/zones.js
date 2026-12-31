@@ -32,6 +32,10 @@ export function addFarm(x, y, anim = 1) {
   game.farms.push(f);
   return f;
 }
+/** Fazenda ampliada tem um segundo caminhão. */
+export function farmTrucks() {
+  for (const f of game.farms) if (f.lvl > 0 && !f.truck2) { f.truck2 = createTruck(f, 'farm', 1); game.trucks.push(f.truck2); }
+}
 
 /** Transportadora: dois caminhões que servem qualquer fábrica. @param {number} x @param {number} y */
 export function addDepot(x, y, anim = 1) {
@@ -48,10 +52,18 @@ export function fitsYard(x, y) {
   for (const cx of [x - 1, x, x + 1]) if (game.adj.get(cellKey(cx, y))?.size || underExpress(cx + 0.5, y + 0.5, 0.95)) return false;
   return !works().some((b) => Math.abs(b.x - x) < 4 && Math.abs(b.y - y) < 2) && !works().some((b) => b.x === x && b.y === y + 2);
 }
+/** Por que não cabe aqui? @param {number} x @param {number} y */
+export function yardProblem(x, y) {
+  const lot = [[x - 1, y], [x, y], [x + 1, y], [x, y + 1]];
+  if (lot.some(([a, b]) => !isInside(a, b))) return 'Muito perto da borda do mapa.';
+  if (lot.some(([a, b]) => isWater(a, b))) return 'Tem água no terreno.';
+  if ([x - 1, x, x + 1].some((a) => game.adj.get(cellKey(a, y))?.size || underExpress(a + 0.5, y + 0.5, 0.95))) return 'Tem rua passando no terreno.';
+  return 'Muito perto de outro prédio.';
+}
 /** O jogador abre uma transportadora com o centro nesta célula. @param {number} x @param {number} y */
 export function buildDepot(x, y) {
   if (!hasStock('depot')) { emit('toast', 'Sem transportadora no estoque: ganhe na verba da semana ou compre com pesquisa.'); return false; }
-  if (!fitsYard(x, y)) { emit('toast', 'Aqui não cabe: são 3 quadrados de largura, sem rua, água nem prédio por perto.'); emit('sound', 'alert'); return false; }
+  if (!fitsYard(x, y)) { emit('toast', `${yardProblem(x, y)} Toque numa área verde.`); emit('sound', 'alert'); return false; }
   useStock('depot');
   const d = addDepot(x, y, 0);
   rec({ t: 'dpadd', d });

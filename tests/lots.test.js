@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { game } from '../src/state.js';
-import { addFactory, addHome, addShop } from '../src/zones.js';
+import { addFactory, addHome, addShop, addFarm, addDepot } from '../src/zones.js';
 import { buildEdge } from '../src/roads.js';
 import { updateVehicles } from '../src/vehicles.js';
 import { step } from '../src/sim.js';
@@ -48,7 +48,7 @@ describe('turnos e pátios', () => {
   });
   it('as manobras ficam dentro do terreno do prédio', () => {
     const b = { x: 10, y: 7 };
-    for (const m of [...SPOTS.map((_, i) => parkIn(b, i)), ...DOCKS.map((_, i) => dockIn(b, i))].flat()) { expect(Math.abs(m.x - 10.5)).toBeLessThan(1.5); expect(m.y).toBeLessThan(8.2); expect(m.y).toBeGreaterThan(7); }
+    for (const m of [...SPOTS.map((_, i) => parkIn(b, i)), ...DOCKS.map((_, i) => dockIn(b, i))].flat()) { expect(Math.abs(m.x - 10.5)).toBeLessThan(1.5); expect(m.y).toBeLessThan(8.5); expect(m.y).toBeGreaterThan(7); }
   });
   it('salvar no meio do turno não perde os trabalhadores nem a carga', () => {
     const { f } = town(); for (let t = 0; t < 12; t += 0.05) { step(0.05); game.running = true; }
@@ -56,16 +56,52 @@ describe('turnos e pátios', () => {
     expect(game.factories[0].workers).toBe(workers); expect(game.factories[0].crew.length).toBe(workers); expect(game.factories[0].goods).toBe(stock);
     for (let t = 0; t < SHIFT; t += 0.05) updateVehicles(0.05); expect(game.factories[0].crew.length).toBe(0);
   });
-  it('a carreta entra de ré, para reta na doca e não estica nem invade a rua', () => {
+  it('a carreta entra e sai de frente, para reta na faixa e não estica', () => {
     const { f, s } = town(); game.tech.push('bitrem'); f.goods = 8; s.goods = 0; let docked = 0, bent = 0;
     for (let t = 0; t < 60; t += 0.05) {
       updateVehicles(0.05); const tr = f.truck; if (!tr.rig) continue;
       const hx = tr.x - Math.cos(tr.angle) * RIG.pin, hy = tr.y - Math.sin(tr.angle) * RIG.pin;
       expect(Math.hypot(hx - tr.wheel.x, hy - tr.wheel.y)).toBeCloseTo(RIG.axle, 3); // o baú nunca se solta nem estica
       bent = Math.max(bent, Math.abs(Math.sin(tr.angle - tr.tow)));
-      if (tr.state === 'UNLOADING' || tr.state === 'IDLE') { expect(Math.sin(tr.tow)).toBeCloseTo(1, 4); expect(Math.sin(tr.angle)).toBeCloseTo(1, 4); if (tr.lot === s) docked++; }
-      if (tr.moves[0]?.dock) expect(tr.y + Math.sin(tr.angle) * 0.15 - tr.lot.y).toBeLessThan(1.08);
+      if (tr.state === 'UNLOADING' || tr.state === 'IDLE') { expect(Math.cos(tr.tow)).toBeCloseTo(1, 4); expect(Math.cos(tr.angle)).toBeCloseTo(1, 4); if (tr.lot === s) docked++; }
     }
     expect(docked).toBeGreaterThan(10); expect(bent).toBeGreaterThan(0.2);
+  });
+});
+
+describe('drive-thru', () => {
+  /** Retângulo de um veículo. */
+  const boxes = (/** @type {any} */ t) => (t.rig ? [[t.x, t.y, t.angle, 0.15, 0.11], [t.x - Math.cos(t.angle) * RIG.pin - Math.cos(t.tow) * 0.35, t.y - Math.sin(t.angle) * RIG.pin - Math.sin(t.tow) * 0.35, t.tow, 0.41, 0.115]] : [[t.x, t.y, t.angle, 0.31, 0.112]]);
+  const depth = (/** @type {number[]} */ a, /** @type {number[]} */ b) => {
+    let least = Infinity;
+    for (const ang of [a[2], a[2] + Math.PI / 2, b[2], b[2] + Math.PI / 2]) {
+      const ux = Math.cos(ang), uy = Math.sin(ang), r = (/** @type {number[]} */ q) => Math.abs(Math.cos(q[2] - ang)) * q[3] + Math.abs(Math.sin(q[2] - ang)) * q[4];
+      least = Math.min(least, r(a) + r(b) - Math.abs((b[0] - a[0]) * ux + (b[1] - a[1]) * uy));
+    }
+    return least;
+  };
+  /** Cidade com movimento de verdade; `side` = ruas que existem. */
+  const busy = (/** @type {string} */ side) => {
+    const g = blankGame(); g.mode = 'creative'; Object.keys(g.inventory).forEach((k) => { g.inventory[/** @type {'road'} */ (k)] = Infinity; }); g.chain = 2;
+    addFarm(4, 7); addFactory(10, 7); addShop('mall', 16, 7); addDepot(22, 7); addFactory(28, 7); addHome(7, 13); buildEdge(7, 13, 7, 12);
+    if (side === 'sul') { for (let x = 3; x < 31; x++) buildEdge(x, 8, x + 1, 8); for (let y = 8; y < 12; y++) buildEdge(7, y, 7, y + 1); return; }
+    for (let x = 4; x < 31; x++) buildEdge(x, 10, x + 1, 10);
+    for (const b of [4, 10, 16, 22, 28]) { buildEdge(b, 8, b, 9); buildEdge(b, 9, b, 10); if (side === 'leste') for (let y = 7; y < 10; y++) buildEdge(b + 2, y, b + 2, y + 1); }
+    buildEdge(7, 10, 7, 11); buildEdge(7, 11, 7, 12);
+  };
+  for (const side of ['sul', 'leste', 'volta']) for (const tech of [[], ['bitrem']]) it(`saída "${side}"${tech.length ? ' com carreta' : ''}: ninguém encosta em ninguém, nem no prédio, nem anda de ré`, () => {
+    busy(side); game.tech.push(...tech); const ways = new Set(); let hit = -1, wall = -1, back = 0, pairs = 0, done = 0; const last = new Map();
+    for (let t = 0; t < 300; t += 0.05) {
+      game.running = true; game.over = false; for (const s of game.shops) { s.alert = 0; if (s.goods > 6) s.goods = 2; } step(0.05);
+      for (const p of game.trucks) {
+        if (p.lot && p.moves.length) { if (p.state === 'LEAVING') ways.add(p.way); const o = last.get(p); if (o && o.lot === p.lot) { const go = (p.x - o.x) * Math.cos(p.angle) + (p.y - o.y) * Math.sin(p.angle), d = Math.hypot(p.x - o.x, p.y - o.y); if (d > 0.02 && go < d * 0.55) back++; } }
+        last.set(p, { x: p.x, y: p.y, lot: p.lot });
+        if (!p.lot) continue;
+        const b = [p.lot.x + 0.5 - 0.72, p.lot.y + 0.5 - 0.33, 0, 0.76, 0.22]; for (const r of boxes(p)) wall = Math.max(wall, depth(r, b));
+        for (const q of game.trucks) if (q !== p && q.lot === p.lot && game.trucks.indexOf(p) < game.trucks.indexOf(q)) { pairs++; for (const r of boxes(p)) for (const w of boxes(q)) { const k = depth(r, w); if (k > hit) hit = k; } }
+      }
+    }
+    done = game.goods; process.stdout.write(`DT ${side} ${tech} batida ${hit.toFixed(3)} parede ${wall.toFixed(3)} ré ${back} pares ${pairs} cargas ${done} saídas ${[...ways]}\n`);
+    expect(hit).toBeLessThan(0.03); expect(wall).toBeLessThan(0.05); expect(back).toBe(0); expect(pairs).toBeGreaterThan(50); expect(done).toBeGreaterThan(20); expect(ways).toContain(side);
   });
 });

@@ -3,7 +3,7 @@
 // perder: ele compra material e amplia prédios.
 import { game, emit } from './state.js';
 import { applyTech } from './tech.js';
-import { population } from './zones.js';
+import { population, farmTrucks } from './zones.js';
 
 /** @typedef {'sales' | 'freight' | 'orders' | 'tax' | 'upkeep'} Entry */
 export const EARN = { sale: 10, crate: 3, order: 12, tax: 0.4 };
@@ -69,9 +69,11 @@ const COST = { factory: [350, 800], shop: [300, 700], farm: [300, 650], depot: [
 export const GAIN = {
   factory: 'produz 30% mais rápido e guarda +3 cargas',
   shop: '+3 na prateleira e +2 lugares na fila',
-  farm: 'colhe 35% mais rápido e guarda +2 caixas',
+  farm: '+1 caminhão, colhe 35% mais rápido e guarda +2 caixas',
   depot: 'cada caminhão leva +2 cargas',
 };
+/** O que a próxima ampliação dá. @param {Kind} kind @param {{ lvl: number }} b */
+export const gainOf = (kind, b) => (kind === 'farm' && b.lvl ? 'cada caminhão leva +2 caixas, colhe 35% mais rápido e guarda +2' : GAIN[kind]);
 /** @param {Kind} kind @param {{ lvl: number }} b */
 export const upgradeCost = (kind, b) => COST[kind]?.[b.lvl] ?? 0;
 /** @param {Kind} kind @param {{ lvl: number, x: number, y: number }} b */
@@ -81,6 +83,7 @@ export function upgradeBuilding(kind, b) {
   game.money -= cost;
   b.lvl++;
   applyTech();
+  farmTrucks();
   emit('fx', { x: b.x, y: b.y, color: '#facc15', n: 18 });
   emit('sound', 'levelup');
   return true;

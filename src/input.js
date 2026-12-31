@@ -16,6 +16,7 @@ import { emit } from './state.js';
 import { incidentEdge, repairIncident } from './events.js';
 import { segDist, rec } from './roads.js';
 import { buildDepot } from './zones.js';
+import { nearestYard } from './where.js';
 import { paintZone } from './zoning.js';
 
 /** @typedef {{ x: number, y: number }} Pt */
@@ -145,7 +146,12 @@ export function attachInput(canvas, h) {
     switch (ui.tool) {
       case 'erase': eraseAt(c.x, c.y); return;
       case 'zone': zone({ x: c.x - 1, y: c.y - 1 }, { x: c.x + 1, y: c.y + 1 }); return;
-      case 'depot': if (!h.inspect(w.x, w.y)) buildDepot(c.x, c.y); return;
+      case 'depot': {
+        // encaixa no lugar livre mais perto do toque; em cima de um prédio, abre a ficha dele
+        const at = blocksRoad(c.x, c.y) || homeAt(c.x, c.y) ? null : nearestYard(w.x - 0.5, w.y - 0.5);
+        if (at) buildDepot(at.x, at.y); else if (!h.inspect(w.x, w.y)) buildDepot(c.x, c.y);
+        return;
+      }
       case 'roundabout':
       case 'light':
         if (!placeJunction(c.x, c.y, ui.tool)) h.inspect(w.x, w.y);

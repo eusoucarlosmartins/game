@@ -61,7 +61,7 @@ export const TOOLS = [
   { id: 'light', name: 'Semáforo', key: '5', stock: 'light', hint: 'Toque num cruzamento para instalar semáforo (toque de novo alterna a fase)' },
   { id: 'bus', name: 'Ônibus', key: '6', stock: 'bus', hint: 'Toque no Ponto A (bairro) e depois no Ponto B (fábrica/comércio) — ambos sobre estrada' },
   { id: 'motorway', name: 'Expressa', key: '7', stock: 'motorway', hint: 'Toque no início e no fim. Depois, arraste as bolinhas para fazer curvas' },
-  { id: 'depot', name: 'Frota', key: 'f', stock: 'depot', hint: 'Toque num terreno livre para abrir uma transportadora: 2 caminhões que levam carga das fábricas para as lojas' },
+  { id: 'depot', name: 'Frota', key: 'f', stock: 'depot', hint: 'Toque numa área verde para abrir uma transportadora: 2 caminhões que levam mercadoria às lojas e matéria-prima às fábricas' },
   { id: 'zone', name: 'Zonear', key: 'g', hint: 'Escolha a área e arraste no mapa: os prédios novos nascem no lugar que você planejou' },
   { id: 'erase', name: 'Demolir', key: '8', hint: 'Toque ou arraste sobre vias e melhorias para demolir e recuperar o material' },
   { id: 'pan', name: 'Mover', key: '9', hint: 'Arraste para mover o mapa • pinça com dois dedos para zoom' },
