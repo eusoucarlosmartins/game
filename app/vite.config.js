@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), out = fileURLToPath(new URL('./www', import.meta.url));
-const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
+const version = JSON.parse(readFileSync(new URL('../versoes.json', import.meta.url), 'utf8')).engarrafou;
 
 export default defineConfig({
   root, base: './', publicDir: false,

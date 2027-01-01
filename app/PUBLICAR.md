@@ -18,7 +18,7 @@ O identificador `br.com.engarrafou` não pode mais mudar depois do primeiro envi
 ## Gerar uma versão nova
 Precisa de Node 24, Java 21 e Android SDK 37.
 
-1. Aumente `versionCode` e `versionName` em `android/app/build.gradle` e `version` em `package.json`.
+1. Aumente `engarrafou` em `versoes.json` (na pasta de cima) e some 1 em `versionCode`, em `android/app/build.gradle`. As regras estão em `VERSOES.md`.
 2. Copie `keystore.properties` para `android/` e ajuste o caminho em `storeFile`.
 3. Rode `npm install` nesta pasta e na de cima, depois `npm run aab`.
 
