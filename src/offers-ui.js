@@ -6,6 +6,8 @@ import { $, modal, toast, toolOpen } from './ui.js';
 import { full, setFull, adShown, breakDue, helpsLeft, giveHelp, HELP, MAX_HELP, PRICE } from './offers.js';
 
 const WAIT = 5;
+/** Quanto esperar um anúncio carregar, em ms. Depois de aberto, não há limite. */
+export const LOAD = 8000;
 let busy = false;
 
 /** Anúncio de mentira: 5 segundos e um botão de fechar. @param {boolean} prize @returns {Promise<boolean>} viu até o fim? */
@@ -25,6 +27,13 @@ function fakeAd(prize) {
     quit.focus();
   });
 }
+/** Anúncio de verdade: se não abrir a tempo, desiste e o jogo segue. @param {'prize' | 'break'} kind @returns {Promise<boolean>} */
+function realAd(kind) {
+  return new Promise((done, fail) => {
+    const timer = setTimeout(() => done(false), LOAD);
+    native.showAd?.(kind, () => clearTimeout(timer)).then(done, fail).finally(() => clearTimeout(timer));
+  });
+}
 /** @param {'prize' | 'break'} kind */
 async function runAd(kind) {
   if (busy) return false;
@@ -33,7 +42,7 @@ async function runAd(kind) {
   game.running = false;
   /** @type {HTMLElement | null} */ (document.activeElement)?.blur(); // Enter repetido não aperta o botão de trás
   let ok = false;
-  try { ok = await (native.showAd ? native.showAd(kind) : fakeAd(kind === 'prize')); } catch { ok = false; }
+  try { ok = await (native.showAd ? realAd(kind) : fakeAd(kind === 'prize')); } catch { ok = false; }
   if (mine === game) game.running = was && !game.over;
   busy = false;
   return ok;
@@ -78,7 +87,7 @@ export function bindOffers(changed) {
     modal('helpModal', false);
     const mine = game;
     if (await earn() && mine === game && giveHelp(kind)) toast(kind === 'road' ? `🛣️ +${HELP.road} asfaltos!` : `🌉 +${HELP.bridge} ponte!`);
-    closeHelp();
+    if (mine === game) closeHelp();
   });
 }
 export function openBuy() {

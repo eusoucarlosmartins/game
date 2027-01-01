@@ -17,7 +17,8 @@ O identificador `br.com.engarrafou` não pode mais mudar depois do primeiro envi
 
 ## Antes do primeiro envio: anúncio e cobrança
 Hoje o aplicativo usa **anúncio e compra de teste**, que liberam tudo sem cobrar. Não envie à loja assim.
-- Ligue os de verdade em `app/main.js`: `native.showAd` e `native.buy` (os formatos estão em `src/native.js`).
+- Ligue os de verdade em `app/main.js`: `native.showAd`, `native.buy` e `native.owned` (devolve a compra a quem reinstalou; os formatos estão em `src/native.js`).
+- `showAd` precisa chamar `opened()` quando o anúncio aparece; sem isso o jogo desiste em 8 segundos. Se ele carregar depois, não o mostre.
 - Reescreva em `store/textos.md` a linha "Sem anúncios e sem compras" e as respostas dos formulários.
 
 ## Gerar uma versão nova
