@@ -50,6 +50,8 @@ describe('cenários', () => {
     expect(starsFor('supply_chain', 200)).toBe(3);
     expect(starsFor('supply_chain', 400)).toBe(2);
     expect(starsFor('supply_chain', 900)).toBe(1);
+    localStorage.clear(); // três metas: vencer, no tempo e com poucas ruas, até em partidas diferentes
+    expect(recordWin('supply_chain', 900, false).stars).toBe(1); expect(recordWin('supply_chain', 900, true).stars).toBe(2); expect(recordWin('supply_chain', 100, false).stars).toBe(3); expect(bestStars().supply_chain.stars).toBe(3); localStorage.clear();
     expect(recordWin('supply_chain', 600).best).toBe(true);
     expect(recordWin('supply_chain', 700).best).toBe(false);
     expect(recordWin('supply_chain', 250).best).toBe(true);

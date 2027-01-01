@@ -13,6 +13,7 @@ import { roadHalf, ringOf, stopSpot, clearOfRoads, expressEnds } from './roads.j
 import { highland, isSC } from './sc.js';
 import { RIG, GATES } from './lots.js';
 import { exitOpen } from './vehicles.js';
+import { looks } from './prizes.js';
 import * as M from './city-models.js';
 import * as Y from './city-yards.js';
 import { early, tight } from './city-stages.js';
@@ -108,7 +109,6 @@ export function createCity(canvas, quality) {
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const lampMat = new THREE.MeshBasicMaterial({ toneMapped: false });
   const T = {
-    h1: pair(M.home(1)), h2: pair(M.home(2)), h3: pair(M.home(3)), h4: pair(M.home(4)),
     car: crowd(M.car(), paint), truck: crowd(M.truck(), paint), farmTruck: crowd(M.truck(0x4d9a2c), paint), depotTruck: crowd(M.truck(0x2563eb), paint), tractor: crowd(M.tractor(), paint), trailer: crowd(M.trailer(), paint), bus: crowd(M.bus(), paint),
     crate: crowd(M.crate(), solid), person: crowd(M.person(), solid), stop: crowd(M.stop(), solid), signal: crowd(M.signal(), solid), lamp: crowd(new THREE.IcosahedronGeometry(0.05, 1), lampMat, false),
     island: crowd(M.island(), solid), barrier: crowd(M.barrier(), solid),
@@ -118,6 +118,8 @@ export function createCity(canvas, quality) {
   /** Prédios de trabalho por tipo, tamanho do terreno e estágio; cada peça só é montada quando aparece. @type {Map<string, ReturnType<typeof pair>[]>} */
   const built = new Map();
   /** @type {{ begin(): void, end(): void }[]} */ const lists = Object.values(T);
+  /** Casa do estágio, na cor de telhado escolhida. @param {number} tier */
+  const house = (tier) => { const k = `h${tier}${looks.roofId}`; let p = built.get(k); if (!p) { p = [pair(M.home(tier, looks.roof.map((c) => parseInt(c.slice(1), 16))))]; built.set(k, p); p[0].begin(); lists.push(p[0]); } return p[0]; };
   /** @param {import('./city-stages.js').Name} name @param {any} b */
   const work = (name, b) => {
     const k = `${name}${b.deep ? 'D' : 'C'}${b.lvl}`; let p = built.get(k);
@@ -336,7 +338,7 @@ export function createCity(canvas, quality) {
     /** Caixas à vista: em cima da plataforma (compacto) ou junto das docas (pátio fundo). @param {any} b @param {number} max @param {number} n por fileira @param {number} gap @param {number} k */
     const stock = (b, max, n, gap, k) => { for (let i = 0; i < Math.min(b.goods, max); i++) { const c = i % n, r = Math.floor(i / n); if (b.deep) T.crate.put(b.x + 0.5 - 1.36 + (i % 8) * 0.135, 0.026 + Math.floor(i / 8) * 0.09, b.y + 0.5 - 0.665, 0, 0.6 * b.anim); else T.crate.put(b.x + 0.5 - (n > 4 ? 0.7 : 0.72) - c * gap, 0.12 + r * (n > 4 ? 0.105 : 0.12), b.y + 0.5 - 0.48, 0, k * b.anim); } };
     for (const b of works()) if (b.anim > 0.9 && !exitOpen(b)) T.barrier.put(b.x + 0.5 + GATES.out, 0.02, b.y + 1.03, 0, 0.82);
-    for (const h of game.homes) T[/** @type {'h1'} */ (`h${h.tier}`)].put(h.x + 0.5, h.y + 0.5, h.anim * 1.12, [0xffffff, 0xfff0e0, 0xf0f6ff, 0xfff6d8][(h.x * 7 + h.y * 3) % 4]);
+    for (const h of game.homes) house(h.tier).put(h.x + 0.5, h.y + 0.5, h.anim * 1.12, [0xffffff, 0xfff0e0, 0xf0f6ff, 0xfff6d8][(h.x * 7 + h.y * 3) % 4]);
     for (const f of game.factories) { work('factory', f); stock(f, 15, 5, 0.17, 0.7); }
     for (const f of game.farms) { work('farm', f); stock(f, 10, 5, 0.17, 0.7); }
     for (const d of game.depots) work('depot', d);
@@ -346,7 +348,7 @@ export function createCity(canvas, quality) {
       stock(s, 8, 4, 0.2, 0.75);
     }
     const beam = (/** @type {any} */ v, /** @type {number} */ y, /** @type {number} */ d) => { if (night) T.beam.put(v.x + Math.cos(v.angle) * d, y + 0.012, v.y + Math.sin(v.angle) * d, 0, 0.62); };
-    for (const c of game.cars) if (c.state !== 'IDLE') { const y = lift(c); T.car.put(c.x, y, c.y, -c.angle, 1, c.purpose === 'WORK' ? 0xf59e0b : 0x38a8f8); if (!c.lot || c.moves.length) beam(c, y, 0.36); }
+    for (const c of game.cars) if (c.state !== 'IDLE') { const y = lift(c); T.car.put(c.x, y, c.y, -c.angle, 1, looks.car[c.purpose === 'WORK' ? 0 : 1]); if (!c.lot || c.moves.length) beam(c, y, 0.36); }
     for (const t of game.trucks) {
       if (t.lot && t.lot.anim < 1) continue;
       const y = lift(t), ca = Math.cos(t.angle), sa = Math.sin(t.angle);

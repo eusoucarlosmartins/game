@@ -29,7 +29,7 @@ export function startOrder() {
   if (!list.length) return null;
   const s = list[Math.floor(random() * list.length)], size = Math.min(6, game.factories.length + Math.floor(game.ordersDone / 3));
   const need = 6 + size * 2, total = 100 + size * 5;
-  game.order = { shop: s.id, need, got: 0, left: total, total, rp: 15 + need, road: 6 + size };
+  game.order = { shop: s.id, need, got: 0, left: total, total, rp: 15 + need, road: 4 + Math.round(size / 3) };
   emit('order', game.order);
   return game.order;
 }

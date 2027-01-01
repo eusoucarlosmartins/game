@@ -1,5 +1,5 @@
 // setup.js — começar uma partida (carreira, criativo ou cenário) e a verba semanal.
-import { COLS, ROWS, START_INVENTORY, SCENARIO_BY_ID, UPGRADE_POOL, SIZE_BY_ID, setMapSize } from './config.js';
+import { COLS, ROWS, START_INVENTORY, SCENARIO_BY_ID, UPGRADE_POOL, SIZE_BY_ID, TIGHT, setMapSize } from './config.js';
 import { game, newGame, setGame, random, works } from './state.js';
 import { cities, isSC } from './sc.js';
 import { setTerrain } from './grid.js';
@@ -145,7 +145,8 @@ export function weekPackages() {
     const j = Math.floor(random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  return pool.slice(0, 2 + techMod('extraChoice'));
+  const sc = game.mode === 'scenarios' ? SCENARIO_BY_ID[game.scenarioId] : null, part = sc ? sc.weekRoads ?? TIGHT : 0.75;
+  return pool.slice(0, 2 + techMod('extraChoice')).map((p) => ({ ...p, road: Math.round(p.road * part) }));
 }
 
 /** @param {typeof UPGRADE_POOL[number]} pkg */

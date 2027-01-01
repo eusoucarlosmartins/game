@@ -10,6 +10,7 @@ import { techMod } from './tech.js';
 import { shoppersNow } from './clock.js';
 import { closeWeek, used, DEMAND } from './economy.js';
 import { updateOrders } from './orders.js';
+import { thrift } from './thrift.js';
 import { stagesOf, stageGoal, giveReward } from './stages.js';
 import { updateArrivals, arrivalsOf, linkedCount, cityDone } from './arrivals.js';
 import { checkMilestones } from './milestones.js';
@@ -180,6 +181,8 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
  * (com `hold`, elas precisam ficar cumpridas por alguns segundos seguidos).
  */
 /** As metas em peças curtas, para o cartão do alto da tela. @returns {{ icon: string, text: string, ok: boolean }[]} */
+/** Nas duas primeiras fases, só o essencial na tela. */
+const EARLY = ['c_first', 'c_river'];
 export function goalChips() {
   const g = game.goal, out = /** @type {{ icon: string, text: string, ok: boolean }[]} */ ([]);
   if (!g) return out;
@@ -187,6 +190,7 @@ export function goalChips() {
   add('🛍️', game.sales, g.sales); add('🚛', game.goods, g.goods); add('🏠', population(), g.pop); add('🗺️', game.planned, g.planned);
   add('🌾', game.rawMoved, g.raw); add('🚚', game.depotGoods, g.fleet); add('📦', game.ordersDone, g.orders);
   if (arrivalsOf().length) { const l = linkedCount(); out.push({ icon: '🔗', text: `${l.now}/${l.total}`, ok: cityDone() }); }
+  if (game.scenarioId && !EARLY.includes(game.scenarioId)) { const r = thrift(); if (r.max) out.push({ icon: '🛣️', text: r.ok ? `🛣️ ${r.now}/${r.max}` : `${r.now}/${r.max}`, ok: r.ok }); }
   if (g.minBusShare) out.push({ icon: '🚌', text: `${busShare()}/${g.minBusShare}%`, ok: busShare() >= g.minBusShare });
   if (g.maxCongestion < 100) out.push({ icon: '🚦', text: `${game.congestion}% < ${g.maxCongestion}%`, ok: game.congestion < g.maxCongestion });
   if (g.survive) out.push({ icon: '🛡️', text: `${clock(Math.min(game.time, g.survive))}/${clock(g.survive)}`, ok: game.time >= g.survive });

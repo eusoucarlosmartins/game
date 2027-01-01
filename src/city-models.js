@@ -18,14 +18,14 @@ function windows(G, w, d, y, n, m, s, z0) {
   for (let i = 0; i < m; i++) { const z = z0 + ((i + 0.5) / m - 0.5) * d * 0.9; G.box(WHITE, w / 2, y, z, 0.02, s * 1.15, s); G.box(WHITE, -w / 2, y, z, 0.02, s * 1.15, s); }
 }
 
-/** Casa por nível: 1 térrea, 2 sobrado, 3 prédio baixo, 4 torre. @param {number} tier */
-export function home(tier) {
+/** Casa por nível: 1 térrea, 2 sobrado, 3 prédio baixo, 4 torre. @param {number} tier @param {number[]} [roof] */
+export function home(tier, roof = [0xc4553a, 0xa03f33, 0xb9553f]) {
   const K = kit(), G = kit();
   K.box(0x8fb56a, 0, 0.012, 0, 0.84, 0.024, 0.84); // gramado
   if (tier <= 2) {
     const h = tier === 1 ? 0.24 : 0.4, w = tier === 1 ? 0.54 : 0.58, d = 0.44;
     K.box(WALL, 0, h / 2, -0.04, w, h, d);
-    gable(K, tier === 1 ? 0xc4553a : 0xa03f33, 0, h, -0.04, w + 0.08, 0.16, d + 0.06);
+    gable(K, roof[tier - 1], 0, h, -0.04, w + 0.08, 0.16, d + 0.06);
     K.box(0xe9dcc6, w * 0.28, h + 0.14, -0.14, 0.07, 0.16, 0.07);
     K.box(DOOR, -0.02, 0.08, d / 2 - 0.035, 0.1, 0.16, 0.02);
     K.box(0xd8cdb8, -0.02, 0.026, 0.31, 0.1, 0.012, 0.22);
@@ -36,7 +36,7 @@ export function home(tier) {
   } else {
     const t4 = tier === 4, w = t4 ? 0.6 : 0.64, d = t4 ? 0.52 : 0.56, h = t4 ? 0.8 : 0.56, n = t4 ? 5 : 3;
     K.box(t4 ? 0xe9f1ee : 0xf0dfc4, 0, h / 2, -0.04, w, h, d);
-    K.box(t4 ? 0x9c4a3c : 0xb9553f, 0, h + 0.015, -0.04, w + 0.05, 0.035, d + 0.05);
+    K.box(roof[t4 ? 1 : 2], 0, h + 0.015, -0.04, w + 0.05, 0.035, d + 0.05);
     K.box(t4 ? 0x7d3a30 : 0x99452f, 0, 0.05, -0.04, w + 0.03, 0.1, d + 0.03);
     for (let i = 0; i < n; i++) windows(G, w, d, 0.17 + (i * (h - 0.22)) / Math.max(1, n - 1) * 0.98, 4, 3, 0.085, -0.04);
     K.box(GRAY, 0.14, h + 0.07, -0.12, 0.14, 0.09, 0.12); K.box(DOOR, 0, 0.06, d / 2 - 0.02, 0.12, 0.12, 0.02);

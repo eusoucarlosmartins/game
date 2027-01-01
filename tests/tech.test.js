@@ -50,7 +50,7 @@ describe('árvore tecnológica', () => {
     expect(game.inventory.road).toBe(road + 10);
     const [pkg] = weekPackages();
     choosePackage(pkg);
-    expect(game.inventory.road).toBe(road + 10 + pkg.road + 8);
+    expect(game.inventory.road).toBe(road + 10 + pkg.road + 4);
   });
 
   it('Plano Diretor: bairros evoluem com menos viagens e 3 pacotes semanais', () => {

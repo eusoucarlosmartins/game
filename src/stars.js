@@ -1,4 +1,4 @@
-// stars.js — estrelas dos cenários (1 a 3, pelo tempo até vencer) e o recorde de cada um.
+// stars.js — estrelas dos cenários (vencer, no tempo e com poucas ruas) e o recorde de cada um.
 import { SCENARIO_BY_ID } from './config.js';
 
 const KEY = 'traffic-architect-stars';
@@ -23,28 +23,41 @@ export function starsFor(id, seconds) {
   return 1;
 }
 
-/** Recordes. As estrelas são refeitas pelo tempo guardado: se a regra ficou mais justa, quem já ganhou recebe. @returns {Record<string, { stars: number, time: number }>} */
+/** Estrelas de um recorde: vencer, no tempo e com poucas ruas. Recorde antigo (sem `eco`) segue a regra de tempo com que foi ganho. @param {string} id @param {{ stars?: number, time: number, eco?: boolean }} r */
+const starsOf = (id, r) => Math.max(r.stars || 1, r.eco === undefined ? starsFor(id, r.time) : 1 + Number(r.time <= timeFor3(id)) + Number(r.eco));
+
+/** Recordes. As estrelas são refeitas pelo tempo guardado: se a regra ficou mais justa, quem já ganhou recebe. @returns {Record<string, { stars: number, time: number, eco?: boolean }>} */
 export function bestStars() {
   try {
     const all = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
-    for (const [id, r] of Object.entries(all)) if (r && r.time > 0 && Object.hasOwn(SCENARIO_BY_ID, id)) r.stars = Math.max(r.stars || 1, starsFor(id, r.time));
+    for (const [id, r] of Object.entries(all)) if (r && r.time > 0 && Object.hasOwn(SCENARIO_BY_ID, id)) r.stars = starsOf(id, r);
     return all;
   } catch {
     return {};
   }
 }
 
-/** Guarda se for melhor que o recorde. @param {string} id @param {number} seconds */
-export function recordWin(id, seconds) {
-  const stars = starsFor(id, seconds);
-  const all = bestStars();
-  const prev = all[id];
-  const better = !prev || stars > prev.stars || (stars === prev.stars && seconds < prev.time);
-  if (better) {
-    all[id] = { stars, time: Math.round(seconds) };
+/**
+ * Guarda a vitória. As três estrelas podem vir em partidas diferentes.
+ * @param {string} id @param {number} seconds @param {boolean} [eco] venceu com poucas ruas?
+ */
+export function recordWin(id, seconds, eco) {
+  const all = bestStars(), prev = all[id] ? { ...all[id] } : null;
+  const now = { stars: 1, time: Math.round(seconds), eco };
+  now.stars = eco === undefined ? starsFor(id, seconds) : 1 + Number(seconds <= timeFor3(id)) + Number(eco);
+  const next = prev ? join(id, prev, now) : now;
+  const better = !prev || next.stars > prev.stars || next.time < prev.time;
+  if (better || next.eco !== prev?.eco) {
+    all[id] = next;
     try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* sem armazenamento */ }
   }
-  return { stars, best: better, prev: prev || null };
+  return { stars: eco === undefined ? now.stars : next.stars, best: better, prev };
+}
+/** O melhor de dois recordes da mesma fase. @param {string} id @param {{ stars: number, time: number, eco?: boolean }} a @param {{ stars: number, time: number, eco?: boolean }} b */
+function join(id, a, b) {
+  const r = { stars: Math.max(a.stars, b.stars), time: Math.min(a.time, b.time), eco: a.eco === undefined && b.eco === undefined ? undefined : Boolean(a.eco || b.eco) };
+  r.stars = starsOf(id, r);
+  return r;
 }
 
 /** Junta recordes vindos de outro aparelho: fica o melhor de cada fase. Só aceita fases que existem e valores possíveis. @param {any} other @returns {number} estrelas a mais */
@@ -56,9 +69,10 @@ export function mergeStars(other) {
     if (!Object.hasOwn(SCENARIO_BY_ID, id) || !r) continue;
     const stars = Math.floor(Number(r.stars)), time = Math.round(Number(r.time)), prev = all[id];
     if (!(stars >= 1 && stars <= 3) || !(time >= 0 && Number.isFinite(time))) continue;
-    if (prev && (prev.stars > stars || (prev.stars === stars && prev.time <= time))) continue;
-    gain += stars - (prev?.stars || 0);
-    all[id] = { stars, time };
+    const theirs = { stars, time, eco: typeof r.eco === 'boolean' ? r.eco : undefined }, next = prev ? join(id, prev, theirs) : theirs;
+    if (prev && next.stars === prev.stars && next.time === prev.time && next.eco === prev.eco) continue;
+    gain += next.stars - (prev?.stars || 0);
+    all[id] = next;
     changed = true;
   }
   if (changed) try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { return 0; }

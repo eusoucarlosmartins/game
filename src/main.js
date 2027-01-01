@@ -24,7 +24,10 @@ import { applyTech } from './tech.js';
 import { EARN } from './economy.js';
 import { hour, nightAt } from './clock.js';
 import { native } from './native.js';
-import { dailyId, ensureDaily, isDaily, streak } from './daily.js';
+import { dailyId, ensureDaily, isDaily, streak, dailyStars, levelOf, LEVELS } from './daily.js';
+import { PRIZES, prizeCount } from './prizes.js';
+import { thrift } from './thrift.js';
+import { rewardOf } from './stages.js';
 import { permanent, isWorld, nextCityId, cityOpen, worldProgress } from './world.js';
 import { WORLD_BY_ID } from './world-cities.js';
 import { recordWin, starText, timeFor3, bestStars } from './stars.js';
@@ -134,7 +137,7 @@ on('stage', ({ done }) => {
   updateHud();
   save(false);
   openBrief();
-  const gift = Object.entries(done.reward || {}).map(([k, n]) => `+${n} ${STOCK_LABEL[/** @type {keyof typeof STOCK_LABEL} */ (k)].toLowerCase()}`).join(', ');
+  const gift = Object.entries(rewardOf(done.reward) || {}).map(([k, n]) => `+${n} ${STOCK_LABEL[/** @type {keyof typeof STOCK_LABEL} */ (k)].toLowerCase()}`).join(', ');
   toast(`✅ Etapa concluída!${gift ? ` ${gift}` : ''}`);
 });
 $('orderChip').addEventListener('click', () => {
@@ -191,19 +194,24 @@ on('victory', () => {
   native.buzz?.('win');
   play('week');
   session.active = false;
-  const r = recordWin(game.scenarioId, game.time);
+  const daily = isDaily(game.scenarioId), had = { star: dailyStars(), prize: prizeCount() }, roads = thrift(), fast = game.time <= timeFor3(game.scenarioId);
+  const r = recordWin(game.scenarioId, game.time, roads.ok);
   $('winStars').textContent = starText(r.stars);
   const world = isWorld(game.scenarioId);
   const next = world ? nextCityId(game.scenarioId) : game.campaign ? nextPhase(game.scenarioId) : null;
-  $('btnNextPhase').textContent = world && next ? `Próxima: ${WORLD_BY_ID[next].name} ▶` : 'Próxima fase ▶';
-  const gain = r.best ? r.stars - (r.prev?.stars || 0) : 0;
-  $('winTree').textContent = gain > 0 && game.campaign ? `+${gain} ★ para a árvore do Mundo (${worldProgress().free} para gastar)` : isDaily(game.scenarioId) ? `🔥 Sequência: ${streak()} ${streak() === 1 ? 'dia' : 'dias seguidos'}. Amanhã tem outro!` : '';
-  $('btnNextPhase').classList.toggle('hidden', !next);
+  const harder = daily && game.scenarioId.startsWith(dailyId()) ? LEVELS[levelOf(game.scenarioId) + 1] : null, gain = r.best ? r.stars - (r.prev?.stars || 0) : 0;
+  $('btnNextPhase').textContent = harder ? `Tentar no ${harder.name} ▶` : world && next ? `Próxima: ${WORLD_BY_ID[next].name} ▶` : 'Próxima fase ▶';
+  if (daily) {
+    const star = dailyStars() - had.star, n = streak(), prize = prizeCount() > had.prize ? PRIZES[prizeCount() - 1] : null;
+    $('winTree').textContent = [`🔥 ${n} ${n === 1 ? 'dia' : 'dias seguidos'}`, star > 0 ? `+${star} ★ para a árvore do Mundo` : '', prize ? `🎁 Ganhou: ${prize.name}! Ligue em Desafio do dia` : ''].filter(Boolean).join(' · ');
+  } else $('winTree').textContent = gain > 0 && game.campaign ? `+${gain} ★ para a árvore do Mundo (${worldProgress().free} para gastar)` : '';
+  $('btnNextPhase').classList.toggle('hidden', !next && !harder);
   $('btnWinMenu').textContent = world ? 'Mapa e árvore permanente' : game.campaign ? 'Voltar à campanha' : isDaily(game.scenarioId) ? 'Voltar ao menu' : 'Escolher outro desafio';
   if (world && !r.prev && worldProgress().done) setTimeout(showWorldEnd, 400);
   if (!world && game.campaign && !next && campaignProgress().done) setTimeout(showCampaignEnd, 400);
   $('winTime').textContent = `Concluído em ${Math.floor(game.time / 60)} min ${String(Math.round(game.time % 60)).padStart(2, '0')} s${r.best ? ' — novo recorde!' : ''}`;
-  $('winNote').textContent = r.stars === 3 ? 'Sua rede logística funcionou com eficiência máxima.' : `Para ★★★, termine em até ${mmss(timeFor3(game.scenarioId))}.`;
+  $('winNote').innerHTML = `<em>${r.stars > 1 + Number(fast) + Number(roads.ok) ? 'Nesta partida (em cima, o seu recorde):' : 'Nesta partida:'}</em>` + [[true, 'Venceu a fase'], [fast, `No tempo: até ${mmss(timeFor3(game.scenarioId))}`], [roads.ok, `Economia: ${roads.now} ruas, limite ${roads.max}`]]
+    .map(([ok, text]) => `<span class="${ok ? 'ok' : ''}">${ok ? '★' : '☆'} ${text}</span>`).join('');
   summary('winSummary');
   modal('winModal', true);
 });
@@ -275,7 +283,7 @@ function newCity() {
     if (!cityOpen(menu.city)) { toast('Conquiste uma cidade vizinha para chegar nesta.'); return; }
     startGame({ mode: 'scenarios', scenarioId: menu.city, campaign: true, perm: permanent() });
   } else if (menu.mode === 'daily') {
-    const id = dailyId();
+    const id = dailyId(new Date(), menu.level);
     ensureDaily(id);
     startGame({ mode: 'scenarios', scenarioId: id }); // igual para todo mundo: sem a árvore permanente
   } else if (menu.mode === 'campaign') {
@@ -425,6 +433,7 @@ $('btnWinMenu').addEventListener('click', () => {
   openMenu('new');
 });
 $('btnNextPhase').addEventListener('click', () => {
+  if (isDaily(game.scenarioId)) { modal('winModal', false); menu.mode = 'daily'; if (!game.scenarioId.startsWith(dailyId())) { refreshMenu(); openMenu('new'); return; } menu.level = LEVELS[levelOf(game.scenarioId) + 1].id; newCity(); return; }
   const world = isWorld(game.scenarioId), next = world ? nextCityId(game.scenarioId) : nextPhase(game.scenarioId);
   if (!next) return;
   modal('winModal', false);

@@ -81,6 +81,8 @@ export const STOCK_LABEL = {
 };
 
 /** Pacotes do fim de semana: sempre asfalto + um extra. */
+/** Parte do asfalto da verba semanal e das etapas que chega nas fases com meta: inteiro, sobravam centenas. */
+export const TIGHT = 0.25;
 export const UPGRADE_POOL = [
   { road: 24, extra: 'avenue', qty: 5 },
   { road: 20, extra: 'bus', qty: 1 },
@@ -115,7 +117,7 @@ export const MODES = [
  *   goal: { goods: number, sales: number, pop: number, maxCongestion: number, minBusShare: number,
  *     orders?: number, raw?: number, fleet?: number, planned?: number, hold?: number, survive?: number, timeLimit?: number, collapse?: boolean, demand?: number },
  *   kind?: 'build' | 'fix', brief?: string, size?: string, seed?: number, hidden?: boolean,
- *   tools?: string[], grow?: boolean, events?: boolean, weekly?: boolean, startLike?: 'career',
+ *   tools?: string[], grow?: boolean, weekRoads?: number, events?: boolean, weekly?: boolean, startLike?: 'career',
  *   avenues?: [number, number, number, number, (0 | 1 | -1)?][], lights?: [number, number][], roundabouts?: [number, number][],
  *   busLines?: [number, number, number, number][], motorways?: [number, number, number, number][],
  *   script?: { at: number, event: string, duration?: number, edge?: [number, number, number, number] }[],

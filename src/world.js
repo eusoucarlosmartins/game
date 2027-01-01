@@ -1,9 +1,10 @@
 // world.js — modo Mundo: conquistar Santa Catarina cidade por cidade, e a árvore
-// permanente, paga com as estrelas das cidades e das fases da campanha.
+// permanente, paga com as estrelas das cidades, das fases da campanha e dos desafios do dia.
 import { CAMPAIGN_PHASES } from './config.js';
 import { WORLD, WORLD_BY_ID } from './world-cities.js';
 import { TECHS, TECH_BY_ID } from './tech.js';
 import { bestStars, mergeStars } from './stars.js';
+import { dailyStars, ensureDaily } from './daily.js';
 
 const KEY = 'traffic-architect-world';
 /** Estrelas que custa cada nível, e quantas cidades é preciso ter para ele abrir. */
@@ -36,7 +37,7 @@ function store(tech) { try { localStorage.setItem(KEY, JSON.stringify({ tech }))
 export function worldProgress() {
   const best = bestStars();
   const sum = (/** @type {{ id: string }[]} */ l) => l.reduce((n, c) => n + (best[c.id]?.stars || 0), 0);
-  const won = WORLD.filter((c) => best[c.id]).length, stars = sum(WORLD), total = stars + sum(CAMPAIGN_PHASES);
+  const won = WORLD.filter((c) => best[c.id]).length, stars = sum(WORLD), total = stars + sum(CAMPAIGN_PHASES) + dailyStars(best);
   const spent = costOf(permanent());
   const phases = CAMPAIGN_PHASES.filter((c) => best[c.id]).length;
   return { won, reach: won + Math.floor(phases / PHASES_PER_CITY), phases, cities: WORLD.length, stars, total, spent, free: Math.max(0, total - spent), done: won === WORLD.length };
@@ -82,6 +83,7 @@ export const exportProgress = () => ({ stars: bestStars(), tree: permanent() });
  */
 export function mergeProgress(p) {
   if (!p || typeof p !== 'object') return null;
+  for (const id of Object.keys(p.stars || {})) ensureDaily(id); // desafios de outros dias só existem depois de montados
   const mine = permanent(), stars = mergeStars(p.stars), { total, reach } = worldProgress();
   const theirs = valid(p.tree).filter((id) => reach >= CITIES_FOR[TECH_BY_ID[id].tier - 1]);
   const fits = [valid([...mine, ...theirs]), mine, theirs].filter((t) => costOf(t) <= total).sort((a, b) => costOf(b) - costOf(a));

@@ -1,6 +1,7 @@
 // render.js — desenha a cidade. Tudo em unidades de célula, com a câmera aplicada
 // como transformação; textos flutuantes e avisos são desenhados em pixels de tela
 // para ficarem nítidos em qualquer zoom.
+import { looks } from './prizes.js';
 import { loose } from './arrivals.js';
 import { drawWhere, nearestYard } from './where.js';
 import { highland, isSC } from './sc.js';
@@ -479,7 +480,7 @@ function drawHomes(c) {
       c.fillStyle = ui.dark ? '#cbd5e1' : '#fff7ed';
       rr(c, x + 0.04, y + size * 0.35, size - 0.08, size * 0.65 + height, 0.06);
       c.fill();
-      const roof = h.tier === 1 ? '#c4553a' : '#a03f33'; // telha: verde sumia no gramado
+      const roof = looks.roof[h.tier === 1 ? 0 : 1]; // telha: verde sumia no gramado
       c.fillStyle = roof;
       rr(c, x - 0.03, y, size + 0.06, size * 0.72, 0.06);
       c.fill();
@@ -574,7 +575,7 @@ function drawVehicles(c) {
     ring(car, 0.32);
     c.fillStyle = t.shadow;
     rr(c, -w / 2 + 0.04, -h / 2 + 0.05, w, h, 0.07); c.fill();
-    c.fillStyle = car.purpose === 'WORK' ? '#f59e0b' : '#38bdf8';
+    c.fillStyle = looks.car[car.purpose === 'WORK' ? 0 : 1];
     rr(c, -w / 2, -h / 2, w, h, 0.07); c.fill();
     c.fillStyle = 'rgba(15,23,42,0.55)';
     c.fillRect(w * 0.06, -h * 0.34, w * 0.16, h * 0.68);

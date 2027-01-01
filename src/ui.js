@@ -16,7 +16,9 @@ import { view, worldToScreen, panBy } from './camera.js';
 import { tutorial, steps } from './tutorial.js';
 import { CAMPAIGN, CAMPAIGN_PHASES, SCENARIO_BY_ID, countLabel } from './config.js';
 import { native } from './native.js';
-import { dailyId, ensureDaily, streak } from './daily.js';
+import { dailyId, ensureDaily, streak, month, LEVELS } from './daily.js';
+import { PRIZES, STEPS, prizeCount, looks, loadLooks, useLook } from './prizes.js';
+import { roadRule } from './thrift.js';
 import { WORLD, WORLD_BY_ID } from './world-cities.js';
 import { outline } from './sc.js';
 import { worldProgress, cityOpen, nextCityId, permanent, permStatus, buyPermanent, resetPermanent, STAR_COST, CITIES_FOR, PHASES_PER_CITY, isWorld } from './world.js';
@@ -373,7 +375,7 @@ export function updateStats(dt) {
 }
 
 // ---------- menu inicial ----------
-export const menu = { phase: currentPhase(), mode: bestStars().vertical_city || Object.keys(bestStars()).some((k) => k.startsWith('w_')) ? 'world' : 'campaign', city: nextCityId() || 'w_blumenau', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
+export const menu = { level: '', phase: currentPhase(), mode: bestStars().vertical_city || Object.keys(bestStars()).some((k) => k.startsWith('w_')) ? 'world' : 'campaign', city: nextCityId() || 'w_blumenau', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
 
 /** @param {string} id @param {{id:string,name:string,desc:string}[]} items @param {string} key */
 function cards(id, items, key) {
@@ -405,6 +407,14 @@ export function buildMenu() {
     menu.phase = /** @type {string} */ (b.dataset.phase);
     refreshMenu();
   });
+  $('dailyInfo').addEventListener('click', (e) => {
+    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
+    if (b?.dataset.level !== undefined) menu.level = b.dataset.level; else if (!b?.dataset.prize || !useLook(b.dataset.prize)) return;
+    const same = b.dataset.prize ? `[data-prize="${b.dataset.prize}"]` : `[data-level="${b.dataset.level}"]`;
+    refreshMenu();
+    /** @type {HTMLElement | null} */ ($('dailyInfo').querySelector(same))?.focus({ preventScroll: true });
+  });
+  loadLooks();
   $('worldMap').addEventListener('click', (e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-city]'));
     if (b) { menu.city = b.dataset.city || menu.city; refreshMenu(); }
@@ -706,13 +716,16 @@ export function goalLines(g) {
   return out;
 }
 
+/** As três estrelas da fase, uma por linha. @param {string} id @param {boolean} [long] */
+const starLines = (id, long) => ['★ Vencer', `★ ${long ? 'Fase completa em' : 'Em'} até ${mmss(timeFor3(id))}`, `★ Economia: ${roadRule(id)}`];
+
 /** @param {import('./config.js').Scenario} sc @param {() => void} go */
 export function showBrief(sc, go) {
   const stage = sc.stages?.[game.stage], n = sc.stages?.length || 0;
   $('briefKind').textContent = stage ? `Fase longa · etapa ${game.stage + 1} de ${n}` : WORLD_BY_ID[sc.id]?.tag || (sc.kind === 'fix' ? 'Missão de conserto' : 'Desafio');
   $('briefTitle').textContent = stage && game.stage ? stage.name : plain(sc.name);
   $('briefText').textContent = stage ? (game.stage ? stage.text : `${sc.brief} ${stage.text}`) : sc.brief || sc.desc.replace(/\s*Meta:.*$/, '');
-  $('briefGoals').innerHTML = [...goalLines(stage ? game.goal : sc.goal), `★★★ ${stage ? 'fase completa ' : ''}em até ${mmss(timeFor3(sc.id))}`].map((l) => `<li>${l}</li>`).join('');
+  $('briefGoals').innerHTML = [...goalLines(stage ? game.goal : sc.goal), ...starLines(sc.id, Boolean(stage))].map((l) => `<li>${l}</li>`).join('');
   const inv = Object.entries(game.inventory).filter(([k, n]) => n > 0 && (!TOOL_BY_ID[k] || toolOpen(k))).map(([k, n]) => countLabel(n, /** @type {keyof typeof STOCK_LABEL} */ (k)));
   const on = isWorld(sc.id) ? game.tech.length : 0;
   $('briefStock').textContent = inv.length ? `Material: ${inv.join(' · ')}` : 'Sem material extra: use o que já está construído.';
@@ -746,19 +759,27 @@ function renderWorld(best) {
     }).join('')}`;
   const c = WORLD_BY_ID[menu.city], b = best[c.id], sc = SCENARIO_BY_ID[c.id];
   $('worldInfo').innerHTML = `<div class="world-head"><b>${c.name}</b><span>${c.tag}</span><span class="stars">${b ? starText(b.stars) : '☆☆☆'}</span></div>
-    <p>${c.desc}</p><ul>${goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('')}<li>★★★ em até ${mmss(timeFor3(c.id))}</li></ul>
+    <p>${c.desc}</p><ul>${goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('')}${starLines(c.id).map((l) => `<li>${l}</li>`).join('')}</ul>
     ${cityOpen(c.id, best) ? '' : `<p class="need">🔒 Conquiste antes ${c.need.map((n) => WORLD_BY_ID[n].name).join(' ou ')}.</p>`}`;
 }
 
 // ---------- desafio do dia ----------
 /** @param {Record<string, { stars: number, time: number }>} best */
 function renderDaily(best) {
-  const id = dailyId(), sc = ensureDaily(id), n = streak(), b = best[id];
-  if (!sc) return;
-  const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return `<i class="${best[dailyId(d)] ? 'on' : ''}${i === 6 ? ' today' : ''}">${'DSTQQSS'[d.getDay()]}</i>`; }).join('');
-  $('dailyInfo').innerHTML = `<div class="world-head"><b>${sc.name}</b><span class="stars">${b ? starText(b.stars) : '☆☆☆'}</span></div>
-    <p>${sc.desc}</p><ul>${goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('')}<li>★★★ em até ${mmss(timeFor3(id))}</li></ul>
-    <div class="daily-week">${week}</div><p class="daily-streak">${n ? `🔥 ${n} ${n === 1 ? 'dia' : 'dias seguidos'}${b ? '' : ': vença hoje para não perder!'}` : 'Vença hoje para começar uma sequência.'}</p>`;
+  const id = dailyId(new Date(), menu.level), sc = ensureDaily(id), n = streak(), b = best[id], lv = LEVELS.find((l) => l.id === menu.level);
+  if (!sc || !lv) return;
+  const now = new Date(), days = month(now, best), won = days.filter(Boolean).length, open = prizeCount(best);
+  const blanks = new Date(now.getFullYear(), now.getMonth(), 1).getDay(), today = days[now.getDate() - 1], inv = sc.inventory;
+  const next = PRIZES[open], step = STEPS.find((q) => q > won);
+  $('dailyInfo').innerHTML = `<div class="daily-levels">${LEVELS.map((l) => `<button type="button" data-level="${l.id}" aria-pressed="${l.id === menu.level}" class="${l.id === menu.level ? 'on' : ''}"><b>${l.name}</b><span>${best[dailyId(now, l.id)] ? starText(best[dailyId(now, l.id)].stars) : l.star ? `vale ${l.star} ★ no dia` : 'sem pressa'}</span></button>`).join('')}</div>
+    <div class="world-head"><b>${sc.name.split(' · ')[0]}</b><span class="stars">${b ? starText(b.stars) : '☆☆☆'}</span></div>
+    <p>${sc.desc} ${lv.text}</p><ul>${goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('')}<li>🧰 ${inv.road} asfaltos · ${inv.bridge} ${inv.bridge === 1 ? 'ponte' : 'pontes'}</li>${starLines(id).map((l) => `<li>${l}</li>`).join('')}</ul>
+    <p class="daily-streak">${n ? `🔥 ${n} ${n === 1 ? 'dia' : 'dias seguidos'}${today ? '' : ': vença hoje para não perder!'}` : 'Vença hoje para começar uma sequência.'}</p>
+    <div class="daily-month"><b>${now.toLocaleDateString('pt-BR', { month: 'long' })} · ${won} ${won === 1 ? 'dia vencido' : 'dias vencidos'}</b>
+      <div class="daily-cal">${[...'DSTQQSS'].map((d) => `<u>${d}</u>`).join('')}${'<i class="void"></i>'.repeat(blanks)}${days.map((l, i) => `<i class="l${l}${i + 1 === now.getDate() ? ' today' : ''}"${i + 1 === now.getDate() ? ' aria-current="date"' : ''}${l ? ` role="img" aria-label="Dia ${i + 1}: venceu no ${LEVELS[l - 1].name}"` : ''}>${i + 1}</i>`).join('')}</div>
+      <div class="daily-key">${LEVELS.map((l, i) => `<span><i class="l${i + 1}"></i>${l.name}</span>`).join('')}</div>
+      <p>${next ? (step ? `🎁 Faltam ${step - won} ${step - won === 1 ? 'dia' : 'dias'} neste mês para ganhar: ${next.name}.` : '🎁 Todos os prêmios deste mês são seus. Mês que vem tem mais!') : '🎁 Você já tem todos os prêmios.'}</p></div>
+    <div class="daily-prizes">${PRIZES.map((p, i) => `<button type="button" data-prize="${p.id}"${i < open ? '' : ' disabled'} aria-pressed="${looks.carId === p.id || looks.roofId === p.id}" class="${looks.carId === p.id || looks.roofId === p.id ? 'on' : ''}"><em>${(p.car || p.roof || []).slice(0, 2).map((c) => `<i style="background:${c}"></i>`).join('')}</em><span>${i < open ? '' : '🔒 '}${p.name}</span></button>`).join('')}</div>`;
 }
 
 // ---------- campanha ----------

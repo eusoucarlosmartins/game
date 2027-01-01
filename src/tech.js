@@ -52,10 +52,10 @@ export const TECHS = [
   { id: 'bilhete', branch: 'transporte', tier: 5, name: 'Bilhete Único', desc: 'Mais moradores escolhem o ônibus e os pontos alcançam 1 célula a mais.', cost: COST[4], req: 'eletrobus', effects: { busPref: 0.15, busReach: 1 } },
   { id: 'brt', branch: 'transporte', tier: 6, name: 'BRT', desc: '+1 linha agora, +6 passageiros e 20% mais rápidos.', cost: COST[5], req: 'bilhete', effects: { busCap: 6, busSpeed: 0.2 }, grant: { bus: 1 } },
 
-  { id: 'usina', branch: 'engenharia', tier: 1, name: 'Usina de Asfalto', desc: '+10 asfaltos agora e +8 a cada semana.', cost: COST[0], effects: { weeklyRoad: 8 }, grant: { road: 10 } },
+  { id: 'usina', branch: 'engenharia', tier: 1, name: 'Usina de Asfalto', desc: '+10 asfaltos agora e +4 a cada semana.', cost: COST[0], effects: { weeklyRoad: 4 }, grant: { road: 10 } },
   { id: 'premoldado', branch: 'engenharia', tier: 2, name: 'Pontes Pré-Moldadas', desc: '+1 ponte agora e +1 a cada semana.', cost: COST[1], req: 'usina', effects: { weeklyBridge: 1 }, grant: { bridge: 1 } },
   { id: 'urbanismo', branch: 'engenharia', tier: 3, name: 'Plano Diretor', desc: 'Bairros evoluem com 25% menos viagens e a verba semanal oferece 3 pacotes.', cost: COST[2], req: 'premoldado', effects: { xpDiscount: 0.25, extraChoice: 1 } },
-  { id: 'reciclado', branch: 'engenharia', tier: 4, name: 'Asfalto Reciclado', desc: '+15 asfaltos agora e mais 8 a cada semana.', cost: COST[3], req: 'urbanismo', effects: { weeklyRoad: 8 }, grant: { road: 15 } },
+  { id: 'reciclado', branch: 'engenharia', tier: 4, name: 'Asfalto Reciclado', desc: '+15 asfaltos agora e mais 4 a cada semana.', cost: COST[3], req: 'urbanismo', effects: { weeklyRoad: 4 }, grant: { road: 15 } },
   { id: 'duplicacao', branch: 'engenharia', tier: 5, name: 'Duplicação', desc: '+4 avenidas agora e +2 a cada semana.', cost: COST[4], req: 'reciclado', effects: { weeklyAvenue: 2 }, grant: { avenue: 4 } },
   { id: 'obrasarte', branch: 'engenharia', tier: 6, name: 'Grandes Obras', desc: '+2 pontes, +1 via expressa e +2 rotatórias agora, e +1 ponte por semana.', cost: COST[5], req: 'duplicacao', effects: { weeklyBridge: 1 }, grant: { bridge: 2, motorway: 1, roundabout: 2 } },
 
