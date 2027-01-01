@@ -96,6 +96,12 @@ export function loadSlot(id) {
   return true;
 }
 
+/** O que a cidade é de verdade, lido dos dados dela (a lista pode vir de arquivo antigo). @param {string} id @returns {{ mode: string, scenarioId: string } | null} */
+export function slotKind(id) {
+  const d = read(DATA_PREFIX + id);
+  return d ? { mode: String(d.mode), scenarioId: String(d.scenarioId || '') } : null;
+}
+
 /** @param {string} id */
 export function deleteSlot(id) {
   try { localStorage.removeItem(DATA_PREFIX + id); } catch { /* */ }
@@ -141,7 +147,7 @@ export const exportOnlyProgress = () => JSON.stringify({ app: 'traffic-architect
  * @param {any} m @returns {Omit<SlotMeta, 'id' | 'savedAt'>}
  */
 export function cleanMeta(m) {
-  const word = (/** @type {any} */ v) => (typeof v === 'string' && /^[a-z0-9-]{0,40}$/i.test(v) ? v : '');
+  const word = (/** @type {any} */ v) => (typeof v === 'string' && /^[a-z0-9_:-]{0,40}$/i.test(v) ? v : '');
   const num = (/** @type {any} */ v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
   const thumb = typeof m.thumb === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(m.thumb) && m.thumb.length < 200000 ? m.thumb : '';
   return /** @type {any} */ ({
@@ -166,7 +172,7 @@ export function importSlot(text) {
   if (list.length >= MAX_SLOTS) return { ok: false, reason: 'full', ...extra };
   const id = newId();
   if (!write(DATA_PREFIX + id, f.data)) return { ok: false, reason: 'storage', ...extra };
-  writeIndex([...list, { ...cleanMeta(f.meta), id, savedAt: Date.now() }]);
+  writeIndex([...list, { ...cleanMeta({ ...f.meta, mode: f.data.mode, map: f.data.map, scenarioId: f.data.scenarioId }), id, savedAt: Date.now() }]);
   return { ok: true, id, ...extra };
 }
 

@@ -15,6 +15,11 @@
 
 O identificador `br.com.engarrafou` não pode mais mudar depois do primeiro envio.
 
+## Antes do primeiro envio: anúncio e cobrança
+Hoje o aplicativo usa **anúncio e compra de teste**, que liberam tudo sem cobrar. Não envie à loja assim.
+- Ligue os de verdade em `app/main.js`: `native.showAd` e `native.buy` (os formatos estão em `src/native.js`).
+- Reescreva em `store/textos.md` a linha "Sem anúncios e sem compras" e as respostas dos formulários.
+
 ## Gerar uma versão nova
 Precisa de Node 24, Java 21 e Android SDK 37.
 

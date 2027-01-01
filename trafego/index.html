@@ -129,6 +129,7 @@
 
   <!-- Câmera -->
   <div class="zoom-controls" id="zoomControls">
+    <button type="button" class="zoom-btn help-btn hidden" id="btnHelp" title="Pedir material" aria-label="Pedir material">🎁</button>
     <button type="button" class="zoom-btn undo-btn" id="btnUndo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>↶</button>
     <button type="button" class="zoom-btn" id="btnZoomIn" title="Aproximar (+)" aria-label="Aproximar">+</button>
     <button type="button" class="zoom-btn" id="btnZoomOut" title="Afastar (−)" aria-label="Afastar">−</button>
@@ -233,6 +234,7 @@
         <div class="scenario-grid" id="scenarioGrid"></div>
       </div>
       <button type="button" class="primary-btn" id="btnStart">Nova cidade</button>
+      <button type="button" class="secondary-btn hidden" id="btnBuy"></button>
       </div>
       <button type="button" class="secondary-btn" id="btnMore">Ver todas as fases e modos</button>
       <button type="button" class="secondary-btn hidden" id="btnResume">Voltar ao jogo</button>
@@ -378,6 +380,42 @@
       <button type="button" class="primary-btn hidden" id="btnLoadLast">Voltar ao último save</button>
       <button type="button" class="primary-btn" id="btnRetry">Jogar de novo</button>
       <button type="button" class="secondary-btn" id="btnLoseMenu">Trocar região ou modo</button>
+    </div>
+  </div>
+
+  <!-- Ajuda, compra e anúncio (de teste, até o aplicativo ter os de verdade) -->
+  <div class="modal-backdrop hidden" id="helpModal">
+    <div class="modal-card narrow" role="dialog" aria-labelledby="helpTitle">
+      <div class="modal-icon good">🎁</div>
+      <h2 id="helpTitle">Faltou material?</h2>
+      <p class="brand-subtitle" id="helpLeft"></p>
+      <div class="help-grid"><button type="button" class="help-pick" id="help_road"></button><button type="button" class="help-pick" id="help_bridge"></button></div>
+      <button type="button" class="secondary-btn" id="btnHelpClose">Agora não</button>
+    </div>
+  </div>
+  <div class="modal-backdrop hidden" id="buyModal">
+    <div class="modal-card narrow" role="dialog" aria-labelledby="buyTitle">
+      <div class="modal-icon good">🔓</div>
+      <h2 id="buyTitle">Jogo completo</h2>
+      <ul class="buy-list">
+        <li>🗺️ Mundo: 14 cidades de Santa Catarina e a árvore permanente</li>
+        <li>🏙️ Carreira e Criativo: cidades sem fim</li>
+        <li>🧩 Cenários: todos os desafios avulsos</li>
+        <li>🚫 Nenhum anúncio: as ajudas saem na hora</li>
+      </ul>
+      <p class="brand-subtitle">Uma compra só, sem mensalidade. A Campanha e o Desafio do dia continuam grátis.</p>
+      <button type="button" class="primary-btn" id="buyPrice"></button>
+      <button type="button" class="secondary-btn" id="btnBuyClose">Agora não</button>
+      <button type="button" class="secondary-btn hidden" id="btnBuyUndo">Desfazer a compra de teste</button>
+    </div>
+  </div>
+  <div class="modal-backdrop ad-back hidden" id="adModal">
+    <div class="modal-card narrow" role="dialog" aria-labelledby="adTitle">
+      <h2 id="adTitle">Anúncio de teste</h2>
+      <div class="ad-box" aria-hidden="true">📺</div>
+      <p class="brand-subtitle" id="adText"></p>
+      <button type="button" class="primary-btn" id="btnAdClose"></button>
+      <button type="button" class="secondary-btn" id="btnAdQuit">Desistir do prêmio</button>
     </div>
   </div>
 

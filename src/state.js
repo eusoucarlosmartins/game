@@ -108,6 +108,7 @@ export function newGame() {
     nextId: 1,
     /** @type {import('./config.js').Scenario['goal'] | null} */
     goal: null,
+    helps: 0, // ajudas usadas nesta partida
     arrived: 0, // chegadas que já vieram (fases prontas)
     arriveTimer: 5,
     goalHeld: 0, // segundos seguidos com a meta cumprida

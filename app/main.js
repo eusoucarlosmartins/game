@@ -16,5 +16,6 @@ native.shareFile = async (name, text) => {
   const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
   await Share.share({ title: name, files: [uri] }).catch(() => {}); // fechar a janela de envio não é erro
 };
+native.store = true;
 const { goBack } = await import('../src/main.js');
 App.addListener('backButton', () => { if (!goBack()) App.minimizeApp(); });

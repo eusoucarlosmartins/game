@@ -7,7 +7,7 @@ import { attachInput } from './input.js';
 import { step } from './sim.js';
 import { addPermanent, startGame, weekPackages, choosePackage } from './setup.js';
 import { rerouteAll } from './vehicles.js';
-import { listSlots, saveSlot, loadSlot, deleteSlot, renameSlot, duplicateSlot, exportSlot, importSlot, exportOnlyProgress, current, MAX_SLOTS } from './slots.js';
+import { listSlots, saveSlot, loadSlot, deleteSlot, renameSlot, duplicateSlot, exportSlot, importSlot, slotKind, exportOnlyProgress, current, MAX_SLOTS } from './slots.js';
 import { buildEdge, buildMotorway, beginAction, endAction, undo, canUndo, clearUndo } from './roads.js';
 import { audio, play, unlockAudio, keepAudioAlive } from './audio.js';
 import {
@@ -24,9 +24,11 @@ import { applyTech } from './tech.js';
 import { EARN } from './economy.js';
 import { hour, nightAt } from './clock.js';
 import { native } from './native.js';
-import { dailyId, ensureDaily, isDaily, streak, dailyStars, levelOf, LEVELS } from './daily.js';
+import { dailyId, ensureDaily, isDaily, missed, streak, dailyStars, levelOf, LEVELS } from './daily.js';
 import { PRIZES, prizeCount } from './prizes.js';
 import { thrift } from './thrift.js';
+import { locked, modeOf, rescue, rescued, rescuesLeft } from './offers.js';
+import { bindOffers, openBuy, updateBuyButton, earn, pause, closeHelp } from './offers-ui.js';
 import { rewardOf } from './stages.js';
 import { permanent, isWorld, nextCityId, cityOpen, worldProgress } from './world.js';
 import { WORLD_BY_ID } from './world-cities.js';
@@ -203,14 +205,14 @@ on('victory', () => {
   $('btnNextPhase').textContent = harder ? `Tentar no ${harder.name} ▶` : world && next ? `Próxima: ${WORLD_BY_ID[next].name} ▶` : 'Próxima fase ▶';
   if (daily) {
     const star = dailyStars() - had.star, n = streak(), prize = prizeCount() > had.prize ? PRIZES[prizeCount() - 1] : null;
-    $('winTree').textContent = [`🔥 ${n} ${n === 1 ? 'dia' : 'dias seguidos'}`, star > 0 ? `+${star} ★ para a árvore do Mundo` : '', prize ? `🎁 Ganhou: ${prize.name}! Ligue em Desafio do dia` : ''].filter(Boolean).join(' · ');
-  } else $('winTree').textContent = gain > 0 && game.campaign ? `+${gain} ★ para a árvore do Mundo (${worldProgress().free} para gastar)` : '';
+    $('winTree').textContent = [game.scenarioId.startsWith(dailyId()) ? '' : '📅 Dia recuperado', n ? `🔥 ${n} ${n === 1 ? 'dia' : 'dias seguidos'}` : '', star > 0 ? `+${star} ★ ${locked('world') ? 'guardadas para o Mundo' : 'para a árvore do Mundo'}` : '', prize ? `🎁 Ganhou: ${prize.name}! Ligue em Desafio do dia` : ''].filter(Boolean).join(' · ');
+  } else $('winTree').textContent = gain > 0 && game.campaign ? (locked('world') ? `+${gain} ★ guardadas para o Mundo, no jogo completo` : `+${gain} ★ para a árvore do Mundo (${worldProgress().free} para gastar)`) : '';
   $('btnNextPhase').classList.toggle('hidden', !next && !harder);
   $('btnWinMenu').textContent = world ? 'Mapa e árvore permanente' : game.campaign ? 'Voltar à campanha' : isDaily(game.scenarioId) ? 'Voltar ao menu' : 'Escolher outro desafio';
   if (world && !r.prev && worldProgress().done) setTimeout(showWorldEnd, 400);
   if (!world && game.campaign && !next && campaignProgress().done) setTimeout(showCampaignEnd, 400);
   $('winTime').textContent = `Concluído em ${Math.floor(game.time / 60)} min ${String(Math.round(game.time % 60)).padStart(2, '0')} s${r.best ? ' — novo recorde!' : ''}`;
-  $('winNote').innerHTML = `<em>${r.stars > 1 + Number(fast) + Number(roads.ok) ? 'Nesta partida (em cima, o seu recorde):' : 'Nesta partida:'}</em>` + [[true, 'Venceu a fase'], [fast, `No tempo: até ${mmss(timeFor3(game.scenarioId))}`], [roads.ok, `Economia: ${roads.now} ruas, limite ${roads.max}`]]
+  $('winNote').innerHTML = `<em>${r.stars > 1 + Number(fast) + Number(roads.ok) ? 'Nesta partida (em cima, o seu recorde):' : 'Nesta partida:'}</em>` + [[true, 'Venceu a fase'], [fast, `No tempo: até ${mmss(timeFor3(game.scenarioId))}`], [roads.ok, game.helps ? 'Economia: fica para uma partida sem ajuda' : `Economia: ${roads.now} ruas, limite ${roads.max}`]]
     .map(([ok, text]) => `<span class="${ok ? 'ok' : ''}">${ok ? '★' : '☆'} ${text}</span>`).join('');
   summary('winSummary');
   modal('winModal', true);
@@ -246,6 +248,8 @@ function refreshSlots() {
 /** @param {string} id */
 function openSlot(id) {
   unlockAudio();
+  const slot = slotKind(id);
+  if (slot && locked(modeOf(slot))) { openBuy(); return; }
   if (!loadSlot(id)) { toast('Não foi possível abrir esta cidade.'); return; }
   const extra = isWorld(game.scenarioId) ? addPermanent(permanent()) : 0;
   session.active = true;
@@ -277,14 +281,16 @@ function afterStart() {
   hurry.told = false;
 }
 
-function newCity() {
+async function newCity() {
   unlockAudio();
+  if (locked(menu.mode)) { openBuy(); return; }
   if (menu.mode === 'world') {
     if (!cityOpen(menu.city)) { toast('Conquiste uma cidade vizinha para chegar nesta.'); return; }
     startGame({ mode: 'scenarios', scenarioId: menu.city, campaign: true, perm: permanent() });
   } else if (menu.mode === 'daily') {
-    const id = dailyId(new Date(), menu.level);
+    const back = missed(menu.day), id = dailyId(back || new Date(), menu.level);
     ensureDaily(id);
+    if (back && !(rescued(id) || (rescuesLeft(id) > 0 && await earn() && rescue(id)))) { if (rescuesLeft(id) <= 0) toast('Você já recuperou todos os dias possíveis deste mês.'); return; }
     startGame({ mode: 'scenarios', scenarioId: id }); // igual para todo mundo: sem a árvore permanente
   } else if (menu.mode === 'campaign') {
     if (!phaseUnlocked(phaseIndex(menu.phase))) { toast('Vença a fase anterior para liberar esta.'); return; }
@@ -320,6 +326,7 @@ function openMenu(tab) {
   menuTab(tab || (playing || !slots.length ? 'new' : 'saves'));
   // primeira visita: só o botão de jogar; o resto fica a um toque
   document.body.classList.toggle('newcomer', !playing && !slots.length && !Object.keys(bestStars()).length);
+  updateBuyButton();
   refreshMenu();
   modal('startModal', true);
 }
@@ -423,17 +430,20 @@ $('slotList').addEventListener('click', (e) => {
   }
 });
 $('btnLoseMenu').addEventListener('click', () => { modal('loseModal', false); openMenu('new'); });
-$('btnWinMenu').addEventListener('click', () => {
+$('btnWinMenu').addEventListener('click', async () => {
+  if (!await pause()) return;
   modal('winModal', false);
   const world = isWorld(game.scenarioId);
-  menu.mode = world ? 'world' : game.campaign ? 'campaign' : 'scenarios';
+  menu.mode = world ? 'world' : isDaily(game.scenarioId) ? 'daily' : game.campaign ? 'campaign' : 'scenarios';
+  if (isDaily(game.scenarioId)) menu.day = 0;
   if (world) menu.city = nextCityId(game.scenarioId) || game.scenarioId;
   else if (game.campaign) menu.phase = nextPhase(game.scenarioId) || game.scenarioId;
   refreshMenu();
   openMenu('new');
 });
-$('btnNextPhase').addEventListener('click', () => {
-  if (isDaily(game.scenarioId)) { modal('winModal', false); menu.mode = 'daily'; if (!game.scenarioId.startsWith(dailyId())) { refreshMenu(); openMenu('new'); return; } menu.level = LEVELS[levelOf(game.scenarioId) + 1].id; newCity(); return; }
+$('btnNextPhase').addEventListener('click', async () => {
+  if (!await pause()) return;
+  if (isDaily(game.scenarioId)) { modal('winModal', false); menu.mode = 'daily'; menu.day = 0; if (!game.scenarioId.startsWith(dailyId())) { refreshMenu(); openMenu('new'); return; } menu.level = LEVELS[levelOf(game.scenarioId) + 1].id; newCity(); return; }
   const world = isWorld(game.scenarioId), next = world ? nextCityId(game.scenarioId) : nextPhase(game.scenarioId);
   if (!next) return;
   modal('winModal', false);
@@ -630,6 +640,8 @@ buildDock();
 buildMenu();
 bindTech();
 bindMoney();
+bindOffers(() => { updateBuyButton(); refreshMenu(); });
+if (locked(menu.mode)) { menu.mode = 'campaign'; refreshMenu(); }
 selectTool('road');
 startGame({ mode: 'creative', map: 'valley' }); // cidade de fundo atrás do menu
 game.running = false;
@@ -640,6 +652,9 @@ requestAnimationFrame(frame);
 /** Botão voltar do Android: fecha o que estiver aberto. @returns {boolean} falso quando não há mais nada a fechar */
 export function goBack() {
   const open = (/** @type {string} */ id) => !$(id).classList.contains('hidden');
+  if (open('adModal')) return true;
+  if (open('buyModal')) { modal('buyModal', false); return true; }
+  if (open('helpModal')) { closeHelp(); return true; }
   for (const [m, b] of [['techModal', 'btnTechClose'], ['moneyModal', 'btnMoneyClose'], ['campaignEndModal', 'btnCampaignEnd'], ['endgameModal', 'btnEndContinue'], ['winModal', 'btnWinMenu'], ['loseModal', 'btnLoseMenu'], ['briefModal', 'btnBriefGo']]) if (open(m)) { $(b).click(); return true; }
   if (open('weekModal')) return true; // é preciso escolher a verba
   if (open('startModal')) { if (!open('btnResume')) return false; $('btnResume').click(); return true; }

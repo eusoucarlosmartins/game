@@ -16,7 +16,8 @@ import { view, worldToScreen, panBy } from './camera.js';
 import { tutorial, steps } from './tutorial.js';
 import { CAMPAIGN, CAMPAIGN_PHASES, SCENARIO_BY_ID, countLabel } from './config.js';
 import { native } from './native.js';
-import { dailyId, ensureDaily, streak, month, LEVELS } from './daily.js';
+import { locked, rescued, rescuesLeft, full, helpsLeft, PRICE, MAX_RESCUE } from './offers.js';
+import { dailyId, ensureDaily, streak, month, missed, LEVELS } from './daily.js';
 import { PRIZES, STEPS, prizeCount, looks, loadLooks, useLook } from './prizes.js';
 import { roadRule } from './thrift.js';
 import { WORLD, WORLD_BY_ID } from './world-cities.js';
@@ -197,6 +198,9 @@ export function updateHud() {
   document.body.classList.toggle('has-money', game.economy);
   $('moneyVal').textContent = short(Math.floor(game.money));
   $('rpVal').textContent = infinite() ? '∞' : short(game.rp);
+  const help = !tutorial.active && game.scenarioId !== 'c_first' && helpsLeft() > 0;
+  $('btnHelp').classList.toggle('hidden', !help);
+  $('btnHelp').classList.toggle('low', help && game.inventory.road < 5);
   updateEventBanner();
   updateTutorial();
   const canBuy = TECHS.some((t) => techStatus(t.id) === 'ok');
@@ -375,7 +379,7 @@ export function updateStats(dt) {
 }
 
 // ---------- menu inicial ----------
-export const menu = { level: '', phase: currentPhase(), mode: bestStars().vertical_city || Object.keys(bestStars()).some((k) => k.startsWith('w_')) ? 'world' : 'campaign', city: nextCityId() || 'w_blumenau', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
+export const menu = { level: '', /** dia perdido escolhido no calendário (0: hoje) */ day: 0, phase: currentPhase(), mode: bestStars().vertical_city || Object.keys(bestStars()).some((k) => k.startsWith('w_')) ? 'world' : 'campaign', city: nextCityId() || 'w_blumenau', map: 'valley', scenario: 'supply_chain', size: 'medium', seed: newSeed() };
 
 /** @param {string} id @param {{id:string,name:string,desc:string}[]} items @param {string} key */
 function cards(id, items, key) {
@@ -409,8 +413,8 @@ export function buildMenu() {
   });
   $('dailyInfo').addEventListener('click', (e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
-    if (b?.dataset.level !== undefined) menu.level = b.dataset.level; else if (!b?.dataset.prize || !useLook(b.dataset.prize)) return;
-    const same = b.dataset.prize ? `[data-prize="${b.dataset.prize}"]` : `[data-level="${b.dataset.level}"]`;
+    if (b?.dataset.level !== undefined) menu.level = b.dataset.level; else if (b?.dataset.day !== undefined) menu.day = Number(b.dataset.day); else if (!b?.dataset.prize || !useLook(b.dataset.prize)) return;
+    const same = b.dataset.day !== undefined ? `[data-day="${b.dataset.day}"], #btnStart` : b.dataset.prize ? `[data-prize="${b.dataset.prize}"]` : `[data-level="${b.dataset.level}"]`;
     refreshMenu();
     /** @type {HTMLElement | null} */ ($('dailyInfo').querySelector(same))?.focus({ preventScroll: true });
   });
@@ -426,6 +430,7 @@ export function refreshMenu() {
   for (const [grid, key] of [['modeGrid', 'mode'], ['mapGrid', 'map'], ['sizeGrid', 'size'], ['scenarioGrid', 'scenario']]) {
     $(grid).querySelectorAll('.select-card').forEach((c) => c.classList.toggle('selected', /** @type {HTMLElement} */ (c).dataset[key] === /** @type {any} */ (menu)[key]));
   }
+  $('modeGrid').querySelectorAll('.select-card').forEach((c) => c.classList.toggle('shut', locked(/** @type {HTMLElement} */ (c).dataset.mode || '')));
   const best = bestStars();
   $('scenarioGrid').querySelectorAll('.select-card').forEach((c) => {
     const id = /** @type {string} */ (/** @type {HTMLElement} */ (c).dataset.scenario);
@@ -451,6 +456,8 @@ export function refreshMenu() {
   $('worldSection').classList.toggle('hidden', !world);
   if (world) renderWorld(best);
   $('btnStart').textContent = world ? `${best[menu.city] ? 'Jogar de novo:' : 'Conquistar'} ${WORLD_BY_ID[menu.city].name}` : camp ? (document.body.classList.contains('newcomer') ? '▶ Jogar' : `Jogar fase ${phaseIndex(menu.phase) + 1}`) : daily ? 'Jogar o desafio de hoje' : scen ? 'Jogar desafio' : 'Nova cidade';
+  if (daily && menu.day) { const id = dailyId(missed(menu.day) || new Date(), menu.level); $('btnStart').textContent = !rescued(id) && rescuesLeft(id) <= 0 ? 'Acabaram as recuperações do mês' : full() || rescued(id) ? `Jogar o dia ${menu.day}` : `▶ Ver anúncio e jogar o dia ${menu.day}`; }
+  if (locked(menu.mode)) $('btnStart').textContent = `🔓 Jogo completo · ${PRICE}`;
   $('mapSection').classList.toggle('hidden', scen || camp || world || daily);
   $('btnStart').classList.toggle('disabled', world && !cityOpen(menu.city, best));
   $('seedRow').classList.toggle('hidden', menu.map !== 'random');
@@ -766,19 +773,21 @@ function renderWorld(best) {
 // ---------- desafio do dia ----------
 /** @param {Record<string, { stars: number, time: number }>} best */
 function renderDaily(best) {
-  const id = dailyId(new Date(), menu.level), sc = ensureDaily(id), n = streak(), b = best[id], lv = LEVELS.find((l) => l.id === menu.level);
+  const back = missed(menu.day); if (!back) menu.day = 0;
+  const id = dailyId(back || new Date(), menu.level), sc = ensureDaily(id), n = streak(), b = best[id], lv = LEVELS.find((l) => l.id === menu.level);
   if (!sc || !lv) return;
   const now = new Date(), days = month(now, best), won = days.filter(Boolean).length, open = prizeCount(best);
   const blanks = new Date(now.getFullYear(), now.getMonth(), 1).getDay(), today = days[now.getDate() - 1], inv = sc.inventory;
   const next = PRIZES[open], step = STEPS.find((q) => q > won);
-  $('dailyInfo').innerHTML = `<div class="daily-levels">${LEVELS.map((l) => `<button type="button" data-level="${l.id}" aria-pressed="${l.id === menu.level}" class="${l.id === menu.level ? 'on' : ''}"><b>${l.name}</b><span>${best[dailyId(now, l.id)] ? starText(best[dailyId(now, l.id)].stars) : l.star ? `vale ${l.star} ★ no dia` : 'sem pressa'}</span></button>`).join('')}</div>
+  $('dailyInfo').innerHTML = `<div class="daily-levels">${LEVELS.map((l) => `<button type="button" data-level="${l.id}" aria-pressed="${l.id === menu.level}" class="${l.id === menu.level ? 'on' : ''}"><b>${l.name}</b><span>${best[dailyId(back || now, l.id)] ? starText(best[dailyId(back || now, l.id)].stars) : l.star ? `vale ${l.star} ★ no dia` : 'sem pressa'}</span></button>`).join('')}</div>
+    ${back ? `<p class="daily-back">📅 Dia ${menu.day}, ${rescued(id) ? 'já liberado' : `recuperações no mês: ${Math.max(0, rescuesLeft(id))} de ${MAX_RESCUE}`}. <button type="button" data-day="0">Voltar para hoje</button></p>` : ''}
     <div class="world-head"><b>${sc.name.split(' · ')[0]}</b><span class="stars">${b ? starText(b.stars) : '☆☆☆'}</span></div>
     <p>${sc.desc} ${lv.text}</p><ul>${goalLines(sc.goal).map((l) => `<li>${l}</li>`).join('')}<li>🧰 ${inv.road} asfaltos · ${inv.bridge} ${inv.bridge === 1 ? 'ponte' : 'pontes'}</li>${starLines(id).map((l) => `<li>${l}</li>`).join('')}</ul>
     <p class="daily-streak">${n ? `🔥 ${n} ${n === 1 ? 'dia' : 'dias seguidos'}${today ? '' : ': vença hoje para não perder!'}` : 'Vença hoje para começar uma sequência.'}</p>
     <div class="daily-month"><b>${now.toLocaleDateString('pt-BR', { month: 'long' })} · ${won} ${won === 1 ? 'dia vencido' : 'dias vencidos'}</b>
-      <div class="daily-cal">${[...'DSTQQSS'].map((d) => `<u>${d}</u>`).join('')}${'<i class="void"></i>'.repeat(blanks)}${days.map((l, i) => `<i class="l${l}${i + 1 === now.getDate() ? ' today' : ''}"${i + 1 === now.getDate() ? ' aria-current="date"' : ''}${l ? ` role="img" aria-label="Dia ${i + 1}: venceu no ${LEVELS[l - 1].name}"` : ''}>${i + 1}</i>`).join('')}</div>
+      <div class="daily-cal">${[...'DSTQQSS'].map((d) => `<u>${d}</u>`).join('')}${'<i class="void"></i>'.repeat(blanks)}${days.map((l, i) => (missed(i + 1) && (!l || rescued(dailyId(missed(i + 1) || now))) ? `<button type="button" data-day="${i + 1}" class="lost l${l}${menu.day === i + 1 ? ' pick' : ''}" aria-pressed="${menu.day === i + 1}" aria-label="${l ? `Dia ${i + 1}, recuperado: venceu no ${LEVELS[l - 1].name}` : `Recuperar o dia ${i + 1}`}">${i + 1}</button>` : `<i class="l${l}${i + 1 === now.getDate() ? ' today' : ''}"${i + 1 === now.getDate() ? ' aria-current="date"' : ''}${l ? ` role="img" aria-label="Dia ${i + 1}: venceu no ${LEVELS[l - 1].name}"` : ''}>${i + 1}</i>`)).join('')}</div>
       <div class="daily-key">${LEVELS.map((l, i) => `<span><i class="l${i + 1}"></i>${l.name}</span>`).join('')}</div>
-      <p>${next ? (step ? `🎁 Faltam ${step - won} ${step - won === 1 ? 'dia' : 'dias'} neste mês para ganhar: ${next.name}.` : '🎁 Todos os prêmios deste mês são seus. Mês que vem tem mais!') : '🎁 Você já tem todos os prêmios.'}</p></div>
+      ${days.slice(0, now.getDate() - 1).some((l) => !l) ? '<p>Perdeu um dia? Toque nele para recuperar.</p>' : ''}<p>${next ? (step ? `🎁 Faltam ${step - won} ${step - won === 1 ? 'dia' : 'dias'} neste mês para ganhar: ${next.name}.` : '🎁 Todos os prêmios deste mês são seus. Mês que vem tem mais!') : '🎁 Você já tem todos os prêmios.'}</p></div>
     <div class="daily-prizes">${PRIZES.map((p, i) => `<button type="button" data-prize="${p.id}"${i < open ? '' : ' disabled'} aria-pressed="${looks.carId === p.id || looks.roofId === p.id}" class="${looks.carId === p.id || looks.roofId === p.id ? 'on' : ''}"><em>${(p.car || p.roof || []).slice(0, 2).map((c) => `<i style="background:${c}"></i>`).join('')}</em><span>${i < open ? '' : '🔒 '}${p.name}</span></button>`).join('')}</div>`;
 }
 

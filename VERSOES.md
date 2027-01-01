@@ -12,6 +12,11 @@ Na loja, `versionCode` (em `app/android/app/build.gradle`) faz o mesmo papel e s
 
 ## Engarrafou
 
+### 0.10.0
+- Ajuda na fase: +8 asfaltos ou +1 ponte, até 2 vezes por partida.
+- Dia perdido do desafio pode ser recuperado no calendário, até 5 por mês.
+- Só no aplicativo: Mundo, Carreira, Criativo e Cenários no jogo completo, e anúncio entre fases (tudo de teste por enquanto).
+
 ### 0.9.0
 - Menos asfalto sobrando em todas as fases e na Carreira.
 - Três estrelas separadas: vencer, no tempo e com poucas ruas.

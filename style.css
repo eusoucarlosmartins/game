@@ -1388,3 +1388,19 @@ body.compact.ordering .tool-hint-pill { bottom: calc(100% + 48px); }
 @media (max-width: 480px) { body.compact.hurry .speed-btn[data-speed="2"] { display: none; } body.compact.hurry .speed-btn[data-speed="3"] { display: block; } }
 body.hurry .speed-btn[data-speed="3"]:not(.active) { background: #f59e0b; color: #fff; animation: hurry 1.1s ease-in-out infinite alternate; }
 @keyframes hurry { to { box-shadow: 0 0 0 5px rgba(245, 158, 11, .35); } }
+
+/* ajudas, compra e anúncio */
+.help-btn.low { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45); }
+.help-grid { display: grid; gap: 10px; margin: 14px 0; }
+.help-pick { min-height: 56px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border-radius: 14px; border: 1px solid #2563eb; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.help-pick.hidden { display: none; }
+.help-pick span { font-weight: 700; color: #3b82f6; }
+.buy-list { list-style: none; padding: 0; margin: 12px 0; text-align: left; display: grid; gap: 8px; }
+.ad-back { background: #0b1220 !important; }
+.ad-box { height: 180px; display: grid; place-items: center; font-size: 4rem; border: 2px dashed var(--ui-border); border-radius: 14px; margin: 12px 0; }
+.select-card.shut .select-card-title::after { content: ' 🔒'; }
+.daily-cal .lost { height: 30px; padding: 0; border-radius: 8px; border: 1px dashed var(--ui-border); font: inherit; font-weight: 600; font-size: 0.8rem; cursor: pointer; }
+.daily-cal .l0.lost { background: transparent; color: inherit; }
+.daily-cal .l0.lost { opacity: 1; }
+.daily-cal .pick, .daily-cal .l0.pick { border: 0; background: #2563eb; color: #fff; }
+.daily-back button { min-height: 32px; border: 0; background: transparent; color: #3b82f6; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }

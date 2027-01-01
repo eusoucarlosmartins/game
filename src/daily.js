@@ -56,6 +56,9 @@ export function ensureDaily(id) {
 /** Nível mais alto vencido num dia: 0 nenhum, 1 fácil, 2 médio, 3 difícil. @param {Date} d @param {Record<string, any>} [best] */
 export const dayLevel = (d, best = bestStars()) => LEVELS.reduce((n, l, i) => (best[dailyId(d, l.id)] ? i + 1 : n), 0);
 
+/** Dia deste mês que ficou para trás. @param {number} day @param {Date} [today] */
+export const missed = (day, today = new Date()) => (day >= 1 && day < today.getDate() ? new Date(today.getFullYear(), today.getMonth(), day, 12) : null);
+
 /** Dias seguidos vencidos, em qualquer nível, contando até hoje (ou até ontem, se o de hoje ainda não foi jogado). @param {Date} [today] */
 export function streak(today = new Date()) {
   const best = bestStars(), d = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);

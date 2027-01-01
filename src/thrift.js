@@ -10,5 +10,5 @@ export const PER_BUILDING = 4;
 export const roadRule = (id) => (LIMIT[id] ? `até ${LIMIT[id]} ruas na cidade` : `até ${PER_BUILDING} ruas por prédio ligado`);
 export function thrift() {
   const now = game.edges.size, max = LIMIT[game.scenarioId] || PER_BUILDING * (game.homes.length + works().length - loose().length);
-  return { now, max, ok: now <= max };
+  return { now, max, ok: now <= max && !game.helps };
 }

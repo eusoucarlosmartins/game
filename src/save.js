@@ -30,7 +30,7 @@ export function serialize() {
     savedAt: Date.now(),
     mode: g.mode, map: g.map, scenarioId: g.scenarioId, size: g.size, cols: g.cols, seed: g.seed,
     time: g.time, week: g.week, weekTimer: g.weekTimer, spawnTimer: g.spawnTimer, spawnInterval: g.spawnInterval,
-    nextId: g.nextId, tech: g.tech, rp: g.rp, milestones: g.milestones, rpBuys: g.rpBuys, event: g.event, eventTimer: g.eventTimer, eventCount: g.eventCount, goods: g.goods, sales: g.sales, busTrips: g.busTrips, carTrips: g.carTrips, goal: g.goal, tools: g.tools, campaign: g.campaign, endgameDone: g.endgameDone, goalHeld: g.goalHeld, arrived: g.arrived, scriptIdx: g.scriptIdx,
+    nextId: g.nextId, tech: g.tech, rp: g.rp, milestones: g.milestones, rpBuys: g.rpBuys, event: g.event, eventTimer: g.eventTimer, eventCount: g.eventCount, goods: g.goods, sales: g.sales, helps: g.helps, busTrips: g.busTrips, carTrips: g.carTrips, goal: g.goal, tools: g.tools, campaign: g.campaign, endgameDone: g.endgameDone, goalHeld: g.goalHeld, arrived: g.arrived, scriptIdx: g.scriptIdx,
     inventory: Object.fromEntries(Object.entries(g.inventory).map(([k, n]) => [k, num(n)])),
     edges: [...g.edges.values()].map((e) => [e.a.x, e.a.y, e.b.x, e.b.y, e.isBridge ? 1 : 0, e.isAvenue ? 1 : 0, e.oneWay, e.paid || 0, e.flooded ? 1 : 0]),
     nodes: [...g.nodes.values()].filter((n) => n.type !== 'none').map((n) => [n.x, n.y, n.type, n.phase]),
@@ -64,7 +64,7 @@ export function deserialize(d) {
   Object.assign(g, {
     mode: d.mode, map: d.map, scenarioId: d.scenarioId || '', time: d.time, week: d.week,
     weekTimer: d.weekTimer, spawnTimer: d.spawnTimer, spawnInterval: d.spawnInterval,
-    goods: d.goods, sales: d.sales, busTrips: d.busTrips, carTrips: d.carTrips || 0, goal: d.goal || null, tools: d.tools || null, campaign: Boolean(d.campaign), endgameDone: Boolean(d.endgameDone), goalHeld: d.goalHeld || 0, arrived: d.arrived ?? 99 /* salva antes das chegadas: termina como começou */, scriptIdx: d.scriptIdx || 0,
+    goods: d.goods, sales: d.sales, busTrips: d.busTrips, carTrips: d.carTrips || 0, goal: d.goal || null, tools: d.tools || null, campaign: Boolean(d.campaign), endgameDone: Boolean(d.endgameDone), goalHeld: d.goalHeld || 0, helps: d.helps || 0, arrived: d.arrived ?? 99 /* salva antes das chegadas: termina como começou */, scriptIdx: d.scriptIdx || 0,
     tech: d.tech || [], rp: d.rp || 0, milestones: d.milestones || [], rpBuys: d.rpBuys || {}, event: d.event || null, eventTimer: d.eventTimer ?? 200, eventCount: d.eventCount ?? 0,
   });
   // cidades salvas antes dos pedidos e da transportadora: ganham os dois
